@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Linhas por página [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.1.2
+// @version      1.1.3
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
