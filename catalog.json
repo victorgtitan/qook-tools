@@ -28,7 +28,7 @@
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "1.1.0"
+      "manager": "1.1.1"
     }
   }
 }
