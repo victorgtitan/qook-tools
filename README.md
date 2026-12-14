@@ -46,7 +46,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Auditor de Praça | 1.5.1 | 1.5.2 |
 | Linhas por página | 1.1.1 | 1.1.2 |
 | Clientes em lote | — | 1.1.1 |
-| Conciliador bancário | — | 1.5.2 |
+| Conciliador bancário | — | 1.6.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
 
 ### Qook Tools Manager
@@ -76,6 +76,9 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Configura venda a prazo, dia de vencimento, limite de saldo, negativação e motivo.
 
 ### Conciliador bancário
+
+- Compara extrato, sistema e diferença lado a lado. Mostra os títulos sugeridos com valores alinhados e destaca a seleção no extrato.
+- Com uma sugestão ativa, use **Opções manuais** para acessar o formulário nativo ou **Voltar à sugestão** para rever os títulos. Sem sugestão, o formulário fica aberto.
 
 - Organiza o extrato por dia em seções recolhíveis. Pesquisa por trechos do histórico, documento, data ou valor e filtra créditos e débitos.
 - Seleciona lançamentos individuais ou todos os resultados filtrados de um dia. Exibe o total líquido e alterna entre conciliação individual e agrupada.

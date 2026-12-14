@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Conciliador bancário compacto [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.5.2
+// @version      1.6.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -388,12 +388,15 @@
     const combinationStatus = element('small', 'qook-bank-combination-status');
     combinationStatus.hidden = true;
     combinationStatus.setAttribute('role', 'status');
-    selection.append(selectionText, clearSelection, combinationStatus);
+    const selectionLabel = element('span', 'qb-selection-label');
+    selection.append(selectionLabel, clearSelection, selectionText, combinationStatus);
     const count = element('div', 'qook-bank-count');
     const lookupStatus = element('small', 'qook-bank-lookup-status');
     lookupStatus.setAttribute('role', 'status');
     const list = element('div', 'qook-bank-list');
-    tools.append(filters, count, lookupStatus, list);
+    const heading = element('header', 'qb-heading', 'Extrato bancário');
+    heading.append(count);
+    tools.append(heading, filters, lookupStatus, list);
     root.append(tools);
     line.before(root);
     const detailHint = element('aside', 'qook-bank-detail-hint');
@@ -557,7 +560,7 @@
         });
         dayChecks.push({ node: day, key: group.key, check: dayCheck, entries: group.entries });
         header.append(dayCheck, element('strong', null, group.date),
-          element('small', null, group.entries.length + ' lançamentos'));
+          element('small', null, group.entries.length === 1 ? '1 lançamento' : group.entries.length + ' lançamentos'));
         day.append(header);
         day.addEventListener('toggle', () => {
           if (!day.isConnected) return;
@@ -613,19 +616,24 @@
       }
       const total = items.reduce((sum, item) =>
         sum + (item.FI022_VC_SINAL === 'D' ? -1 : 1) * Math.abs(cents(item.FI022_VL_MOVTO)), 0);
+      selectionLabel.textContent = items.length > 1 ? 'Conciliação em grupo' : 'Conciliação individual';
+      clearSelection.hidden = !items.length;
+      selectionText.hidden = ready && !items.length && !preview;
+      const viewed = !items.length && preview && entries.find(e => e.record === preview);
       selectionText.textContent = !ready ? 'Aguardando atualização do extrato…' : items.length
         ? items.length + ' ' + (items.length === 1 ? 'selecionado' : 'selecionados') + ' · Líquido ' + currency.format(total / 100)
-        : 'Nenhum lançamento selecionado';
+        : viewed ? viewed.date + ' · ' + viewed.title + ' · ' + viewed.formatted + ' ' + viewed.sign : '';
       clearSelection.disabled = !items.length;
       for (const { entry, check, row, badge } of rendered) {
         markCheckbox(check, String(Boolean(entry.movement.checked)), !ready || !isPending(entry));
         row.classList.toggle('qook-bank-active', active === entry.record);
+        row.classList.toggle('qb-selected', Boolean(entry.movement.checked));
         const attached = ready ? candidateDifference(entry) : null;
         const nearby = ready && attached === null ? dateCandidate(entry) : null;
         const difference = attached ?? nearby?.difference ?? null;
         row.classList.toggle('qook-bank-match', difference === 0);
         row.classList.toggle('qook-bank-near', difference !== null && difference !== 0);
-        badge.hidden = difference === null;
+        badge.hidden = difference === null || (items.length > 1 && entry.movement.checked);
         badge.textContent = difference ? 'Valor próximo · ' + currency.format(Math.abs(difference) / 100) : 'Mesmo valor';
         badge.title = nearby?.description || (difference ? adjustment(difference) : '');
       }
@@ -666,7 +674,7 @@
       const { candidates, incomplete } = groupSearch;
       combinationStatus.textContent = incomplete
         ? 'Busca limitada pelo volume de títulos. Você pode conferir outras combinações em Localizar.'
-        : candidates.length ? '' : 'Nenhum título ou combinação PIX passou na conferência deste dia.';
+        : candidates.length ? '' : 'Sem correspondência PIX neste dia. Use Localizar ou preencha o formulário abaixo.';
       combinationStatus.hidden = !combinationStatus.textContent;
       return candidates.map(candidate => ({
         ...candidate,
@@ -725,6 +733,7 @@
 
     function clearDirectAction() {
       if (!directAction) return;
+      directAction.container.classList.remove('qb-suggested', 'qb-manual');
       directAction.legacy.removeAttribute('data-qook-difference-hidden');
       directAction.panel.remove();
       directAction = null;
@@ -750,6 +759,23 @@
       clearDirectAction();
       const panel = element('section', 'qook-bank-direct-difference');
       const execute = button('Conciliar com diferença', 'md-btn');
+      const manual = button('Opções manuais', 'md-btn md-btn-small qb-manual-toggle');
+      const container = detail;
+      const heading = element('header', 'qb-heading', 'Sugestão de conciliação');
+      const status = element('span', 'qb-status');
+      heading.append(status);
+      const footer = element('div', 'qb-actions');
+      footer.append(manual, execute);
+      manual.setAttribute('aria-expanded', 'false');
+      manual.hidden = Boolean(waiting);
+      manual.addEventListener('click', () => {
+        const open = container.classList.toggle('qb-manual');
+        manual.textContent = open ? 'Voltar à sugestão' : 'Opções manuais';
+        manual.setAttribute('aria-expanded', String(open));
+        legacy.toggleAttribute('data-qook-difference-hidden', !open);
+        execute.hidden = open;
+        heading.firstChild.nodeValue = open ? 'Conciliação manual' : 'Sugestão de conciliação';
+      });
       const summary = element('div', 'qook-bank-difference-summary');
       const breakdown = element('ul', 'qook-bank-combination-items');
       const choose = element('select', 'md-input');
@@ -780,18 +806,31 @@
         execute.textContent = exact ? 'Conciliar agrupamento' : 'Conciliar com diferença';
         execute.classList.toggle('md-btn-success', exact);
         execute.classList.toggle('qook-bank-difference-button', !exact);
-        summary.textContent = waiting ? 'Conciliação enviada à Cloudfy…' : picked
-          ? picked.name + (grouped ? ' · Sistema ' : ' · Título ') + currency.format(picked.amount / 100) + ' · Extrato ' +
-            currency.format(picked.value / 100) + ' · ' + (exact ? 'Mesmo valor' : adjustment(picked.difference))
-          : grouped ? 'Compare as combinações antes de conciliar.' : 'Há mais de um título próximo. Escolha o título para conciliar.';
+        panel.classList.toggle('qb-exact', exact);
+        panel.classList.toggle('qb-near', Boolean(picked && !exact));
+        status.textContent = waiting ? 'Enviando…' : !picked ? 'Escolha uma opção' : exact ? 'Mesmo valor' : 'Valor próximo';
+        summary.replaceChildren();
         breakdown.replaceChildren();
-        breakdown.hidden = !grouped || !picked;
-        if (grouped && picked) {
-          for (const item of picked.items) {
-            const label = [item.row.FI030_VC_LANC, item.row.AD020_VC_PESSOA, item.row.FI030_VC_NRDOC,
-              currency.format(item.amount / 100)].filter(Boolean).join(' · ');
-            breakdown.append(element('li', null, label));
-          }
+        breakdown.hidden = !picked;
+        if (!picked) {
+          summary.textContent = waiting ? 'Conciliação enviada à Cloudfy…' : 'Selecione uma sugestão para comparar os valores.';
+          return;
+        }
+        for (const [label, amount] of [['Extrato', picked.value], ['Sistema', picked.amount], ['Diferença', Math.abs(picked.difference)]]) {
+          const metric = element('div', 'qb-metric');
+          metric.append(element('small', null, label), element('strong', null, currency.format(amount / 100)));
+          summary.append(metric);
+        }
+        if (!exact) summary.append(element('div', 'qb-adjustment', adjustment(picked.difference)));
+        const titles = grouped ? picked.items : [{ row: picked.rows[0], amount: picked.amount }];
+        breakdown.append(element('li', 'qb-titles-label', titles.length === 1 ? 'Título no sistema' : titles.length + ' títulos no sistema'));
+        for (const item of titles) {
+          const line = element('li', 'qb-title');
+          const name = element('div', null, item.row.FI030_VC_LANC || item.row.FI021_VC_HIST || picked.name);
+          const info = [item.row.AD020_VC_PESSOA, item.row.FI030_VC_NRDOC && 'Doc. ' + item.row.FI030_VC_NRDOC].filter(Boolean);
+          if (info.length) name.append(element('small', null, info.join(' · ')));
+          line.append(name, element('strong', null, currency.format(item.amount / 100)));
+          breakdown.append(line);
         }
       }
 
@@ -822,11 +861,12 @@
           }
         });
       });
-      panel.append(execute, choose, summary, breakdown);
+      panel.append(heading, choose, summary, breakdown, footer);
+      container.classList.add('qb-suggested');
       update();
       legacy.setAttribute('data-qook-difference-hidden', '');
       legacy.before(panel);
-      directAction = { legacy, panel, record, choose, signature };
+      directAction = { container, legacy, panel, record, choose, signature };
     }
 
     function nativeRecord(row) {
@@ -1042,6 +1082,65 @@
     .qook-bank-movement-button small { flex-shrink:0; color:#637783; }
     .qook-bank-debit,.qook-bank-credit { white-space:nowrap; font-size:12px; font-weight:600; }
     .qook-bank-debit { color:#a82e35; }.qook-bank-credit { color:#185e96; }
+    .qook-bank-layout {gap:16px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);font-variant-numeric:tabular-nums}
+    .qook-bank-layout .qook-bank-card {padding:0;overflow:hidden}
+    .qook-bank-layout .qb-heading,.qook-bank-layout .qook-bank-selection {
+      background:#607d8b;color:white;font-size:14px;font-weight:500;margin:0;box-sizing:border-box;
+      padding:10px 15px;min-height:46px;border:0;line-height:1.4}
+    .qook-bank-layout .qb-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .qb-heading .qook-bank-count {color:white;padding:0;font-weight:400}
+    .qook-bank-layout .qook-bank-filters {margin:0;padding:10px 14px 12px}
+    .qook-bank-lookup-status:not(:empty){padding:0 14px 8px}
+    .qook-bank-list {scrollbar-gutter:auto;overscroll-behavior:contain}
+    .qook-bank-day {margin:0;border:none}
+    .qook-bank-day summary {display:flex;align-items:center;gap:10px;list-style:none;background:#edf2f5;
+      padding:9px 14px;color:#354c58;border-block:1px solid #dfe7eb;position:sticky;top:0;z-index:2}
+    .qook-bank-day summary::-webkit-details-marker {display:none}
+    .qook-bank-day summary .qook-bank-check{margin:0}
+    .qook-bank-day summary small{margin-left:auto;font-size:12px}
+    .qook-bank-day summary:after {content:'';width:7px;height:7px;border:solid #607d8b;border-width:0 2px 2px 0;transform:rotate(-45deg);margin-right:3px}
+    .qook-bank-day[open] summary:after{transform:rotate(45deg);margin-top:-4px}
+    .qook-bank-movement {grid-template-columns:18px minmax(0,1fr) auto;gap:10px;padding:0 14px;min-height:39px;font-size:13px}
+    .qook-bank-movement-button {padding:6px 0;justify-content:space-between}
+    .qook-bank-movement .qook-bank-match-label {font-size:11px;background:#dbf1df;border-radius:3px;padding:2px 6px}
+    .qook-bank-near .qook-bank-match-label {background:#ffe7bf}
+    .qook-bank-list .qook-bank-movement.qb-selected {background:#e4f3f1;box-shadow:inset 3px 0 #009688}
+    .qook-bank-list .qook-bank-movement.qook-bank-active:not(.qb-selected){box-shadow:inset 3px 0 #2586bf}
+    .qook-bank-movement:hover {outline:1px solid #b0c8d2;outline-offset:-1px}
+    .qook-bank-debit,.qook-bank-credit {min-width:100px;text-align:right;font-size:13px}
+    .qook-bank-layout .qook-bank-selection {gap:0 8px;padding:0;background:white;color:#37474f;border:1px solid #dce4e8;margin-bottom:10px}
+    .qook-bank-selection .qb-selection-label {font-size:14px;font-weight:500;padding:12px 14px}
+    .qook-bank-selection button {margin-right:12px}
+    .qook-bank-selection span:not(.qb-selection-label),.qook-bank-combination-status {grid-column:1/-1;overflow-wrap:anywhere;padding:9px 14px;border-top:1px solid #e6ecef;font-size:13px;background:#f6f9fa}
+    .qook-bank-layout .qook-bank-combination-status {background:#fff6e5;color:#755119}
+    .qook-bank-selection [hidden],.qook-bank-direct-difference [hidden]{display:none!important}
+    .qook-bank-layout .qook-bank-detail {display:flex;flex-direction:column;gap:10px}
+    .qook-bank-layout .qook-bank-detail > div,.qook-bank-layout .qook-bank-detail .qook-bank-selection {margin:0}
+    .qook-bank-detail > div:nth-of-type(2){order:3;text-align:right}
+    .qook-bank-detail.qb-suggested:not(.qb-manual)>div:nth-of-type(n+3):not(:has(.qook-bank-direct-difference)){display:none!important}
+    .qook-bank-detail.qb-suggested.qb-manual>div:nth-of-type(2){order:1}
+    .qook-bank-detail.qb-suggested.qb-manual>div:nth-of-type(n+3){order:2}
+    .qook-bank-detail .qook-bank-direct-difference {display:block;background:white;text-align:left;margin:0;box-shadow:0 1px 3px #0002}
+    .qook-bank-direct-difference .qb-heading{background:#455f6d}
+    .qb-status{font-size:12px;border-radius:3px;padding:3px 8px;background:#eef3f5;color:#455f6d}
+    .qb-exact .qb-status {background:#dcf4e3;color:#22643b}
+    .qb-near .qb-status {background:#fff1da;color:#854900}
+    .qook-bank-direct-difference select {max-width:100%;padding:8px}
+    .qook-bank-detail .qook-bank-difference-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px;color:#455a64;gap:8px}
+    .qook-bank-detail .qook-bank-difference-summary:not(:has(.qb-metric)){display:block}
+    .qb-metric small,.qb-title small {display:block;color:#607d8b;font-size:12px}
+    .qb-metric strong {font-size:clamp(14px,1.1vw,19px);line-height:1.6}
+    .qb-exact .qb-metric:last-child strong{color:#23844c}
+    .qb-near .qb-metric:last-of-type strong,.qb-near .qb-metric:nth-child(3) strong{color:#ae5700}
+    .qb-adjustment {grid-column:1/-1;background:#fff3e0;padding:8px;color:#864b00}
+    .qook-bank-detail .qook-bank-combination-items{padding:0 14px;list-style:none;max-height:185px;font-size:13px}
+    .qb-titles-label{color:#546e7a;padding-bottom:6px;font-weight:600}
+    .qb-title {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #edf0f2;overflow-wrap:anywhere}
+    .qb-title strong{white-space:nowrap}
+    .qb-actions {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;flex-wrap:wrap;border-top:1px solid #e1e7ea}
+    .qook-bank-detail.qb-manual .qook-bank-direct-difference>:not(.qb-actions){display:none!important}
+    .qook-bank-detail.qb-manual .qook-bank-direct-difference{display:inline-block;box-shadow:none;background:transparent}
+    .qb-manual .qb-actions{padding:0 8px 0 0;border:0}
     @media (max-width:1000px) {
       .qook-bank-layout { grid-template-columns:minmax(0,1fr); }
       .qook-bank-layout > .qook-bank-detail, .qook-bank-layout > .qook-bank-detail-hint { grid-column:1; }
