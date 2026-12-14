@@ -25,6 +25,12 @@
       "beta": "1.5.2"
     }
   },
+  "cloudfy-precos-multiloja": {
+    "name": "Alterar preços multiloja em lote",
+    "channels": {
+      "beta": "0.1.0"
+    }
+  },
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {

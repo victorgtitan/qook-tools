@@ -47,6 +47,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Linhas por página | 1.1.1 | 1.1.2 |
 | Clientes em lote | — | 1.1.1 |
 | Conciliador bancário | — | 1.5.2 |
+| Alterar preços multiloja em lote | — | 0.1.0 |
 
 ### Qook Tools Manager
 
@@ -80,6 +81,16 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Seleciona lançamentos individuais ou todos os resultados filtrados de um dia. Exibe o total líquido e alterna entre conciliação individual e agrupada.
 - Destaca valores iguais e diferenças de até R$ 0,01. Sugere o ajuste e permite confirmar a conciliação diretamente quando há candidato elegível.
 - Para créditos PIX selecionados no mesmo dia, busca um título ou uma combinação de títulos que corresponda ao total. Apresenta até cinco sugestões para conferência.
+
+### Alterar preços multiloja em lote
+
+1. Abra **Produtos → Alterar preços multiloja em lote**. A beta usa a tela de Manutenção de produtos como base. Se o menu não for reconhecido, procure o botão na manutenção. O parâmetro de preço por filial deve estar ativo.
+2. Pesquise produtos ativos de venda ou ambos. Marque os itens e clique em **Editar selecionados**. A caixa do cabeçalho seleciona todos os resultados do filtro, inclusive nas outras páginas.
+3. Escolha uma operação ou edite as células. A coluna **Todas as filiais** replica valores e Venda PDV no modo individual. O seletor laranja indica estados mistos. No modo comum, a Venda PDV fica indisponível. Para ativar preço comum, escolha a origem. Desativá-lo replica os valores e ativa Venda PDV.
+4. Aplique valores fixos ou ajustes em reais e percentuais sobre o preço à vista. Cada preço editado iguala à vista e a prazo. Alterar apenas Venda PDV preserva a diferença. Os ajustes atingem os filtrados em todas as páginas. Um destino parcial exclui produtos de preço comum.
+5. Confira os destaques e a contagem. **Salvar alterações** inclui pendências ocultas por filtros posteriores. Use **Desfazer** na linha ou **Descartar** antes de salvar. Sair ou recarregar perde o rascunho.
+
+**Limites da beta** — Teste primeiro em cadastros de homologação. Grades, duplicidades, novos preços zerados e dados inconsistentes ficam bloqueados. A edição direta por filial usa a gravação completa do produto, limitada ao perfil simples observado nos testes, com custo zero, tipo 20, sem ilhas vinculadas, sem dados nutricionais ou receita especial. Alterações simples de modo e preços comuns usam as rotinas em lote. O envio pode ser parcial e não tem reversão automática. Em caso de erro, confira o retorno por produto e recarregue antes de repetir.
 
 ## Como trocar de canal
 
