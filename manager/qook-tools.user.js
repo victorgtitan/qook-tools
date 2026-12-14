@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      1.1.1
+// @version      1.1.2
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -223,8 +223,8 @@
         link(line, 'Atualizar agora', base + channel + '/' + id + '.user.js', 'action');
       }
       if (locked) continue;
-      const wanted = [choices.get(id), current, localStorage.getItem('qook.channel.' + id), ...channels]
-        .find(key => channels.includes(key));
+      const wanted = [choices.get(id), current]
+        .find(key => channels.includes(key)) || '';
       const row = node(body, 'tr', '');
       const details = node(node(row, 'td', ''), 'details', '');
       details.id = id;
@@ -242,13 +242,18 @@
       if (active.length > 1) node(state, 'small', 'Conflito de canais', 'warn');
       const select = node(node(row, 'td', ''), 'select', '');
       select.setAttribute('aria-label', 'Canal de ' + tool.name);
+      if (!channels.includes(current)) node(select, 'option', 'Selecione o canal').value = '';
       for (const key of channels) node(select, 'option', labels[key]).value = key;
       select.value = wanted;
-      select.disabled = channels.length === 1;
+      select.disabled = channels.length === 1 && current === wanted;
       select.onchange = () => { choices.set(id, select.value); render(); };
       const available = tool.channels[wanted];
-      node(row, 'td', available);
+      node(row, 'td', available || '—');
       const action = node(row, 'td', '');
+      if (!wanted) {
+        node(action, 'button', 'Instalar').disabled = true;
+        continue;
+      }
       const detected = versions[wanted];
       if (!detected || newer(available, detected.version)) {
         const url = base + wanted + '/' + id + '.user.js';

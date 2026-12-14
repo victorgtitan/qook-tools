@@ -2,15 +2,47 @@
 
 Ferramentas da Qook Consultoria para organizar praças de terminais, editar cadastros e conciliar lançamentos bancários.
 
-[Instalar Qook Tools Manager](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/manager/qook-tools.user.js)
+## Instalação do zero no Google Chrome
 
-Confirme a instalação no Tampermonkey e recarregue a página. Clique no **Q branco** na barra superior, próximo a **Wiki**, ou escolha **Abrir Qook Tools** no menu do Tampermonkey.
+Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferramentas, basta o navegador com o Tampermonkey. Você pode fazer isso sem conta no GitHub, Git ou VS Code.
+
+### 1. Instale e habilite o Tampermonkey
+
+1. Abra o [Tampermonkey na Chrome Web Store](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo).
+2. Clique em **Usar no Chrome** e confirme em **Adicionar extensão**.
+3. Digite `chrome://extensions` na barra de endereços e pressione Enter.
+4. Localize **Tampermonkey**, abra **Detalhes** e ative **Permitir scripts de usuário** (*Allow User Scripts*). Se essa opção estiver ausente, volte à lista de extensões e ative o **Modo do desenvolvedor** no canto superior direito.
+5. Para facilitar o acesso, clique no ícone de quebra-cabeça do Chrome e fixe o Tampermonkey na barra.
+
+[Ajuda oficial sobre a permissão de scripts](https://www.tampermonkey.net/faq.php?locale=pt_PT&q=Q209)
+
+### 2. Instale o gerenciador
+
+1. Clique em **[Instalar Qook Tools Manager](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/manager/qook-tools.user.js)**.
+2. Na tela do Tampermonkey, confira o nome **Qook Tools Manager** e clique em **Instalar**.
+3. Entre no sistema de gestão. Se ele já estiver aberto, pressione **F5**.
+4. Clique no **Q branco** perto de **Wiki** ou abra o menu do Tampermonkey e escolha **Abrir Qook Tools**.
+5. Digite a senha do gerenciador e clique em **Entrar**. Se precisar da senha, solicite-a à Qook Consultoria.
+
+### 3. Escolha e instale suas ferramentas
+
+1. Clique no nome de uma ferramenta para ver as versões disponíveis.
+2. Na coluna **Canal desejado**, abra **Selecione o canal**. Escolha **Produção** para uso cotidiano ou **Beta** para testar versões em validação. Mesmo que exista apenas uma opção, selecione-a para habilitar o botão **Instalar**.
+3. Confira a versão na coluna **Disponível**, clique em **Instalar** e confirme a instalação no Tampermonkey.
+4. Volte ao sistema, salve o trabalho em andamento e pressione **F5**. Abra o gerenciador e confira o canal e a versão na coluna **Em uso**.
+5. Repita o processo para as demais ferramentas desejadas.
+
+### Se algo não aparecer
+
+- **O link abriu como texto.** Confira a permissão do passo 1, recarregue esta página e clique novamente no link de instalação.
+- **O Q branco não apareceu.** No painel do Tampermonkey, confirme que o gerenciador está habilitado no mesmo perfil do Chrome. Recarregue o sistema e tente a opção **Abrir Qook Tools**.
+- **A ferramenta aparece como Não detectada.** Confira se está habilitada no Tampermonkey. Se você já usava uma versão antiga, verifique as atualizações da extensão e pressione **F5**.
 
 ## Ferramentas e versões
 
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
-| Qook Tools Manager | 1.1.1 | — |
+| Qook Tools Manager | 1.1.2 | — |
 | Auditor de Praça | 1.5.1 | 1.5.1 |
 | Linhas por página | 1.1.1 | 1.1.2 |
 | Clientes em lote | — | 1.1.1 |
