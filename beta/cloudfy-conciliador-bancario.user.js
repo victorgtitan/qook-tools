@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Conciliador bancário compacto [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.5.1
+// @version      1.5.2
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -9,7 +9,30 @@
 // @downloadURL  https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-conciliador-bancario.user.js
 // ==/UserScript==
 
-(() => {
+// Qook Tools · somente um canal executa em cada página.
+((runTool) => {
+  'use strict';
+  const meta = GM_info.script;
+  const id = 'cloudfy-conciliador-bancario';
+  const channel = meta.namespace.endsWith('.beta') ? 'beta' : 'scripts';
+  const root = document.documentElement;
+  const marker = 'data-qook-' + id;
+  const report = () => document.dispatchEvent(new CustomEvent('qook:version', {
+    detail: JSON.stringify({ id, channel, version: meta.version, active: root.getAttribute(marker) === channel })
+  }));
+  document.addEventListener('qook:inventory', report);
+  report();
+  const preferred = localStorage.getItem('qook.channel.' + id);
+  function start() {
+    if (root.hasAttribute(marker)) return;
+    root.setAttribute(marker, channel);
+    report();
+    runTool();
+  }
+  if (preferred && preferred !== channel) setTimeout(start, 750);
+  else start();
+
+})(() => {
   'use strict';
 
   const ROUTE = /^#\/H02SF0201K(?:[/?&]|$)/i;
@@ -1036,4 +1059,4 @@
 
   sync();
   window.setInterval(sync, 500);
-})();
+});

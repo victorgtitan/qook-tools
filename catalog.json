@@ -1,0 +1,34 @@
+{
+  "cloudfy-auditoria-praca": {
+    "name": "Auditoria de praça de terminal",
+    "channels": {
+      "scripts": "1.5.1",
+      "beta": "1.5.1"
+    }
+  },
+  "cloudfy-linhas-por-pagina": {
+    "name": "Linhas por página",
+    "channels": {
+      "scripts": "1.1.1",
+      "beta": "1.1.2"
+    }
+  },
+  "cloudfy-clientes-lote": {
+    "name": "Clientes em lote",
+    "channels": {
+      "beta": "1.1.1"
+    }
+  },
+  "cloudfy-conciliador-bancario": {
+    "name": "Conciliador bancário compacto",
+    "channels": {
+      "beta": "1.5.2"
+    }
+  },
+  "qook-tools": {
+    "name": "Qook Tools Manager",
+    "channels": {
+      "manager": "1.0.0"
+    }
+  }
+}

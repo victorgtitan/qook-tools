@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - Clientes em lote [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.1.0
+// @version      1.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -9,7 +9,30 @@
 // @downloadURL  https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-clientes-lote.user.js
 // ==/UserScript==
 
-(() => {
+// Qook Tools · somente um canal executa em cada página.
+((runTool) => {
+  'use strict';
+  const meta = GM_info.script;
+  const id = 'cloudfy-clientes-lote';
+  const channel = meta.namespace.endsWith('.beta') ? 'beta' : 'scripts';
+  const root = document.documentElement;
+  const marker = 'data-qook-' + id;
+  const report = () => document.dispatchEvent(new CustomEvent('qook:version', {
+    detail: JSON.stringify({ id, channel, version: meta.version, active: root.getAttribute(marker) === channel })
+  }));
+  document.addEventListener('qook:inventory', report);
+  report();
+  const preferred = localStorage.getItem('qook.channel.' + id);
+  function start() {
+    if (root.hasAttribute(marker)) return;
+    root.setAttribute(marker, channel);
+    report();
+    runTool();
+  }
+  if (preferred && preferred !== channel) setTimeout(start, 750);
+  else start();
+
+})(() => {
   'use strict';
   const screen = 'H02SF0103A';
   const id = 'qook-clientes-lote';
@@ -551,4 +574,4 @@
   }
   mount();
   setInterval(mount, 600);
-})();
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Auditoria de praça de terminal
 // @namespace    qook.cloudfy
-// @version      1.5.0
+// @version      1.5.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -9,7 +9,30 @@
 // @downloadURL  https://raw.githubusercontent.com/victorgtitan/qook-tools/main/scripts/cloudfy-auditoria-praca.user.js
 // ==/UserScript==
 
-(() => {
+// Qook Tools · somente um canal executa em cada página.
+((runTool) => {
+  'use strict';
+  const meta = GM_info.script;
+  const id = 'cloudfy-auditoria-praca';
+  const channel = meta.namespace.endsWith('.beta') ? 'beta' : 'scripts';
+  const root = document.documentElement;
+  const marker = 'data-qook-' + id;
+  const report = () => document.dispatchEvent(new CustomEvent('qook:version', {
+    detail: JSON.stringify({ id, channel, version: meta.version, active: root.getAttribute(marker) === channel })
+  }));
+  document.addEventListener('qook:inventory', report);
+  report();
+  const preferred = localStorage.getItem('qook.channel.' + id);
+  function start() {
+    if (root.hasAttribute(marker)) return;
+    root.setAttribute(marker, channel);
+    report();
+    runTool();
+  }
+  if (preferred && preferred !== channel) setTimeout(start, 750);
+  else start();
+
+})(() => {
   'use strict';
 
   const instance = Symbol.for('qook.cloudfy.editor-praca');
@@ -1303,4 +1326,4 @@
     }
     mounted?.editor.sync();
   }, 600);
-})();
+});

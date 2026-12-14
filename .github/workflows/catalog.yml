@@ -1,0 +1,27 @@
+name: Atualizar catálogo Qook
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/*.user.js', 'beta/*.user.js', 'manager/*.user.js', '.github/catalog.mjs', '.github/workflows/catalog.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: qook-catalog
+  cancel-in-progress: false
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: node .github/catalog.mjs
+      - name: Publicar versões
+        run: |
+          git add catalog.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Atualizar catálogo Qook"
+          git push origin HEAD:main
