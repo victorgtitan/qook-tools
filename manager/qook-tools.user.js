@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      1.0.0
+// @version      1.1.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -58,8 +58,12 @@
   const launcher = document.createElement('button');
   launcher.type = 'button';
   launcher.id = 'qook-launch';
-  launcher.style.cssText = 'position:relative;background:#607d8b;color:white;border:0;cursor:pointer;height:44px;width:48px;vertical-align:middle;border-radius:3px';
-  launcher.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM16 13h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg><b style="position:absolute;right:0;top:0;padding:2px 5px;border-radius:10px;color:white;font:600 12px Arial"></b>';
+  const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 366 299" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M151 0h58C308 0 366 19 366 80v106c0 23-8 39-23 52l23 61c-74-20-125-34-193-33H151C51 266 0 247 0 186V80C0 19 55 0 151 0ZM123 47c-22 0-39 17-39 39v94c0 22 17 39 39 39h120c22 0 39-17 39-39V86c0-22-17-39-39-39Z"/></svg>';
+  launcher.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;position:relative;background:transparent;color:#fff!important;border:0;cursor:pointer;height:44px;width:48px;padding:0;vertical-align:middle;border-radius:3px';
+  launcher.innerHTML = logo + '<b style="position:absolute;right:0;top:0;padding:2px 5px;border-radius:10px;color:white;font:600 12px Arial"></b>';
+  launcher.querySelector('svg').style.cssText = 'width:26px;height:23px;fill:white!important;pointer-events:none';
+  launcher.onmouseenter = () => { launcher.style.background = '#ffffff20'; };
+  launcher.onmouseleave = () => { launcher.style.background = 'transparent'; };
   const badge = launcher.querySelector('b');
   const host = document.createElement('div');
   document.body.append(host);
@@ -86,17 +90,91 @@
       footer{flex-wrap:wrap;background:#f5f8f9}
       p{margin:10px 8px;color:#586b74}
       .ok{color:#207859}.warn{color:#985000}a.update{background:#bf5800}
+      *{box-sizing:border-box}
+      [hidden]{display:none!important}
+      dialog{width:min(1000px,96vw);max-width:96vw;max-height:92vh;border-radius:3px}
+      dialog.locked{width:min(510px,96vw)}
+      header{padding:0 20px;height:56px;justify-content:flex-start;gap:12px}
+      header svg{width:28px;height:24px}
+      header strong{font-size:17px;font-weight:500}
+      header button{margin-left:auto}
+      main{padding:8px 20px 14px}
+      th,td{padding:15px 12px;font-size:14px;line-height:1.5}
+      th{font-size:13px;color:#64757d}
+      th:last-child,td:last-child{text-align:right}
+      tr:hover td{background:#f6f9fa}
+      select{font-size:14px;min-width:112px;color:#30383c}
+      select:disabled{opacity:1;cursor:default}
+      summary{color:#1673ad}
+      details div{margin:12px 0;line-height:1.6}
+      footer{padding:14px 22px;border-top:1px solid #e0e6e8;background:white;color:#65747a;font-size:13px}
+      button:hover,a.action:hover{filter:brightness(1.08)}
+      #gate{padding:20px 24px;max-height:64vh;overflow:auto}
+      #gate p{margin:0 0 14px}
+      form{display:flex;align-items:flex-end;gap:18px}
+      label{flex:1;min-width:0;color:#607d8b;font-size:13px}
+      input{display:block;border:0;border-bottom:1px solid #bfc9cd;width:100%;padding:9px 0;background:transparent;font:16px Arial}
+      input:focus{outline:none;box-shadow:0 1px #00897b;border-color:#00897b}
+      #error{color:#c62828;margin-top:10px}
+      #pending:not(:empty){margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid #ddd}
+      #pending>div{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0}
+      #pending a{flex-shrink:0}
+      #pending small{margin-top:4px}
+      #notice:empty,#error:empty{display:none}
+      @media(max-width:600px){header,footer,#gate{padding-left:14px;padding-right:14px}main{padding:4px}#pending>div{flex-wrap:wrap}}
     </style>
-    <dialog aria-label="Qook Tools">
-      <header><strong>Qook Tools</strong><button aria-label="Fechar">×</button></header>
-      <main>
+    <dialog class="locked" aria-label="Qook Tools">
+      <header>${logo}<strong>Qook Tools</strong><button aria-label="Fechar">×</button></header>
+      <section id="gate">
+        <div id="pending"></div>
+        <form autocomplete="off">
+          <label>Senha do gerenciador<input type="password" autocomplete="off" required></label>
+          <button type="submit">Entrar</button>
+        </form>
+        <div role="alert" id="error"></div>
+      </section>
+      <main hidden>
         <table><thead><tr><th>Ferramenta</th><th>Em uso</th><th>Canal desejado</th><th>Disponível</th><th>Ação</th></tr></thead><tbody></tbody></table>
-        <p>Após confirmar a instalação no Tampermonkey, recarregue a Cloudfy. Versões antigas ou desativadas podem aparecer como não detectadas.</p>
+        <p>Após instalar ou trocar de canal, pressione F5. Versões antigas ou desativadas podem aparecer como não detectadas.</p>
         <p id="notice" role="status"></p>
       </main>
       <footer><span></span><button>Verificar atualizações</button></footer>
     </dialog>`;
   const dialog = ui.querySelector('dialog');
+  const gate = ui.querySelector('#gate');
+  const pending = ui.querySelector('#pending');
+  const password = ui.querySelector('input');
+  const error = ui.querySelector('#error');
+  function localDay() {
+    const date = new Date();
+    return String(date.getFullYear()) + String(date.getMonth() + 1).padStart(2, '0') +
+      String(date.getDate()).padStart(2, '0');
+  }
+  let unlockedDay = '';
+  ui.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    const day = localDay();
+    const valid = password.value === 'qook' + day;
+    password.value = '';
+    if (!valid) {
+      error.textContent = 'Senha incorreta. Tente novamente.';
+      password.focus();
+      return;
+    }
+    error.textContent = '';
+    unlockedDay = day;
+    render();
+    check.focus();
+  };
+  function lock() {
+    unlockedDay = '';
+    password.value = '';
+    error.textContent = '';
+    notice.textContent = '';
+    choices.clear();
+    render();
+  }
+  dialog.addEventListener('close', lock);
   const notice = ui.querySelector('#notice');
   const check = ui.querySelector('footer button');
   const body = ui.querySelector('tbody');
@@ -121,6 +199,11 @@
   function render() {
     const expanded = new Set([...body.querySelectorAll('details[open]')].map(d => d.id));
     body.replaceChildren();
+    pending.replaceChildren();
+    const locked = unlockedDay !== localDay();
+    dialog.classList.toggle('locked', locked);
+    gate.hidden = !locked;
+    ui.querySelector('main').hidden = locked;
     let updates = 0;
     for (const [id, tool] of Object.entries(cache.catalog)) {
       const versions = installed.get(id) || {};
@@ -128,7 +211,18 @@
       const active = Object.keys(versions).filter(key => versions[key].active);
       const current = active[0];
       const version = versions[current]?.version;
-      if (current && tool.channels[current] && newer(tool.channels[current], version)) updates++;
+      for (const channel of channels) {
+        const detected = versions[channel];
+        if (!detected || !newer(tool.channels[channel], detected.version)) continue;
+        if (detected.active) updates++;
+        if (!locked) continue;
+        if (!pending.childElementCount) node(pending, 'strong', 'Atualizações disponíveis');
+        const line = node(pending, 'div', '');
+        const description = node(line, 'span', tool.name);
+        node(description, 'small', labels[channel] + ' · ' + detected.version + ' → ' + tool.channels[channel]);
+        link(line, 'Atualizar agora', base + channel + '/' + id + '.user.js', 'action');
+      }
+      if (locked) continue;
       const wanted = [choices.get(id), current, localStorage.getItem('qook.channel.' + id), ...channels]
         .find(key => channels.includes(key));
       const row = node(body, 'tr', '');
@@ -170,6 +264,7 @@
         node(action, 'span', 'Atualizado', 'ok');
       }
     }
+    if (pending.childElementCount) node(pending, 'small', 'Confirme no Tampermonkey e pressione F5 na Cloudfy.');
     badge.hidden = !updates && !failed;
     badge.textContent = updates ? String(updates) : '!';
     badge.style.background = updates ? '#de303b' : '#d76b0c';
@@ -248,7 +343,11 @@
   });
   function open() {
     render();
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      lock();
+      dialog.showModal();
+      password.focus();
+    }
     if (!cache.time && !busy) void verify(15);
   }
   ui.querySelector('header button').onclick = () => dialog.close();
@@ -256,7 +355,8 @@
   launcher.onclick = open;
   GM_registerMenuCommand('Abrir Qook Tools', open);
   const slot = document.createElement('li');
-  slot.style.cssText = 'list-style:none;display:inline-flex;align-items:center;vertical-align:middle';
+  const slotStyle = 'list-style:none;display:inline-flex;align-items:center;vertical-align:middle;margin:0 6px;padding:0;height:48px';
+  slot.style.cssText = slotStyle;
   slot.append(launcher);
   function mount() {
     const header = document.querySelector('#header_main, header.uk-navbar, header, [role="banner"], .uk-navbar');
@@ -267,13 +367,14 @@
     if (visible && tools) {
       const anchor = [...tools.children].find(el => el !== slot && el.getClientRects().length);
       if (slot.parentElement !== tools) tools.insertBefore(slot, anchor || null);
-      slot.style.position = '';
+      if (slot.style.position === 'fixed') slot.style.cssText = slotStyle;
     } else if (visible && !tools) {
       if (slot.parentElement !== document.body) document.body.append(slot);
-      slot.style.cssText = 'position:fixed;right:20px;bottom:92px;list-style:none;z-index:10000';
+      slot.style.cssText = 'position:fixed;right:20px;bottom:92px;list-style:none;z-index:10000;background:#607d8b;border-radius:4px';
     } else {
       slot.remove();
     }
+    if (unlockedDay && unlockedDay !== localDay()) lock();
     if (visible === logged) return;
     logged = visible;
     if (logged) void verify(15);
