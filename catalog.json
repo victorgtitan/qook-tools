@@ -10,7 +10,7 @@
     "name": "Linhas por página",
     "channels": {
       "scripts": "1.1.1",
-      "beta": "1.1.2"
+      "beta": "1.1.3"
     }
   },
   "cloudfy-clientes-lote": {
