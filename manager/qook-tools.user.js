@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      1.1.0
+// @version      1.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -58,10 +58,10 @@
   const launcher = document.createElement('button');
   launcher.type = 'button';
   launcher.id = 'qook-launch';
-  const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 366 299" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M151 0h58C308 0 366 19 366 80v106c0 23-8 39-23 52l23 61c-74-20-125-34-193-33H151C51 266 0 247 0 186V80C0 19 55 0 151 0ZM123 47c-22 0-39 17-39 39v94c0 22 17 39 39 39h120c22 0 39-17 39-39V86c0-22-17-39-39-39Z"/></svg>';
+  const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 366 299" fill="#fff" aria-hidden="true"><path fill="#fff" stroke="none" style="fill:#fff!important;stroke:none!important;opacity:1!important;fill-opacity:1!important" fill-rule="evenodd" d="M151 0h58C308 0 366 19 366 80v106c0 23-8 39-23 52l23 61c-74-20-125-34-193-33H151C51 266 0 247 0 186V80C0 19 55 0 151 0ZM123 47c-22 0-39 17-39 39v94c0 22 17 39 39 39h120c22 0 39-17 39-39V86c0-22-17-39-39-39Z"/></svg>';
   launcher.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;position:relative;background:transparent;color:#fff!important;border:0;cursor:pointer;height:44px;width:48px;padding:0;vertical-align:middle;border-radius:3px';
   launcher.innerHTML = logo + '<b style="position:absolute;right:0;top:0;padding:2px 5px;border-radius:10px;color:white;font:600 12px Arial"></b>';
-  launcher.querySelector('svg').style.cssText = 'width:26px;height:23px;fill:white!important;pointer-events:none';
+  launcher.querySelector('svg').style.cssText = 'width:26px;height:23px;fill:#fff!important;opacity:1!important;filter:none!important;pointer-events:none';
   launcher.onmouseenter = () => { launcher.style.background = '#ffffff20'; };
   launcher.onmouseleave = () => { launcher.style.background = 'transparent'; };
   const badge = launcher.querySelector('b');
@@ -194,7 +194,7 @@
   }
   function selectChannel(id, channel) {
     localStorage.setItem('qook.channel.' + id, channel);
-    notice.textContent = 'Canal escolhido: ' + labels[channel] + '. Recarregue a Cloudfy com F5 quando terminar.';
+    notice.textContent = 'Canal escolhido: ' + labels[channel] + '. Recarregue a página com F5 quando terminar.';
   }
   function render() {
     const expanded = new Set([...body.querySelectorAll('details[open]')].map(d => d.id));
@@ -255,7 +255,7 @@
         const install = link(action, detected ? 'Atualizar agora' : 'Instalar', url, detected ? 'action update' : 'action');
         install.onclick = () => {
           if (wanted !== 'manager') selectChannel(id, wanted);
-          notice.textContent = 'Confirme no Tampermonkey e pressione F5 na Cloudfy para conferir a versão ativa.';
+          notice.textContent = 'Confirme no Tampermonkey e pressione F5 para conferir a versão ativa.';
         };
       } else if (wanted !== current) {
         const change = node(action, 'button', 'Trocar canal');
@@ -264,7 +264,7 @@
         node(action, 'span', 'Atualizado', 'ok');
       }
     }
-    if (pending.childElementCount) node(pending, 'small', 'Confirme no Tampermonkey e pressione F5 na Cloudfy.');
+    if (pending.childElementCount) node(pending, 'small', 'Confirme no Tampermonkey e pressione F5.');
     badge.hidden = !updates && !failed;
     badge.textContent = updates ? String(updates) : '!';
     badge.style.background = updates ? '#de303b' : '#d76b0c';

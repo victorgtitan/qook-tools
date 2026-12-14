@@ -1,35 +1,58 @@
 # Qook Tools
 
-Ferramentas desenvolvidas pela Qook Consultoria para a Cloudfy.
-
-## Instalar com Tampermonkey
+Ferramentas da Qook Consultoria para organizar praças de terminais, editar cadastros e conciliar lançamentos bancários.
 
 [Instalar Qook Tools Manager](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/manager/qook-tools.user.js)
 
-Confirme a instalação no Tampermonkey. Atualize as ferramentas antigas pelo menu de verificação de atualizações da extensão. Desative cópias manuais antigas. Recarregue a Cloudfy e abra o ícone de quatro quadrados ao lado de Wiki ou use o menu do Tampermonkey → Abrir Qook Tools.
+Confirme a instalação no Tampermonkey e recarregue a página. Clique no **Q branco** na barra superior, próximo a **Wiki**, ou escolha **Abrir Qook Tools** no menu do Tampermonkey.
 
-O painel mostra as versões em execução e o canal disponível. Ferramentas anteriores à integração, desativadas ou ausentes aparecem como não detectadas. Abra o nome da ferramenta para consultar histórico e reinstalar. Os links são públicos.
+## Ferramentas e versões
 
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
-| Auditor de Praça | [Instalar](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/scripts/cloudfy-auditoria-praca.user.js) | [Instalar](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-auditoria-praca.user.js) |
-| Clientes em lote | Em validação | [Instalar](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-clientes-lote.user.js) |
-| Conciliador bancário | Em validação | [Instalar](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-conciliador-bancario.user.js) |
-| Linhas por página | [Instalar](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/scripts/cloudfy-linhas-por-pagina.user.js) | [Instalar](https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-linhas-por-pagina.user.js) |
+| Qook Tools Manager | 1.1.1 | — |
+| Auditor de Praça | 1.5.1 | 1.5.1 |
+| Linhas por página | 1.1.1 | 1.1.2 |
+| Clientes em lote | — | 1.1.1 |
+| Conciliador bancário | — | 1.5.2 |
 
-## Trocar de canal
+### Qook Tools Manager
 
-Escolha Produção ou Beta na linha da ferramenta. Se o canal estiver ausente, clique em **Instalar** e confirme no Tampermonkey. Se os dois canais atualizados já estiverem instalados e habilitados, use **Trocar canal**. Salve o trabalho em andamento e pressione F5. Cada perfil do Chrome guarda sua escolha. Se só um canal estiver habilitado, ele será usado. Se os dois estiverem ativos sem preferência, o primeiro a iniciar assume a página.
+- Mostra as versões em uso e disponíveis por canal. Ao expandir uma ferramenta, você pode consultar o histórico ou reinstalá-la.
+- Exibe um contador de atualizações no ícone. A consulta e a atualização das ferramentas detectadas ficam disponíveis sem senha.
+- Solicita a senha do gerenciador para acessar o catálogo, instalar ferramentas e trocar de canal.
+- Compartilha a consulta entre abas por 15 minutos. Em sessões contínuas, verifica novamente após 120 minutos. **Verificar atualizações** faz uma consulta imediata.
 
-## Verificações
+### Auditor de Praça
 
-A primeira abertura com o cabeçalho da Cloudfy carrega o catálogo. Novas aberturas usam a última consulta bem-sucedida por 15 minutos. Uma sessão contínua consulta novamente após 120 minutos. Abas compartilham essa informação. O Chrome pode adiar temporizadores de abas suspensas. O botão **Verificar atualizações** consulta imediatamente. Em caso de falha, o painel mantém o último catálogo e tenta novamente após 15 minutos.
+- Compara os produtos ativos de venda e de uso misto com os itens da praça. Mostra quais estão dentro e fora dela e sinaliza produtos sem vínculo com ilha de impressão.
+- Permite pesquisar por coluna, conferir grupos e subgrupos e adicionar itens selecionados ao grupo aberto.
+- Aceita listas de referências coladas em texto. Exibe uma prévia e sinaliza códigos repetidos, ambíguos ou ausentes.
+- Move grupos inteiros ou produtos selecionados entre grupos. Ordena por nome, preço ou palavras-chave na sequência escolhida.
+- Aplica uma sequência de cores em lote. Use **Salvar** na tela da praça para gravar as alterações.
 
-O contador considera as versões em execução no canal ativo. Após atualização pelo Tampermonkey, recarregue para que a nova versão se apresente ao painel.
+### Linhas por página
 
-## Publicar atualizações
+- Inicia as tabelas compatíveis com 50 registros por página e permite escolher 75, 100, 200, 500, 1.000 ou 10.000.
+- Inclui a seleção personalizada do Auditor de Praça e as grades configuradas de produtos, clientes, caixas, correção e emissão de NFC-e e entrada de mercadorias.
 
-1. No GitHub Desktop, use **Fetch origin** e **Pull origin** quando disponível para receber mudanças automáticas do catálogo.
-2. Na branch main, edite o arquivo em beta, scripts (produção) ou manager. Aumente @version no formato 1.2.3. Para promover uma alteração, preserve o cabeçalho de destino e atualize o corpo do script.
-3. Faça commit e push. Acompanhe **Actions → Atualizar catálogo Qook**. O fluxo confere a sintaxe e os endereços e envia catalog.json quando houver mudanças. A automação precisa de permissão de escrita na main. Para gerar o catálogo localmente com Node.js, execute `node .github/catalog.mjs` na raiz e publique o arquivo gerado.
-4. Novas ferramentas precisam usar o mesmo arquivo .user.js nos dois canais e o bloco de registro das ferramentas atuais, com o identificador igual ao nome sem .user.js. Use namespace qook.cloudfy.beta para beta e qook.cloudfy para produção.
+### Clientes em lote
+
+- Consulta o cadastro, permite pesquisar por coluna e remover clientes da seleção antes de salvar.
+- Edita individualmente ou em lote o tipo de cliente ou fornecedor e a categoria da pessoa.
+- Configura venda a prazo, dia de vencimento, limite de saldo, negativação e motivo.
+
+### Conciliador bancário
+
+- Organiza o extrato por dia em seções recolhíveis. Pesquisa por trechos do histórico, documento, data ou valor e filtra créditos e débitos.
+- Seleciona lançamentos individuais ou todos os resultados filtrados de um dia. Exibe o total líquido e alterna entre conciliação individual e agrupada.
+- Destaca valores iguais e diferenças de até R$ 0,01. Sugere o ajuste e permite confirmar a conciliação diretamente quando há candidato elegível.
+- Para créditos PIX selecionados no mesmo dia, busca um título ou uma combinação de títulos que corresponda ao total. Apresenta até cinco sugestões para conferência.
+
+## Como trocar de canal
+
+1. Abra o gerenciador com a senha e escolha **Produção** ou **Beta** na linha da ferramenta.
+2. Se aparecer **Instalar**, confirme a instalação no Tampermonkey. Se as duas versões compatíveis já estiverem habilitadas, clique em **Trocar canal**.
+3. Salve o trabalho em andamento e pressione **F5**. Confira a coluna **Em uso**.
+
+Cada perfil do navegador guarda sua preferência por ferramenta. Cópias antigas ou desativadas podem aparecer como **Não detectada**.
