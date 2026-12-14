@@ -47,7 +47,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Linhas por página | 1.1.1 | 1.1.2 |
 | Clientes em lote | — | 1.1.1 |
 | Conciliador bancário | — | 1.5.2 |
-| Alterar preços multiloja em lote | — | 0.1.0 |
+| Alterar preços multiloja em lote | — | 0.2.0 |
 
 ### Qook Tools Manager
 
@@ -83,6 +83,8 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Para créditos PIX selecionados no mesmo dia, busca um título ou uma combinação de títulos que corresponda ao total. Apresenta até cinco sugestões para conferência.
 
 ### Alterar preços multiloja em lote
+
+**Beta 0.2.0** — O editor acompanha a abertura e o recolhimento da lateral. Nomes longos de filiais aparecem em até duas linhas, com nome completo ao passar o mouse. A edição informa quais itens não puderam ser carregados. Na alteração exclusiva de preços comuns, a conferência inicial aproveita a consulta geral e a verificação final continua por filial.
 
 1. Abra **Produtos → Alterar preços multiloja em lote**. A beta usa a tela de Manutenção de produtos como base. Se o menu não for reconhecido, procure o botão na manutenção. O parâmetro de preço por filial deve estar ativo.
 2. Pesquise produtos ativos de venda ou ambos. Marque os itens e clique em **Editar selecionados**. A caixa do cabeçalho seleciona todos os resultados do filtro, inclusive nas outras páginas.

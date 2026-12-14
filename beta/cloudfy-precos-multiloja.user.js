@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Alterar preços multiloja em lote [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.0
+// @version      0.2.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -104,7 +104,19 @@
   const style = document.createElement('style');
   style.textContent = `
   main.qm-active>:not(#qm){display:none!important}
-  #qm{padding:16px;min-width:0;color:#424242}
+  main.qm-active{min-width:0}
+  #qm{box-sizing:border-box;width:100%;max-width:100%;padding:16px;padding-left:calc(16px + var(--qm-left,0px));padding-right:calc(16px + var(--qm-right,0px));min-width:0;color:#424242;container-type:inline-size}
+  #qm .md-card,#qm .scroll{min-width:0;max-width:100%;box-sizing:border-box}
+  #qm .scroll{overscroll-behavior:contain}
+  #qm .sort[title]{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:18px;max-height:36px;padding:0;margin-bottom:7px}
+  #qm #hint{margin:10px 0 5px;line-height:1.5;font-size:12px}
+  #qm #dest summary{padding:7px 12px;border:1px solid #d4dce0;border-radius:2px}
+  #qm #dest summary:after{content:" ▾";color:#607d8b}
+  #qm .bar:first-of-type+.bar{padding-right:22px}
+  #qm .bar>*{min-width:0;max-width:100%}
+  #qm [data-act="apply"]{margin-left:auto}
+  @container(max-width:850px){#qm .grow{flex-basis:100%}#qm .shops{position:static;width:auto}#qm #dest{max-width:100%}#qm .bar{gap:8px}}
+  @container(max-width:620px){#qm table tr>:nth-child(2){position:static;min-width:150px;width:150px}#qm table tr>th:nth-child(2){position:sticky;left:auto;z-index:3}#qm table tr>:first-child{width:90px;min-width:90px;max-width:90px}}
   #qm .md-card{margin:0 0 14px;padding:15px}
   #qm .bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
   #qm .head{background:#607d8b;color:white;padding:13px 16px;font-weight:500;margin:-15px -15px 14px}
@@ -160,6 +172,7 @@
     );
   function tick() {
     if (active && (!onRoute() || !active.el.isConnected || !active.valid())) active.close();
+    active?.layout.schedule();
     const anchor = routeLink();
     if (anchor && !document.getElementById('qm-menu')) {
       const li = document.createElement('li'),
@@ -226,6 +239,91 @@
       e.returnValue = '';
     }
   });
+  // A barra lateral pode deslocar o conteúdo ou ficar sobre ele.
+  // Desconta só a interseção real, inclusive durante a transição.
+  function followSidebar(el, main) {
+    let frame = 0,
+      until = 0,
+      stopped = false,
+      observed;
+    const observer = new ResizeObserver(schedule);
+    function measure() {
+      frame = 0;
+      if (stopped || !el.isConnected) return;
+      const rect = el.getBoundingClientRect();
+      let edge = 0;
+      const menu = document.getElementById('qm-menu');
+      const panel =
+        menu?.closest('aside,nav,#sidebar_main,.sidebar_main,[role="navigation"]') || menu?.parentElement;
+      if (observed !== panel) {
+        if (observed) observer.unobserve(observed);
+        observed = panel;
+        if (panel) observer.observe(panel);
+      }
+      const candidates = new Set(
+        document.querySelectorAll('#sidebar_main,aside.sidebar_main,body>aside,body>nav'),
+      );
+      for (let node = menu?.parentElement; node && node !== document.body; node = node.parentElement)
+        candidates.add(node);
+      for (const node of candidates) {
+        if (main.contains(node) || node.contains(main)) continue;
+        const b = node.getBoundingClientRect();
+        if (
+          b.width < 35 ||
+          b.width > innerWidth * 0.8 ||
+          b.left > 100 ||
+          b.bottom < 0 ||
+          b.top > innerHeight ||
+          b.right <= 0
+        )
+          continue;
+        const css = getComputedStyle(node);
+        if (css.visibility === 'hidden' || css.opacity === '0') continue;
+        if (
+          node === panel ||
+          node.id === 'sidebar_main' ||
+          ['fixed', 'sticky', 'absolute'].includes(css.position) ||
+          node.matches('aside,nav')
+        )
+          edge = Math.max(edge, b.right);
+      }
+      const set = (name, n) => {
+        const v = Math.max(0, Math.ceil(n)) + 'px';
+        if (el.style.getPropertyValue(name) !== v) el.style.setProperty(name, v);
+      };
+      set('--qm-left', edge - rect.left);
+      set('--qm-right', rect.right - document.documentElement.clientWidth);
+      if (performance.now() < until) frame = requestAnimationFrame(measure);
+    }
+    function schedule() {
+      if (!stopped && !frame) frame = requestAnimationFrame(measure);
+    }
+    function animate(e) {
+      if (e?.target instanceof Node && el.contains(e.target)) return;
+      until = performance.now() + 600;
+      schedule();
+    }
+    const changes = new MutationObserver(() => animate());
+    for (const node of [document.documentElement, document.body, main])
+      changes.observe(node, { attributes: true, attributeFilter: ['class', 'style'] });
+    const events = ['transitionrun', 'transitionend', 'click', 'animationstart'];
+    events.forEach((name) => document.addEventListener(name, animate, true));
+    window.addEventListener('resize', schedule);
+    observer.observe(main);
+    observer.observe(el);
+    measure();
+    return {
+      schedule,
+      stop() {
+        stopped = true;
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        changes.disconnect();
+        events.forEach((name) => document.removeEventListener(name, animate, true));
+        window.removeEventListener('resize', schedule);
+      },
+    };
+  }
   function open(main, inj) {
     const app = inj.get('FacAppParameter'),
       cc = inj.get('FacCCParameter'),
@@ -247,6 +345,7 @@
     el.id = 'qm';
     main.append(el);
     main.classList.add('qm-active');
+    const layout = followSidebar(el, main);
     const $ = (s) => el.querySelector(s),
       all = (s) => [...el.querySelectorAll(s)];
     let shops = [],
@@ -275,7 +374,9 @@
       el,
       valid,
       dirty: () => dirty().length || busy,
+      layout,
       close() {
+        layout.stop();
         el.remove();
         main.classList.remove('qm-active');
         active = null;
@@ -380,7 +481,10 @@
             raw,
             ref: raw.cc045_vc_codref || code,
             name: raw.cc040_vc_prod,
-            group: raw.cc040_vc_arvgrp || raw.cc024_vc_descgrp,
+            group: String(raw.cc040_vc_arvgrp || raw.cc024_vc_descgrp || '')
+              .split('|')
+              .filter(Boolean)
+              .join(' › '),
             blocked,
           };
         });
@@ -403,20 +507,39 @@
     async function edit() {
       assert(picked.size, 'Selecione produtos.');
       const list = catalog.filter((r) => picked.has(r.id));
+      const issues = [],
+        ready = [];
       let n = 0;
       for (const r of list) {
         notice('Preparando produtos · ' + ++n + ' de ' + list.length);
         try {
           r.base = common(r.raw) ? [price(r.raw, 'cc040')] : await snapshot(r);
         } catch (e) {
-          throw Error(r.ref + ' — ' + e.message + ' Desmarque o item para continuar.');
+          check();
+          issues.push(r.ref + ' — ' + e.message);
+          continue;
         }
+        ready.push(r);
         r.now = structuredClone(r.base);
         r.source = null;
       }
-      rows = list;
+      assert(ready.length, issues.join('\n') || 'Sem produtos disponíveis.');
+      rows = ready;
       editing = true;
       reset();
+      if (issues.length) {
+        const detail = document.createElement('details'),
+          label = document.createElement('summary'),
+          report = document.createElement('div');
+        detail.className = 'err';
+        label.textContent = issues.length + ' fora da edição · Ver motivos';
+        report.style.whiteSpace = 'pre-line';
+        report.style.maxHeight = '140px';
+        report.style.overflow = 'auto';
+        report.textContent = issues.join('\n');
+        detail.append(label, report);
+        $('.notice').before(detail);
+      }
     }
 
     const btn = (a, t, primary = false) =>
@@ -497,7 +620,9 @@
             (c, i) =>
               '<th>' +
               (i === 0 && !editing ? box('id="pickAll" aria-label="Selecionar filtrados"', '', false) : '') +
-              '<button class="sort" data-sort="' +
+              '<button class="sort" title="' +
+              esc(c) +
+              '" data-sort="' +
               i +
               '">' +
               esc(c) +
@@ -643,10 +768,11 @@
     const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
     function draw() {
       const q = $('#search').value;
+      const terms = Object.entries(filters).filter(([, v]) => v.trim());
       shown = (editing ? rows : catalog).filter(
         (r) =>
           match([r.id, r.ref, r.name, r.group, r.raw.cc045_vc_bar].join(' '), q) &&
-          Object.entries(filters).every(([k, v]) => match(text(r, +k), v)),
+          terms.every(([k, v]) => match(text(r, +k), v)),
       );
       shown.sort((a, b) => {
         const x = value(a, sort),
@@ -668,8 +794,9 @@
           .slice(page * size, (page + 1) * size)
           .map(row)
           .join('') || '<tr><td colspan="4">Nenhum registro encontrado.</td></tr>';
+      const byId = new Map(rows.map((r) => [r.id, r]));
       all('tbody [data-index="-1"][type=checkbox]').forEach((b) => {
-        const r = rows.find((x) => x.id === b.closest('tr').dataset.id);
+        const r = byId.get(b.closest('tr').dataset.id);
         if (!isCommon(r)) {
           b.checked = r.now.every((v) => v[2] === '1');
           b.indeterminate = !b.checked && r.now.some((v) => v[2] === '1');
@@ -709,11 +836,16 @@
         r.source = origin;
       });
       draw();
+      const skipped = list.length - patches.length;
       notice(
-        patches.length +
-          ' de ' +
-          list.length +
-          ' produtos modificados nesta operação. Os demais já tinham o valor ou não se aplicam ao destino.',
+        !patches.length
+          ? 'Nenhuma mudança. Confira o valor, o modo de preço e as filiais selecionadas.'
+          : skipped
+            ? patches.length +
+              ' de ' +
+              list.length +
+              ' produtos modificados. Os demais já tinham esse valor ou não se aplicam ao destino.'
+            : '',
       );
     }
 
@@ -836,7 +968,8 @@
       if (!list.length || locked) return;
       const n = list.filter((r) => common(r.raw) !== isCommon(r)).length;
       const heavy = list.filter((r) => plan(r) === 'full');
-      const hidden = list.filter((r) => !shown.includes(r)).length;
+      const visible = new Set(shown);
+      const hidden = list.filter((r) => !visible.has(r)).length;
       const msg =
         'Salvar ' +
         list.length +
@@ -866,23 +999,25 @@
       const groups = new Map(),
         prepared = new Map(),
         errors = [];
+      const freshById = new Map(),
+        extraById = new Map();
+      for (const x of fresh) freshById.set(id(x), freshById.has(id(x)) ? null : x);
+      for (const x of extras) extraById.set(id(x), extraById.has(id(x)) ? null : x);
       for (const [i, r] of list.entries()) {
         notice('Conferindo ' + (i + 1) + ' de ' + list.length + ' · ' + r.ref);
         try {
-          const latest = fresh.filter((x) => id(x) === r.id);
+          // Em preço comum puro, os dois valores já vêm no cadastro recém-consultado.
+          const latest = freshById.get(r.id);
           assert(
-            latest.length === 1 && same(latest[0], r.raw) && same(await snapshot(r), r.base),
+            latest &&
+              same(latest, r.raw) &&
+              (plan(r) === 'prices'
+                ? same([price(latest, 'cc040')], r.base)
+                : same(await snapshot(r), r.base)),
             'Cadastro alterado desde a seleção. Recarregue.',
           );
           const k = plan(r);
-          if (k === 'full')
-            prepared.set(
-              r,
-              await prepare(
-                r,
-                extras.find((x) => id(x) === r.id),
-              ),
-            );
+          if (k === 'full') prepared.set(r, await prepare(r, extraById.get(r.id)));
           if (!groups.has(k)) groups.set(k, []);
           groups.get(k).push(r);
         } catch (e) {
@@ -912,12 +1047,12 @@
       locked = true;
       try {
         notice('Relendo valores gravados…');
-        const after = await products();
+        const after = new Map((await products()).map((x) => [id(x), x]));
         let verified = 0;
         for (const r of list) {
           try {
             notice('Conferindo retorno · ' + r.ref + ' · ' + (verified + 1) + ' de ' + list.length);
-            const raw = after.find((x) => id(x) === r.id);
+            const raw = after.get(r.id);
             assert(
               raw && common(raw) === isCommon(r) && same(await snapshot({ ...r, raw }), r.now),
               'Modo, preço ou Venda PDV sem confirmação.',
