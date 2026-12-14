@@ -43,7 +43,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
 | Qook Tools Manager | 1.1.2 | — |
-| Auditor de Praça | 1.5.1 | 1.5.1 |
+| Auditor de Praça | 1.5.1 | 1.5.2 |
 | Linhas por página | 1.1.1 | 1.1.2 |
 | Clientes em lote | — | 1.1.1 |
 | Conciliador bancário | — | 1.5.2 |

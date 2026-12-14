@@ -3,7 +3,7 @@
     "name": "Auditoria de praça de terminal",
     "channels": {
       "scripts": "1.5.1",
-      "beta": "1.5.1"
+      "beta": "1.5.2"
     }
   },
   "cloudfy-linhas-por-pagina": {

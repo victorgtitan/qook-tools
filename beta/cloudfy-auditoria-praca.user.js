@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Auditoria de praça de terminal [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.5.1
+// @version      1.5.2
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -575,7 +575,47 @@
     status.setAttribute('role', 'status');
     const data = element('div');
     data.hidden = true;
-    content.append(button, element('strong', '  ' + context.name), status, data);
+    const header = element('div', null, 'qook-place-heading');
+    const identity = element('div', null, 'qook-place-identity');
+    identity.append(element('small', 'Praça de terminal'), element('strong', context.name));
+    const metrics = element('div', null, 'qook-place-metrics');
+    const counters = ['Grupos', 'Subgrupos', 'Produtos diretos', 'Grupos vinculados'].map(label => {
+      const cell = element('div');
+      const number = element('strong', '—');
+      cell.append(element('small', label), number);
+      metrics.append(cell);
+      return number;
+    });
+    metrics.title = 'Produtos diretos conta cada produto uma vez, sem expandir os grupos vinculados.';
+    header.append(identity, metrics, button);
+    content.append(header, status, data);
+
+    function updateSummary(items) {
+      const products = new Set();
+      const links = new Set();
+      let groups = 0;
+      let subgroups = 0;
+      function visit(list, nested) {
+        for (const item of list) {
+          const type = String(item.CC039_IT_TIPO);
+          if (type === '1') {
+            if (nested) subgroups++;
+            else groups++;
+            visit(item.Produtos || [], true);
+          } else {
+            const id = code(item.CC039_NR_COD);
+            if (id && type === '2') products.add(id);
+            if (id && type === '3') links.add(id);
+          }
+        }
+      }
+      if (items) visit(items, false);
+      const values = [groups, subgroups, products.size, links.size];
+      counters.forEach((counter, index) => {
+        const text = items ? String(values[index]) : '—';
+        if (counter.textContent !== text) counter.textContent = text;
+      });
+    }
     panel.append(content);
     const card = context.field.closest('.md-card');
     if (card && context.main.contains(card)) card.before(panel);
@@ -777,17 +817,23 @@
         try {
           const id = modal.CreateModal(`
             <div class="md-card"><div class="md-card-content">
-              <h3 class="heading_b uk-margin-small-bottom">Seleção personalizada</h3>
-              <p>Grupo de destino — <strong ng-bind="Picker.Destination"></strong></p>
-              <p role="status" ng-bind="Picker.Status"></p>
-              <button type="button" class="md-btn md-btn-primary uk-margin-small-bottom"
-                ng-click="Picker.Grid.ClickBtnCheckBox()"
-                ng-disabled="Picker.Loading || Picker.Adding || !Picker.Grid || !Picker.Rows.length">
-                Adicionar selecionados
-              </button>
-              <button type="button" class="md-btn uk-margin-small-bottom"
-                ng-click="Picker.TextOpen = !Picker.TextOpen" ng-disabled="Picker.Adding"
-                ng-attr-aria-expanded="{{!!Picker.TextOpen}}">Adição em texto</button>
+              <div class="qook-place-heading qook-picker-heading">
+                <div class="qook-place-identity">
+                  <h3 class="heading_b">Seleção personalizada</h3>
+                  <div>Grupo de destino — <strong ng-bind="Picker.Destination"></strong></div>
+                  <small role="status" ng-bind="Picker.Status"></small>
+                </div>
+                <div class="qook-picker-actions">
+                  <button type="button" class="md-btn"
+                    ng-click="Picker.TextOpen = !Picker.TextOpen" ng-disabled="Picker.Adding"
+                    ng-attr-aria-expanded="{{!!Picker.TextOpen}}">Adição em texto</button>
+                  <button type="button" class="md-btn md-btn-primary"
+                    ng-click="Picker.Grid.ClickBtnCheckBox()"
+                    ng-disabled="Picker.Loading || Picker.Adding || !Picker.Grid || !Picker.Rows.length">
+                    Adicionar selecionados
+                  </button>
+                </div>
+              </div>
               <div ng-if="Picker.TextOpen" class="uk-margin-bottom uk-form">
                 <label for="qook-product-codes">Referências dos produtos, uma por linha</label>
                 <textarea id="qook-product-codes" class="uk-width-1-1 uk-margin-small-bottom"
@@ -849,6 +895,7 @@
       panel,
       sync() {
         const editor = target();
+        updateSummary(editor?.scope.GruposMain);
         const placeChanged = lastTarget !== editor?.group;
         lastTarget = editor?.group;
         if (placeChanged) {
@@ -1288,6 +1335,26 @@
     #qook-auditoria-praca,
     section:has(> [aria-controls="qook-cores-praca"]) { display: none !important; }
     #qook-praca-editor [hidden] { display: none !important; }
+    #qook-praca-editor .md-card-content > p:empty { display: none; }
+    .qook-place-heading, .qook-picker-actions {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 16px 24px;
+    }
+    .qook-place-heading > .md-btn, .qook-picker-actions { margin-left: auto; }
+    .qook-place-identity { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+    .qook-place-heading small { display: block; color: #607d8b; font-size: 13px; }
+    .qook-place-identity > strong { display: block; font-size: 18px; margin-top: 4px; }
+    .qook-place-metrics { display: flex; flex-wrap: wrap; gap: 12px 0; }
+    .qook-place-metrics > div { padding: 0 20px; border-left: 1px solid #dfe5e8; }
+    .qook-place-metrics strong { display: block; font-size: 20px; line-height: 1.3; color: #37474f; }
+    .qook-picker-heading { margin-bottom: 18px; }
+    .qook-picker-heading .heading_b { margin: 0 0 8px; }
+    .qook-picker-heading small { margin-top: 4px; }
+    .qook-picker-actions { gap: 10px; justify-content: flex-end; }
+    .qook-picker-actions .md-btn { margin: 0; }
+    @media (max-width: 760px) {
+      .qook-place-metrics { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+      .qook-place-metrics > div { padding: 0 10px; }
+    }
     .qook-audit-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
     .qook-audit-box {
       padding: 12px 16px; text-align: left; cursor: pointer; color: inherit;
