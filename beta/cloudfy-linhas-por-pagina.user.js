@@ -42,7 +42,8 @@
     'H02SF0109H',
     'H02SF0201E',
     'H02SF0102B', // Manutenção de produtos
-    'H02SF0101A' // Manutenção de caixas
+    'H02SF0101A', // Manutenção de caixas
+    'H02SF0103P' // Alterar produtos em lote
 
   ];
 
