@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Linhas por página [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.1.0
+// @version      1.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -18,6 +18,9 @@
     'H02SF0103A',
     'H02SF0109H',
     'H02SF0201E',
+    'H02SF0102B', // Manutenção de produtos
+    'H02SF0101A' // Manutenção de caixas
+
   ];
 
   const OPCOES = ['50', '75', '100', '200', '500', '1000', '10000'];
