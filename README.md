@@ -46,7 +46,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Auditor de Praça | 1.5.1 | 1.6.2 |
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 1.1.1 |
-| Conciliador bancário | — | 1.6.0 |
+| Conciliador bancário | — | 1.7.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
 | Cópia rápida de produto | — | 0.2.0 |
 
@@ -78,6 +78,8 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Configura venda a prazo, dia de vencimento, limite de saldo, negativação e motivo.
 
 ### Conciliador bancário
+
+- Na beta 1.7.0, use **Data e itens** para conferir a composição e editar a data do agrupamento.
 
 - Compara extrato, sistema e diferença lado a lado. Mostra os títulos sugeridos com valores alinhados e destaca a seleção no extrato.
 - Com uma sugestão ativa, use **Opções manuais** para acessar o formulário nativo ou **Voltar à sugestão** para rever os títulos. Sem sugestão, o formulário fica aberto.

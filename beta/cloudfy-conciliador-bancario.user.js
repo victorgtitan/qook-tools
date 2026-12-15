@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Conciliador bancário compacto [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.6.0
+// @version      1.7.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -382,14 +382,27 @@
     filters.append(search, type);
     const selection = element('section', 'qook-bank-selection');
     selection.setAttribute('aria-label', 'Seleção agrupada');
-    const selectionText = element('span');
+    const selectionText = element('strong','qb-total');
     selectionText.setAttribute('aria-live', 'polite');
     const clearSelection = button('Limpar seleção');
     const combinationStatus = element('small', 'qook-bank-combination-status');
     combinationStatus.hidden = true;
     combinationStatus.setAttribute('role', 'status');
     const selectionLabel = element('span', 'qb-selection-label');
-    selection.append(selectionLabel, clearSelection, selectionText, combinationStatus);
+    const inspect = button('Data e itens', 'qb-review');
+    inspect.setAttribute('aria-expanded','false');
+    inspect.onclick = () => {
+      const open = inspect.getAttribute('aria-expanded') !== 'true';
+      inspect.setAttribute('aria-expanded',String(open));
+      inspect.textContent = open ? 'Recolher' : 'Data e itens';
+    };
+    clearSelection.className = 'qb-clear';
+    const summaryBar = element('header','qb-heading');
+    summaryBar.append(selectionLabel, clearSelection);
+    const balance = element('div','qb-balance');
+    const summaryInfo = element('div','qb-info');
+    balance.append(summaryInfo,inspect,selectionText);
+    selection.append(summaryBar,balance,combinationStatus);
     const count = element('div', 'qook-bank-count');
     const lookupStatus = element('small', 'qook-bank-lookup-status');
     lookupStatus.setAttribute('role', 'status');
@@ -574,12 +587,13 @@
           check.addEventListener('click', () => changeChecked([entry], !entry.movement.checked));
           const title = button('', 'qook-bank-movement-button');
           const titleText = element('span', 'qook-bank-name', entry.title);
+          title.title = entry.title;
           const badge = element('small', 'qook-bank-match-label', 'Mesmo valor');
           badge.hidden = true;
           title.append(titleText, badge);
           title.addEventListener('click', () => showDetails(entry.record));
           const amount = element('span', entry.sign === 'D' ? 'qook-bank-debit' : 'qook-bank-credit',
-            entry.formatted + (entry.sign ? ' ' + entry.sign : ''));
+            (entry.sign === 'D' ? '− ' : entry.sign === 'C' ? '+ ' : '') + entry.formatted);
           row.append(check, title, amount);
           day.append(row);
           rendered.push({ entry, check, row, badge });
@@ -616,13 +630,26 @@
       }
       const total = items.reduce((sum, item) =>
         sum + (item.FI022_VC_SINAL === 'D' ? -1 : 1) * Math.abs(cents(item.FI022_VL_MOVTO)), 0);
-      selectionLabel.textContent = items.length > 1 ? 'Conciliação em grupo' : 'Conciliação individual';
+      selectionLabel.textContent = items.length > 1 ? 'Conciliação em grupo' : 'Conciliação';
       clearSelection.hidden = !items.length;
-      selectionText.hidden = ready && !items.length && !preview;
       const viewed = !items.length && preview && entries.find(e => e.record === preview);
-      selectionText.textContent = !ready ? 'Aguardando atualização do extrato…' : items.length
-        ? items.length + ' ' + (items.length === 1 ? 'selecionado' : 'selecionados') + ' · Líquido ' + currency.format(total / 100)
-        : viewed ? viewed.date + ' · ' + viewed.title + ' · ' + viewed.formatted + ' ' + viewed.sign : '';
+      const grouped = Boolean(group && selected === group);
+      inspect.hidden = !grouped;
+      if (!grouped) {
+        inspect.setAttribute('aria-expanded','false');
+        inspect.textContent = 'Data e itens';
+      }
+      balance.hidden = ready && !items.length && !viewed;
+      const dates = new Set(entries.filter(e=>e.movement.checked).map(e=>e.date));
+      const period = dates.size > 1 ? dates.size+' dias' : [...dates][0];
+      summaryInfo.textContent = !ready ? 'Atualizando extrato…' : items.length
+        ? items.length + (items.length===1?' lançamento':' lançamentos') + (period?' · '+period:'')
+        : viewed ? viewed.date+' · '+viewed.title : '';
+      summaryInfo.title = summaryInfo.textContent;
+      selectionText.textContent = items.length ? currency.format(total / 100)
+        : viewed ? (viewed.sign==='D'?'− ':'')+viewed.formatted : '';
+      selectionText.title = 'Valor líquido';
+      selectionText.classList.toggle('qb-negative', items.length ? total<0 : viewed?.sign==='D');
       clearSelection.disabled = !items.length;
       for (const { entry, check, row, badge } of rendered) {
         markCheckbox(check, String(Boolean(entry.movement.checked)), !ready || !isPending(entry));
@@ -1141,6 +1168,33 @@
     .qook-bank-detail.qb-manual .qook-bank-direct-difference>:not(.qb-actions){display:none!important}
     .qook-bank-detail.qb-manual .qook-bank-direct-difference{display:inline-block;box-shadow:none;background:transparent}
     .qb-manual .qb-actions{padding:0 8px 0 0;border:0}
+    .qook-bank-layout .qook-bank-detail {background:white;gap:0;margin:0!important;padding:0!important;box-shadow:0 1px 3px #0002}
+    .qook-bank-layout .qook-bank-detail .md-card {box-shadow:none;margin:0}
+    .qook-bank-layout .qook-bank-selection {display:block;border:0;padding:0;margin:0}
+    .qook-bank-layout .qook-bank-selection .qb-selection-label {padding:0;font-size:14px;color:white}
+    .qook-bank-selection :is(.qb-clear,.qb-review) {border:none;background:transparent;font:inherit;font-size:12px;padding:5px 0;margin:0;cursor:pointer}
+    .qook-bank-selection .qb-clear {color:white}
+    .qook-bank-selection .qb-review {color:#156c99}
+    .qook-bank-selection button:hover {text-decoration:underline}
+    .qook-bank-layout .qb-heading {min-height:46px;padding:9px 15px}
+    .qb-balance {display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 16px;border-bottom:1px solid #e1e7e9}
+    .qb-info {flex:1 1 115px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:13px}
+    .qb-total {font-size:19px;font-weight:500;color:#185e96;white-space:nowrap;margin-left:auto}
+    .qb-total.qb-negative {color:#ab3543}
+    .qook-bank-detail.qook-bank-group-detail:has(.qb-review[aria-expanded="false"]:not([hidden])) > div:first-of-type {display:none!important}
+    .qook-bank-layout .qook-bank-detail > div:nth-of-type(2):not(:has(.qook-bank-direct-difference)) {padding:12px 16px;border-top:1px solid #e6ebef}
+    .qook-bank-layout .qook-bank-list .qook-bank-movement:not(.qb-selected) {background:white;box-shadow:none}
+    .qook-bank-layout .qook-bank-list .qook-bank-movement.qb-selected {background:#f1f8f8;box-shadow:inset 2px 0 #009688}
+    .qook-bank-layout .qook-bank-list .qook-bank-movement:hover {background:#f4f7f9;outline:0}
+    .qook-bank-layout .qook-bank-list .qook-bank-movement.qook-bank-active:not(.qb-selected) {background:#eff6fb;box-shadow:inset 2px 0 #2586bf}
+    .qook-bank-layout .qook-bank-day summary {padding:7px 14px;background:#f3f5f6;font-size:13px}
+    .qook-bank-layout .qook-bank-movement {min-height:36px;border-color:#edf0f2}
+    .qook-bank-layout .qook-bank-movement-button {color:#37474f}
+    .qook-bank-layout .qook-bank-movement .qook-bank-match-label {font-weight:500;font-size:11px;white-space:nowrap}
+    .qook-bank-layout .qook-bank-debit,.qook-bank-layout .qook-bank-credit {font-weight:500;min-width:112px}
+    .qook-bank-detail .qook-bank-direct-difference {box-shadow:none}
+    .qook-bank-detail .qook-bank-direct-difference .qb-heading {background:#f3f6f7;color:#455a64}
+    @media(max-width:520px){.qook-bank-movement-button{flex-wrap:wrap}.qb-balance{gap:6px}}
     @media (max-width:1000px) {
       .qook-bank-layout { grid-template-columns:minmax(0,1fr); }
       .qook-bank-layout > .qook-bank-detail, .qook-bank-layout > .qook-bank-detail-hint { grid-column:1; }
