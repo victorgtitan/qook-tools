@@ -47,7 +47,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 1.1.1 |
 | Inventário inteligente | — | 0.1.1 |
-| Conciliador bancário | — | 1.7.0 |
+| Conciliador bancário | — | 1.8.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
 | Cópia rápida de produto | — | 0.2.0 |
 
@@ -95,7 +95,8 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 ### Conciliador bancário
 
-- Na beta 1.7.0, use **Data e itens** para conferir a composição e editar a data do agrupamento.
+- **Selecionar todos os PIX** marca entradas e saídas PIX pendentes do dia conforme os filtros. Clique novamente para desmarcar. Em dias mistos, **Só recebidos** marca as entradas PIX e desmarca as saídas PIX do mesmo filtro e dia.
+- Use **Data e itens** para conferir a composição e editar a data do agrupamento.
 
 - Compara extrato, sistema e diferença lado a lado. Mostra os títulos sugeridos com valores alinhados e destaca a seleção no extrato.
 - Com uma sugestão ativa, use **Opções manuais** para acessar o formulário nativo ou **Voltar à sugestão** para rever os títulos. Sem sugestão, o formulário fica aberto.

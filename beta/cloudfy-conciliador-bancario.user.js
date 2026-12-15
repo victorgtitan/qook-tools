@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Conciliador bancário compacto [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.7.0
+// @version      1.8.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -539,10 +539,51 @@
         const currentRecords = new Set(scope.DP_CONC);
         for (const entry of entriesToChange) {
           if (!isPending(entry) || !currentRecords.has(entry.record) || !filtered(entry)) continue;
-          if (Boolean(entry.movement.checked) !== checked) scope.OnClickAgrupar(entry.movement, entry.record);
+          const target = typeof checked === 'function' ? checked(entry) : checked;
+          if (Boolean(entry.movement.checked) !== target) scope.OnClickAgrupar(entry.movement, entry.record);
         }
         updateSelection();
       });
+    }
+
+    function pixActions(header, group) {
+      const pix = group.entries.filter(entry => isPending(entry) && /\bpix\b/.test(normalize(entry.title)));
+      if (!pix.length) return () => {};
+      const actions = element('span', 'qb-day-pix');
+      header.append(actions);
+      const all = button('', 'qb-pix-action');
+      actions.append(all);
+      const mixed = pix.some(e => e.sign === 'D') && pix.some(e => e.sign === 'C');
+      const received = mixed && button('', 'qb-pix-action');
+      if (received) actions.append(received);
+      const eligible = () => pix.filter(entry => isPending(entry) && filtered(entry));
+      all.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const rows = eligible();
+        changeChecked(rows, rows.some(e => !e.movement.checked));
+      });
+      if (received) received.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const rows = eligible();
+        changeChecked(rows, e => e.sign === 'C');
+      });
+      return ready => {
+        const rows = pix.filter(isPending);
+        actions.hidden = !rows.length;
+        const selected = rows.every(e => e.movement.checked);
+        all.disabled = !ready;
+        all.textContent = (selected ? 'Desmarcar PIX' : 'Selecionar todos os PIX') + ' (' + rows.length + ')';
+        all.title = all.textContent + ' de ' + group.date + ' nos filtros atuais';
+        if (received) {
+          const count = rows.filter(e => e.sign === 'C').length;
+          received.hidden = !count || count === rows.length;
+          received.disabled = !ready;
+          received.textContent = 'Só recebidos (' + count + ')';
+          received.title = 'Selecionar entradas PIX e desmarcar saídas PIX visíveis de ' + group.date;
+        }
+      };
     }
 
     function draw() {
@@ -571,8 +612,10 @@
           const eligible = group.entries.filter(entry => isPending(entry) && filtered(entry));
           changeChecked(eligible, eligible.some(entry => !entry.movement.checked));
         });
-        dayChecks.push({ node: day, key: group.key, check: dayCheck, entries: group.entries });
-        header.append(dayCheck, element('strong', null, group.date),
+        header.append(dayCheck, element('strong', null, group.date));
+        const updatePix = pixActions(header, group);
+        dayChecks.push({ node: day, key: group.key, check: dayCheck, entries: group.entries, updatePix });
+        header.append(
           element('small', null, group.entries.length === 1 ? '1 lançamento' : group.entries.length + ' lançamentos'));
         day.append(header);
         day.addEventListener('toggle', () => {
@@ -668,6 +711,7 @@
         const eligible = day.entries.filter(isPending);
         const selected = eligible.filter(entry => entry.movement.checked).length;
         const state = !selected ? 'false' : selected === eligible.length ? 'true' : 'mixed';
+        day.updatePix(ready);
         markCheckbox(day.check, state, !ready || !eligible.length);
       }
       if (active) scheduleNativeRow();
@@ -1187,7 +1231,12 @@
     .qook-bank-layout .qook-bank-list .qook-bank-movement.qb-selected {background:#f1f8f8;box-shadow:inset 2px 0 #009688}
     .qook-bank-layout .qook-bank-list .qook-bank-movement:hover {background:#f4f7f9;outline:0}
     .qook-bank-layout .qook-bank-list .qook-bank-movement.qook-bank-active:not(.qb-selected) {background:#eff6fb;box-shadow:inset 2px 0 #2586bf}
-    .qook-bank-layout .qook-bank-day summary {padding:7px 14px;background:#f3f5f6;font-size:13px}
+    .qook-bank-layout .qook-bank-day summary {padding:7px 14px;background:#f3f5f6;font-size:13px;flex-wrap:wrap;row-gap:4px}
+    .qook-bank-day .qb-day-pix {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-left:auto}
+    .qook-bank-day .qb-day-pix [hidden],.qook-bank-day .qb-day-pix[hidden] {display:none}
+    .qook-bank-day .qb-pix-action {background:none;border:0;padding:2px;color:#12628b;font:500 12px/18px Roboto,Arial,sans-serif;cursor:pointer}
+    .qook-bank-day .qb-pix-action:hover {text-decoration:underline}
+    .qook-bank-day .qb-pix-action:disabled {opacity:.55;cursor:default}
     .qook-bank-layout .qook-bank-movement {min-height:36px;border-color:#edf0f2}
     .qook-bank-layout .qook-bank-movement-button {color:#37474f}
     .qook-bank-layout .qook-bank-movement .qook-bank-match-label {font-weight:500;font-size:11px;white-space:nowrap}
