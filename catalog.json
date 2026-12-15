@@ -60,10 +60,10 @@
   "cloudfy-inventario": {
     "name": "Inventário inteligente",
     "channels": {
-      "beta": "0.1.0"
+      "beta": "0.1.1"
     },
     "updated": {
-      "beta": "2026-12-15T15:43:18.000Z"
+      "beta": "2026-12-15T15:53:37.000Z"
     }
   },
   "cloudfy-menu-lateral": {
