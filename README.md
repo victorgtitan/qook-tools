@@ -44,7 +44,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | --- | --- | --- |
 | Qook Tools Manager | 1.1.2 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
-| Menu lateral | — | 0.1.0 |
+| Menu lateral | — | 0.2.0 |
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 1.1.1 |
 | Conciliador bancário | — | 1.7.0 |
@@ -60,7 +60,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 ### Menu lateral
 
-- Clique em uma categoria para abrir o painel à direita. Passe o mouse sobre outra categoria para trocar. Esc fecha o painel. Em telas estreitas, a navegação original permanece ativa.
+- Passe o mouse sobre uma categoria para abrir o painel à direita. Ao sair do menu, o painel fecha após uma breve pausa. Use a seta direita para abrir pelo teclado. Esc fecha o painel. Em telas estreitas, a navegação original permanece ativa.
 
 ### Auditor de Praça
 

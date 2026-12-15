@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Menu lateral [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.0
+// @version      0.2.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -41,19 +41,27 @@
     #sidebar_main .menu_section > ul > li.qm-fly > ul {display:none!important}
     #sidebar_main .menu_section > ul > li.qm-fly > a:after {content:"›"!important;transform:none!important;font:22px/20px Arial!important;color:#78909c}
     #sidebar_main .menu_section > ul > li.qm-open > a {background:#edf3f6!important;box-shadow:inset 3px 0 #607d8b;color:#294853!important}
-    #qt-flyout {position:fixed;z-index:1100;display:flex;flex-direction:column;box-sizing:border-box;background:white;color:#37474f;border:1px solid #dce2e5;border-radius:5px;box-shadow:0 6px 24px #172e4026;font:14px/1.4 Roboto,Arial,sans-serif}
-    #qt-flyout header {display:flex;align-items:center;justify-content:space-between;padding:10px 14px 10px 20px;font-size:16px;font-weight:500;border-bottom:1px solid #e3e7e9}
+    #qt-flyout {position:fixed;z-index:1100;display:flex;flex-direction:column;box-sizing:border-box;background:white;color:#37474f;border:1px solid #dce2e5;border-radius:5px;box-shadow:0 6px 24px #172e4026;font:15px/1.45 Roboto,"Segoe UI",Arial,sans-serif;overflow:hidden;animation:qt-arrive 155ms ease-out}
+    #qt-flyout header {display:flex;align-items:center;justify-content:space-between;padding:13px 18px 13px 24px;font-size:17px;font-weight:600;background:#101010;color:#fff;border-bottom:1px solid #e3e7e9}
     #qt-flyout button {cursor:pointer;font:inherit;color:inherit;background:transparent;border:0;text-align:left;box-sizing:border-box;border-radius:3px}
-    #qt-flyout header button {font:23px/30px Arial;width:32px;text-align:center;color:#607d8b}
-    #qt-flyout .qt-scroll {overflow:auto;overscroll-behavior:contain;padding:12px 14px 16px}
-    #qt-flyout .qt-cols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    #qt-flyout header button {font:23px/30px Arial;width:32px;text-align:center;color:#fff}
+    #qt-flyout .qt-scroll {overflow:auto;overscroll-behavior:contain;padding:18px 20px 22px}
+    #qt-flyout .qt-cols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
     #qt-flyout .qt-one {grid-template-columns:minmax(0,1fr)}
-    #qt-flyout .qt-cols button {display:block;padding:7px 10px;width:100%;overflow-wrap:anywhere}
+    #qt-flyout .qt-cols button {display:block;padding:9px 12px;width:100%;overflow-wrap:anywhere}
     #qt-flyout button[aria-current] {color:#c83232;font-weight:500}
     #qt-flyout button:hover,#qt-flyout button:focus-visible {background:#eaf2f6;color:#154e70}
     #qt-flyout button:focus-visible {outline:2px solid #3580ac}
-    #qt-flyout .qt-group {margin:8px 0 3px;padding:6px 10px;background:#f2f5f6;border-radius:3px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.25px}
+    #qt-flyout .qt-group {margin:16px 0 5px;padding:8px 12px;background:#101010;color:white;border-radius:3px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.25px}
     #qt-flyout .qt-group:first-child {margin-top:0}
+    #qt-flyout button,#sidebar_main .menu_section>ul>li.qm-fly>a {transition:background-color .14s,color .14s,box-shadow .14s}
+    #qt-flyout .qt-cols button {margin:2px 0}
+    #qt-flyout header button:hover {background:#333;color:white}
+    #qt-flyout .qt-cols>div {min-width:0}
+    @keyframes qt-arrive {from{opacity:0;transform:translateX(-9px)}to{opacity:1;transform:translateX(0)}}
+    @media(prefers-reduced-motion:reduce){
+      #qt-flyout,#qt-flyout button,#sidebar_main .menu_section>ul>li.qm-fly>a {animation:none;transition:none}
+    }
   `;
   document.head.append(css);
   const panel = document.createElement('nav');
@@ -128,7 +136,7 @@
     header.append(dismiss);
     const scroll=document.createElement('div'), cols=document.createElement('div');
     const groups=split(items,space>=610);
-    panel.style.width=Math.min(space,groups.length===1?385:790)+'px';
+    panel.style.width=Math.min(space,groups.length===1?410:830)+'px';
     scroll.className='qt-scroll';
     cols.className='qt-cols'+(groups.length===1?' qt-one':'');
     for(const group of groups) {
@@ -136,7 +144,7 @@
       for(const {a,text,depth} of group) {
         const item=document.createElement(a?'button':'div');
         item.textContent=text;
-        item.style.paddingLeft=10+Math.min(depth,5)*14+'px';
+        item.style.paddingLeft=12+Math.min(depth,5)*14+'px';
         if(a) {
           item.type='button';
           if(a.parentElement.classList.contains('act_item') || (a.hash && a.hash===location.hash)) item.setAttribute('aria-current','page');
@@ -160,9 +168,11 @@
   const triggerFor=e=>e.target.closest?.(selector+'.qm-fly > a')?.parentElement;
   document.addEventListener('click',e=>{
     const li=triggerFor(e);
-    if(!li||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey) return;
+    if(!li||!e.isTrusted||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey) return;
     clearTimeout(timer);
-    if(current===li) close();
+    if(current===li) {
+      if(e.detail===0) panel.querySelector('.qt-cols button')?.focus();
+    }
     else if(!open(li,e.detail===0)) return;
     e.preventDefault(); e.stopImmediatePropagation();
   },true);
@@ -170,12 +180,27 @@
     clearTimeout(timer);
     if(current&&!panel.contains(e.target)&&!triggerFor(e)) close();
   },true);
-  document.addEventListener('pointerover',e=>{
-    if(!current || e.pointerType!=='mouse') return;
+  // Um intervalo curto evita abrir categorias durante a passagem pela barra.
+  const leave = () => {
     clearTimeout(timer);
+    if(current) timer=setTimeout(()=>close(),340);
+  };
+  document.addEventListener('pointerover',e=>{
+    if(e.pointerType!=='mouse') return;
+    if(panel.contains(e.target)) { clearTimeout(timer); return; }
     const li=triggerFor(e);
-    if(li && li!==current) timer=setTimeout(()=>{if(current&&li.matches(':hover')) open(li);},220);
+    if(!li || li.contains(e.relatedTarget)) return;
+    clearTimeout(timer);
+    if(li!==current) timer=setTimeout(()=>{
+      if(li.isConnected && li.matches('.qm-fly:hover')) open(li);
+    },current?190:115);
   });
+  document.addEventListener('pointerout',e=>{
+    if(e.pointerType!=='mouse') return;
+    const area=panel.contains(e.target)?panel:triggerFor(e);
+    if(area && !area.contains(e.relatedTarget)) leave();
+  });
+  window.addEventListener('blur',()=>close());
   document.addEventListener('keydown',e=>{
     const li=triggerFor(e);
     if(li && e.key==='ArrowRight' && open(li,true)) e.preventDefault();
