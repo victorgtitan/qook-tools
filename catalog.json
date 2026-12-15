@@ -57,6 +57,15 @@
       "beta": "2026-12-15T02:30:58.000Z"
     }
   },
+  "cloudfy-inventario": {
+    "name": "Inventário inteligente",
+    "channels": {
+      "beta": "0.1.0"
+    },
+    "updated": {
+      "beta": "2026-12-15T15:43:18.000Z"
+    }
+  },
   "cloudfy-menu-lateral": {
     "name": "Menu lateral",
     "channels": {
@@ -78,10 +87,10 @@
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "1.2.0"
+      "manager": "1.2.1"
     },
     "updated": {
-      "manager": "2026-12-15T15:25:02.000Z"
+      "manager": "2026-12-15T15:43:18.000Z"
     }
   }
 }
