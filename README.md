@@ -48,6 +48,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Clientes em lote | — | 1.1.1 |
 | Conciliador bancário | — | 1.6.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
+| Cópia rápida de produto | — | 0.1.0 |
 
 ### Qook Tools Manager
 
@@ -84,6 +85,10 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Seleciona lançamentos individuais ou todos os resultados filtrados de um dia. Exibe o total líquido e alterna entre conciliação individual e agrupada.
 - Destaca valores iguais e diferenças de até R$ 0,01. Sugere o ajuste e permite confirmar a conciliação diretamente quando há candidato elegível.
 - Para créditos PIX selecionados no mesmo dia, busca um título ou uma combinação de títulos que corresponda ao total. Apresenta até cinco sugestões para conferência.
+
+### Cópia rápida de produto
+
+Em **Produtos → Manutenção de produtos**, abra **Copiar**. O nome original aparece sem o sufixo automático. Revise o preço único para venda à vista e a prazo, a taxa de serviço, o grupo e a unidade. Deixe a referência vazia para geração automática ou digite até 30 caracteres. O código de barras é gerado pela Cloudfy. Se a referência for recusada, corrija na mesma janela. Se não houver confirmação, consulte o cadastro antes de repetir. Produtos com grade ou preço individual por filial mantêm a cópia original nesta beta.
 
 ### Alterar preços multiloja em lote
 

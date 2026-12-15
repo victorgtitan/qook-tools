@@ -1,0 +1,226 @@
+// ==UserScript==
+// @name         Cloudfy — Cópia rápida de produto [Beta]
+// @namespace    qook.cloudfy.beta
+// @version      0.1.0
+// @match        https://app.cloudfy.net.br/site/*
+// @grant        none
+// @run-at       document-idle
+// @updateURL    https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-copia-produto.user.js
+// @downloadURL  https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-copia-produto.user.js
+// ==/UserScript==
+
+// Qook Tools · somente um canal executa em cada página.
+((runTool) => {
+  'use strict';
+  const meta = GM_info.script;
+  const id = 'cloudfy-copia-produto';
+  const channel = meta.namespace.endsWith('.beta') ? 'beta' : 'scripts';
+  const root = document.documentElement;
+  const marker = 'data-qook-' + id;
+  const report = () => document.dispatchEvent(new CustomEvent('qook:version', {
+    detail: JSON.stringify({ id, channel, version: meta.version, active: root.getAttribute(marker) === channel })
+  }));
+  document.addEventListener('qook:inventory', report);
+  report();
+  const preferred = localStorage.getItem('qook.channel.' + id);
+  function start() {
+    if (root.hasAttribute(marker)) return;
+    root.setAttribute(marker, channel);
+    report();
+    runTool();
+  }
+  if (preferred && preferred !== channel) setTimeout(start, 750);
+  else start();
+
+})(() => {
+  'use strict';
+  const route = () => /^#\/H02SF0102B(?:[/?&]|$)/i.test(location.hash);
+  const nameSelector = '[skn-field="RS.CC040_VC_PRODNEW"],[skn-form-name="H02SF0102B2_TITLE"]';
+  const installed = new WeakSet();
+  function scopeAt(node, method) {
+    const a = angular.element(node);
+    for (let s = a.scope?.() || a.isolateScope?.(); s; s = s.$parent)
+      if (Object.hasOwn(s, method) && typeof s[method] === 'function') return s;
+  }
+  function parsePrice(text) {
+    const t = String(text ?? '').trim();
+    if (!/^(?:\d{1,8}|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(t) && !/^\d{1,8}\.\d{1,2}$/.test(t)) return null;
+    const value = Number(t.includes(',') || /\.\d{3}$/.test(t) ? t.replaceAll('.', '').replace(',', '.') : t);
+    return Number.isFinite(value) && value <= 99999999.99 ? value.toFixed(2) : null;
+  }
+  function mount(modal, host, s, parent, injector) {
+    const source = angular.copy(s.RS.PROD);
+    if (!source.CC040_NR_PROD || source.CC040_NR_GRADE || source.CC040_IT_PRCGRADE == 2 ||
+        source.CC040_IT_PCFILIAL == 2) return;
+    const pane = host.closest('com-title-pane') || modal;
+    const save = pane.querySelector('[skn-on-click="onCopiar()"],[skn-text="H02SF0102B2_COPIAR"]');
+    const divider = pane.querySelector('hr.md-hr,hr');
+    if (!save || !divider || !parent.Components?.CRUD) return;
+    const app = injector.get('FacAppParameter');
+    const root = injector.get('$rootScope');
+    const user = app.getUser();
+    const cc = injector.get('FacCCParameter');
+    const context = () => {
+      const c = cc.getCCParameter();
+      return JSON.stringify([c?.AD001_NR_EMPRESA,c?.AD002_NR_FILIAL]);
+    };
+    const key = context();
+    const wrap = document.createElement('section');
+    wrap.className = 'qook-copy';
+    wrap.innerHTML = `
+      <style>
+      .qook-copy{margin:18px 0 8px;color:#424242}
+      .qook-copy .qc-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:18px;margin:14px 0}
+      .qook-copy label{display:block;color:#666;font-size:12px}
+      .qook-copy input.qc-input{font:inherit;font-size:16px;color:#333;box-sizing:border-box;padding:7px 2px;width:100%;border:0;border-bottom:1px solid #bbb;background:white}
+      .qook-copy input.qc-input:focus{outline:none;border-color:#2196f3;box-shadow:0 1px #2196f3}
+      .qook-copy .qc-toggle{display:flex;gap:12px;align-items:center;font-size:14px;min-height:35px}
+      .qook-copy input.qc-service{appearance:none;cursor:pointer;width:34px;height:14px;position:relative;border-radius:10px;background:#ccc;margin:0 2px}
+      .qook-copy input.qc-service:before{content:'';position:absolute;top:-3px;left:0;width:20px;height:20px;border-radius:50%;background:#fafafa;box-shadow:0 1px 4px #0004}
+      .qook-copy input.qc-service:checked{background:#90caf9}
+      .qook-copy input.qc-service:checked:before{left:14px;background:#1e88e5}
+      .qook-copy .qc-status:not(:empty){padding:10px;background:#edf5fa;color:#38566a}
+      .qook-copy .qc-status.qc-error{background:#fff0ec;color:#ab3023}
+      .qook-copy small{color:#757575;font-size:12px}
+      .qook-copy com-auto-complete{display:block;min-width:0}
+      </style>
+      <div class="qc-row">
+        <label>Cód. referência<input class="qc-input qc-ref" maxlength="30" autocomplete="off" placeholder="Gerar automaticamente"></label>
+        <label>Preço de venda (R$)<input class="qc-input qc-price" inputmode="decimal" autocomplete="off"><small>À vista e a prazo</small></label>
+        <label>Taxa de serviço<span class="qc-toggle"><input class="qc-service" type="checkbox" role="switch"><span></span></span></label>
+      </div>
+      <div class="qc-row qc-selects"></div>
+      <div class="qc-status" role="status"></div>`;
+    const find = sel => wrap.querySelector(sel);
+    const ref = find('.qc-ref'), price = find('.qc-price'), service = find('.qc-service'), status = find('.qc-status');
+    price.value = parsePrice(source.CC040_VL_VVISTA)?.replace('.', ',') || '';
+    service.checked = String(source.CC040_IT_SERV) === '0';
+    const label = () => service.nextElementSibling.textContent = service.checked ? 'Cobrar' : 'Não cobrar';
+    service.onchange = label;
+    label();
+    ref.oninput = () => { ref.value = ref.value.toUpperCase(); };
+    const selectors = s.$new();
+    selectors.Components = {};
+    selectors.RS = { CC040_NR_CODGRP: source.CC040_NR_CODGRP, CC040_VC_DESCGRP: source.CC024_VC_DESCGRP || source.CC040_VC_DESCGRP,
+      CC040_VC_CODUND: source.CC040_VC_CODUND };
+    const template = `<div class="qc-group"><com-auto-complete skn-id="Components.CC040_NR_CODGRP"
+      skn-cod-field="RS.CC040_NR_CODGRP" skn-desc-field="RS.CC040_VC_DESCGRP" skn-query-name="H02SF0102B/QuerySearchGrupoProd"
+      skn-alias-cod="CC024_NR_CODGRP" skn-tree-view-sup="CC024_NR_CODSUP" skn-alias-desc="CC024_VC_DESCGRP" skn-label-field="H02SF0102B_GRP_PROD" skn-required="true">
+      <com-column skn-field="CC024_NR_CODGRP" skn-text="H02SF0102B_NR_CODGRP"></com-column>
+      <com-column skn-field="CC024_VC_DESCGRP" skn-text="H02SF0102B_VC_DESCGRP"></com-column></com-auto-complete></div>
+      <div class="qc-unit"><com-auto-complete skn-id="Components.CC040_VC_CODUND" skn-alias-cod="CC020_VC_CODUND"
+      skn-cod-field="RS.CC040_VC_CODUND" skn-desc-field="CC040_VC_DESCUND" skn-alias-desc="CC020_VC_DESCUND"
+      skn-label-field="H02SF0102B_UND_MEDIDA" skn-query-name="H02SF0102B/QuerySearchUnidMedida" skn-required="true">
+      <com-column skn-field="CC020_VC_CODUND" skn-text="H02SF0102B_VC_CODUND"></com-column>
+      <com-column skn-field="CC020_VC_DESCUND" skn-text="H02SF0102B_VC_DESCUND"></com-column></com-auto-complete></div>`;
+    injector.get('$compile')(template)(selectors, clone => angular.element(find('.qc-selects')).append(clone));
+    divider.before(wrap);
+    installed.add(s);
+    const originalName = source.CC040_VC_PROD.trim();
+    if (s.RS.CC040_VC_PRODNEW === originalName + ' - CÓPIA') s.RS.CC040_VC_PRODNEW = originalName;
+    s.$evalAsync(()=>{});
+    let busy = false, sent = false, timer;
+    const alive = () => !s.$$destroyed && !parent.$$destroyed && wrap.isConnected && route() && context() === key && user === app.getUser();
+    function message(text, error = false) {
+      status.classList.toggle('qc-error', error);
+      status.textContent = text;
+    }
+    function block(value) {
+      busy = value;
+      wrap.inert = value;
+      save.setAttribute('aria-disabled', String(value));
+      save.style.opacity = value ? '.55' : '';
+      const name = modal.querySelector('[skn-field="RS.CC040_VC_PRODNEW"]');
+      if (name) name.inert = value;
+    }
+    function fail(text) {
+      clearTimeout(timer);
+      block(false);
+      message(text, true);
+      ref.focus(); ref.select();
+    }
+    function submit() {
+      if (busy || sent) return;
+      if (!alive()) return message('A sessão mudou. Reabra a cópia.',true);
+      const name = String(s.RS.CC040_VC_PRODNEW || '').trim();
+      const code = ref.value.trim().toUpperCase();
+      const amount = parsePrice(price.value);
+      const {CC040_NR_CODGRP:group, CC040_VC_CODUND:unit} = selectors.RS;
+      if (!name || name.length > 60) return message('Informe uma descrição de até 60 caracteres.',true);
+      if (amount === null) {price.focus();return message('Confira o preço de venda.',true)}
+      if (!group || !unit) return message('Selecione o grupo e a unidade de medida.',true);
+      const charge = service.checked ? '0' : '1';
+      block(true);
+      root.H02SF0102B2_EXEC = false;
+      message('Preparando a cópia…');
+      const draft = angular.copy(source);
+      const valid = () => alive() && parent.RS === draft && busy;
+      timer = setTimeout(() => {
+        if (busy) message('Sem confirmação. Confira a manutenção de produtos antes de repetir a operação.',true);
+      },45000);
+      parent.RS = draft;
+      draft.COPY_PRODUCT = true;
+      parent.onAfterSearch(draft, () => {
+        if (!valid()) return;
+        parent.OnDetalhesFac(() => {
+          if (!valid()) return;
+          parent.SearchFornecedor();
+          parent.SearchObservacao();
+          // Aguarda as consultas iniciadas pelo controlador antes de substituir os códigos.
+          const http = injector.get('$http');
+          const started = Date.now();
+          function finish() {
+            if (!valid() || sent) return;
+            if (Date.now()-started > 30000) return fail('A leitura do produto demorou demais. Confira a conexão.');
+            if (http.pendingRequests.some(r => String(r.url).includes('QueryApi')))
+              return setTimeout(finish,100);
+            parent.$evalAsync(() => {
+              if (!valid() || sent) return;
+              parent.RSFornecedor.Atualizar = true;
+              parent.RSObservacoes.Atualizar = true;
+              Object.assign(draft, {CC040_NR_PROD:undefined,CC040_VC_PROD:name,CC040_NR_CODGRP:group,
+                CC040_VC_CODUND:unit,CC040_VL_VVISTA:amount,CC040_VL_VPRAZO:amount,CC040_IT_SERV:charge});
+              parent.RSCodBars = code ? [{VC_REF:code}] : [];
+              sent = true;
+              message('Salvando produto…');
+              parent.OnSave('I', result => {
+                clearTimeout(timer);
+                if (!alive()) return;
+                if (result === 'U' && draft.CC040_NR_PROD) {
+                  root.H02SF0102B2_EXEC = false;
+                  s.onFechar();
+                } else {
+                  sent = false;
+                  fail('Confira a mensagem da Cloudfy e corrija os campos. Se a referência já estiver em uso, altere-a ou deixe em branco.');
+                }
+              });
+            });
+          }
+          setTimeout(finish,180);
+        });
+      });
+    }
+    // Mantém a janela nativa aberta até o retorno da inclusão.
+    s.onCopiar = submit;
+    save.addEventListener('click', e => {
+      e.preventDefault();e.stopImmediatePropagation();
+      s.$evalAsync(submit);
+    }, true);
+    s.$on('$destroy', () => clearTimeout(timer));
+  }
+  function scan() {
+    if (!route() || !window.angular) return;
+    const host = document.querySelector(nameSelector);
+    if (!host) return;
+    const modal = host.closest('main');
+    const s = scopeAt(host,'onCopiar') || (modal && scopeAt(modal,'onCopiar'));
+    if (!modal || !s?.RS?.PROD || !s.RS.CC040_VC_PRODNEW || installed.has(s)) return;
+    const injector = angular.element(modal).injector();
+    const parent = [...document.querySelectorAll('main,[skn-on-save],com-crud')].map(n=>scopeAt(n,'onClickRowCopy')).find(Boolean)
+      || injector.get('FacAppParameter').getControllerScope();
+    if (parent?.onClickRowCopy && parent.OnSave && parent.onAfterSearch && parent.OnDetalhesFac)
+      mount(modal,host,s,parent,injector);
+  }
+  setInterval(scan,250);
+  scan();
+});

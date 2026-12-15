@@ -25,6 +25,18 @@
       "beta": "1.6.0"
     }
   },
+  "cloudfy-copia-produto": {
+    "name": "Cópia rápida de produto",
+    "channels": {
+      "beta": "0.1.0"
+    }
+  },
+  "cloudfy-grupos-abertos": {
+    "name": "Grupos de produtos expandidos",
+    "channels": {
+      "beta": "0.1.0"
+    }
+  },
   "cloudfy-precos-multiloja": {
     "name": "Alterar preços multiloja em lote",
     "channels": {
