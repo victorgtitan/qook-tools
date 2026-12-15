@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Auditoria de praça de terminal [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.6.1
+// @version      1.6.2
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -287,7 +287,7 @@
     for (const row of rows) {
       const id = code(row.CC030_NR_ILHA);
       if (!id || id === '0') continue;
-      labels.add(String(row.CC030_VC_ILHA || '').trim() || 'Ilha ' + id);
+      labels.add(String(row.CC030_VC_ILHA || row.CC030_VC_ILHADES || '').trim() || 'Ilha ' + id);
     }
     if (rows.length && !labels.size) throw new Error('Vínculos sem identificação de ilha.');
     return { state: labels.size ? 'linked' : 'missing', label: [...labels].join(' · '), name, ref };
@@ -491,7 +491,7 @@
       <com-column skn-field="PROD" skn-text="Produto"></com-column>
       <com-column skn-field="CAD" skn-searchable="true" skn-cell-factory-report="Data.CAD" skn-text="Grupo do cadastro" skn-cell-factory="AuditTree(Data, Index, DataProvider, 'CAD')"></com-column>
       <com-column skn-field="PASTA" skn-searchable="true" skn-cell-factory-report="Data.PASTA" skn-text="Pasta da praça" skn-cell-factory="AuditTree(Data, Index, DataProvider, 'PASTA')"></com-column>
-      <com-column skn-field="ILHA" skn-searchable="true" skn-cell-factory-report="Data.ILHA" skn-text="Ilha de impressão" skn-cell-factory="AuditIsland(Data, Index, DataProvider)"></com-column>
+      <com-column skn-field="ILHA" skn-searchable="true" skn-text="Ilha de impressão"></com-column>
     </com-data-grid>`;
     host.append(boxes,islandSummary,meter,toolbar,grid);
     const escape = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('{','&#123;');
@@ -499,10 +499,6 @@
       const [top,...subs]=path.split(' › ');
       return '<span>'+escape(top)+'</span>'+subs.map((v,i)=>'<br><span class="uk-text-bold uk-text-success">'+'&nbsp;&nbsp;'.repeat(i+1)+'- '+escape(v)+'</span>').join('');
     }).join('<br>');
-    scope.AuditIsland = (data,index,rows) => {
-      const label = rows?.[index]?.ILHA ?? data?.ILHA ?? '—';
-      return label==='Sem ilha' ? '<span class="uk-text-bold uk-text-warning">Sem ilha</span>' : escape(label);
-    };
     let initialized = false;
     scope.ReloadAudit = () => {
       // Na inicialização a grade chama Refresh depois do primeiro $watchCollection.
@@ -572,35 +568,38 @@
     exportExcel.onclick=()=>download('xlsx');
     function draw(islandUpdate=false) {
       const insideCount = products.filter(product => paths.has(product.id)).length;
-      const results = [...islands.values()];
-      const missing = results.filter(result => result.state === 'missing').length;
-      const unverified = results.filter(result => result.state === 'unverified').length;
-      const pending = insideCount - results.length;
+      const entries = [...islands.entries()];
+      const results = entries.filter(([id])=>paths.has(id)===showInside).map(([,r])=>r);
+      const missing = entries.filter(([id,r])=>paths.has(id) && r.state==='missing').length;
+      const unverified = results.filter(r=>r.state==='unverified').length;
+      const total = showInside ? insideCount : products.length-insideCount;
+      const pending = total-results.length;
+      const pendingInside = insideCount-entries.filter(([id])=>paths.has(id)).length;
       inside.amount.textContent = insideCount;
       outside.amount.textContent = products.length - insideCount;
       inside.button.setAttribute('aria-pressed', String(showInside && !onlyMissing));
       outside.button.setAttribute('aria-pressed', String(!showInside));
       warning.button.setAttribute('aria-pressed', String(onlyMissing));
-      warning.amount.textContent = !checkingIslands && pending ? 'Verificar' : pending && !missing ? '…' : missing;
-      islandSummary.textContent = checkingIslands && pending
-        ? 'Verificando ilhas de impressão (' + results.length + ' de ' + insideCount + ')…'
+      warning.amount.textContent = !checkingIslands && pendingInside ? 'Verificar' : pendingInside && !missing ? '…' : missing;
+      islandSummary.textContent = pending
+        ? 'Verificando ilhas de impressão (' + results.length + ' de ' + total + ')…'
         : unverified ? unverified + ' produto(s) não verificado(s). Use Atualizar auditoria para tentar novamente.' : '';
-      meter.hidden = !(checkingIslands && pending);
-      meter.max = insideCount || 1;
+      meter.hidden = !pending;
+      meter.max = total || 1;
       meter.value = results.length;
       islandSummary.hidden = !islandSummary.textContent;
       caption.textContent='Exportar · '+category();
-      const locked=showInside && (pending>0 || (onlyMissing && unverified>0));
+      const locked=pending>0 || (onlyMissing && unverified>0);
       exportPDF.disabled=exportExcel.disabled=locked;
       if(onlyMissing && unverified) islandSummary.textContent+=' Atualize a auditoria para liberar a exportação completa.';
-      if(islandUpdate && (!showInside || pending > 0)) return;
+      if(islandUpdate && (islandUpdate.side !== showInside || pending > 0)) return;
       const ids=new Set(pick().map(r=>r.id));
       state.Rows=products.filter(p=>paths.has(p.id)===showInside && (!onlyMissing || islands.get(p.id)?.state==='missing')).map(p=>{
         const result=islands.get(p.id);
         return {id:p.id,extra:!!p.placeOnly,REF:String(result?.ref||p.ref||p.id),PROD:result?.name||p.name,
           CAD:[p.group,p.subgroup].filter(Boolean).join(' › ')||'—',
           PASTA:[...(paths.get(p.id)||[])].join(' · ')||'—',
-          ILHA:showInside?({missing:'Sem ilha',linked:result?.label || 'Vinculado',unverified:'Não verificada'}[result?.state]||'Verificando…'):'Não consultada',
+          ILHA:({missing:'Sem ilha',linked:result?.label || 'Vinculado',unverified:'Não verificada'}[result?.state]||'Verificando…'),
           sknCheckBoxActive:ids.has(p.id)};
       });
       scope.$evalAsync(); updateSelection();
@@ -620,7 +619,7 @@
       update(list,folders,results,checking) {
         products=list; paths=folders; islands=results; checkingIslands=checking; draw();
       },
-      refreshIslands(){ draw(true); },
+      refreshIslands(side){ draw({side}); },
       updateTarget:updateSelection,
       destroy(){if(!scope.$$destroyed) scope.$destroy();}
     };
@@ -731,7 +730,7 @@
       const inside = allProducts.filter(product => paths.has(product.id));
       const cache = islandCache;
       const islands = new Map();
-      for (const product of inside) {
+      for (const product of allProducts) {
         const result = cache.get(product.id)?.result;
         if (result) islands.set(product.id, result);
       }
@@ -744,10 +743,19 @@
       status.className = 'uk-text-muted uk-margin-small-top';
       status.textContent = 'Auditoria concluída às ' + new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) +
         ' · ' + products.length + ' produtos ativos de venda' + (extra.length ? ' · ' + extra.length + ' adicionais na praça' : '');
-      const pending = inside.filter(product => !islands.has(product.id)).values();
+      const queue = [];
+      let running = 0;
+      function schedule(list) {
+        const pending = list.filter(product=>!islands.has(product.id));
+        const batch = {side:list===inside,remaining:pending.length};
+        for(const product of pending) queue.push({product,batch});
+        while(running<4 && queue.length) void worker();
+      }
       const isCurrent = () => !closed && revision === auditRevision && same(context, current());
       async function worker() {
-        for (const product of pending) {
+        running++;
+        try { while(queue.length) {
+          const {product,batch}=queue.shift();
           if (!isCurrent()) return;
           let result;
           try {
@@ -769,13 +777,14 @@
           }
           if (!isCurrent()) return;
           islands.set(product.id, result);
-          if (islands.size % 12 === 0 || islands.size === inside.length) auditor.refreshIslands();
-        }
+          if (--batch.remaining % 12 === 0) auditor.refreshIslands(batch.side);
+        } } finally { running--; }
       }
       startIslandScan = () => {
         startIslandScan = null;
-        for (let index = 0; index < 4; index++) void worker();
+        schedule(inside);
       };
+      schedule(allProducts.filter(p=>!paths.has(p.id)));
       if (verifyIslands) startIslandScan();
     }
 
