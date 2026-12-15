@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      1.2.0
+// @version      1.2.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -26,6 +26,7 @@
     'cloudfy-copia-produto': ['Cadastros e preços', 'Ajusta preço, referência, unidade e grupo ao copiar um produto.'],
     'cloudfy-precos-multiloja': ['Cadastros e preços', 'Altera preços e venda no PDV por filial.'],
     'cloudfy-clientes-lote': ['Cadastros e preços', 'Altera o tipo de cliente e as condições de venda a prazo.'],
+    'cloudfy-inventario': ['Operação e financeiro', 'Conta produtos, calcula divergências e revisa o estoque antes de movimentar.'],
     'cloudfy-auditoria-praca': ['Operação e financeiro', 'Confere produtos, pastas e vínculos com ilhas de impressão.'],
     'cloudfy-conciliador-bancario': ['Operação e financeiro', 'Agrupa lançamentos e sugere títulos para conciliação.'],
     'qook-tools': ['Gerenciamento', 'Gerencia instalações, canais e atualizações.']

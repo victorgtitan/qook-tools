@@ -41,11 +41,12 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
-| Qook Tools Manager | 1.2.0 | — |
+| Qook Tools Manager | 1.2.1 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
 | Menu lateral | — | 0.2.0 |
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 1.1.1 |
+| Inventário inteligente | — | 0.1.0 |
 | Conciliador bancário | — | 1.7.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
 | Cópia rápida de produto | — | 0.2.0 |
@@ -82,6 +83,14 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Consulta o cadastro, permite pesquisar por coluna e remover clientes da seleção antes de salvar.
 - Edita individualmente ou em lote o tipo de cliente ou fornecedor e a categoria da pessoa.
 - Configura venda a prazo, dia de vencimento, limite de saldo, negativação e motivo.
+
+### Inventário inteligente
+
+- Em Estoque → Inventário, selecione o centro e carregue os produtos. A grade compacta usa os itens da tela H02SF0102N. Use **Tabela original** para exclusões, exportação e outras operações nativas.
+- Digite quantidades ou expressões como `3*12+5` ou `(5,84-0,84)/2`. Use até quatro casas decimais, sem separador de milhar. Enter e setas verticais navegam entre itens. Esc descarta a digitação em curso.
+- Os indicadores consideram o inventário completo. O impacto estimado usa a diferença entre contagem e saldo anterior multiplicada pelo custo unitário. Itens pendentes ficam fora do cálculo.
+- Salve pelo botão da Cloudfy. Um campo em branco pode voltar como zero ao reabrir. Em **Zeros a revisar**, confirme cada zero com Enter ou informe a quantidade real. O controle de confirmação vale durante a edição atual.
+- Antes de movimentar, confira todos os itens, inclusive os ocultos pelos filtros. A confirmação final permanece na Cloudfy.
 
 ### Conciliador bancário
 
