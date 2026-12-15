@@ -4,6 +4,10 @@
     "channels": {
       "scripts": "1.5.1",
       "beta": "1.6.2"
+    },
+    "updated": {
+      "scripts": "2026-12-14T00:53:08.000Z",
+      "beta": "2026-12-15T12:13:30.000Z"
     }
   },
   "cloudfy-linhas-por-pagina": {
@@ -11,48 +15,73 @@
     "channels": {
       "scripts": "1.1.1",
       "beta": "1.2.0"
+    },
+    "updated": {
+      "scripts": "2026-12-14T00:53:08.000Z",
+      "beta": "2026-12-15T03:34:36.000Z"
     }
   },
   "cloudfy-clientes-lote": {
     "name": "Clientes em lote",
     "channels": {
       "beta": "1.1.1"
+    },
+    "updated": {
+      "beta": "2026-12-14T00:53:08.000Z"
     }
   },
   "cloudfy-conciliador-bancario": {
     "name": "Conciliador bancário compacto",
     "channels": {
       "beta": "1.7.0"
+    },
+    "updated": {
+      "beta": "2026-12-15T12:51:08.000Z"
     }
   },
   "cloudfy-copia-produto": {
     "name": "Cópia rápida de produto",
     "channels": {
       "beta": "0.2.0"
+    },
+    "updated": {
+      "beta": "2026-12-15T03:34:36.000Z"
     }
   },
   "cloudfy-grupos-abertos": {
     "name": "Grupos de produtos expandidos",
     "channels": {
       "beta": "0.1.0"
+    },
+    "updated": {
+      "beta": "2026-12-15T02:30:58.000Z"
     }
   },
   "cloudfy-menu-lateral": {
     "name": "Menu lateral",
     "channels": {
       "beta": "0.2.0"
+    },
+    "updated": {
+      "beta": "2026-12-15T15:17:44.000Z"
     }
   },
   "cloudfy-precos-multiloja": {
     "name": "Alterar preços multiloja em lote",
     "channels": {
       "beta": "0.2.0"
+    },
+    "updated": {
+      "beta": "2026-12-14T04:04:37.000Z"
     }
   },
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "1.1.2"
+      "manager": "1.2.0"
+    },
+    "updated": {
+      "manager": "2026-12-15T15:25:02.000Z"
     }
   }
 }
