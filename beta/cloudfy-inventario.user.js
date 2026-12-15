@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Inventário inteligente [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.0
+// @version      0.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -100,25 +100,38 @@
     .qi-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
     .qi-tools .md-btn{margin:0}
     .qi-tools input{flex:1;min-width:165px}
-    .qi-tools select,.qi-tools input,.qi input{font:inherit;border:1px solid #d2dcdf;border-radius:3px;padding:7px;background:white;color:#263b45;box-sizing:border-box}
-    .qi{color:#384b54;font:14px/1.4 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;min-width:0}
+    .qi{color:#34454c;font:14px/1.4 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;min-width:0}
     .qi [hidden]{display:none!important}
-    .qi-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
-    .qi-stats>*{background:#fff;border:1px solid #dce5e8;border-radius:4px;padding:8px 12px;text-align:left;color:#546e7a;font:inherit;cursor:pointer}
-    .qi-stats b{display:block;font-size:19px;font-weight:500}
-    .qi-stats [aria-pressed=true]{border-color:#1976d2;background:#eef7ff;color:#155e9b}
-    .qi progress{display:block;width:100%;height:6px;accent-color:#00897b;margin:10px 0}
-    .qi-grid{overflow:auto;max-height:65vh;border:1px solid #dce5e8}
+    .qi select,.qi input{font:inherit;border:0;border-bottom:1px solid #cad5da;border-radius:0;padding:7px 4px;background:transparent;color:inherit;box-sizing:border-box;max-width:100%;box-shadow:none}
+    .qi select{max-width:min(270px,100%)}
+    .qi .qi-link,.qi-stats button{background:none;color:#526970;font:inherit;cursor:pointer;padding:4px;border:0}
+    .qi .qi-link,.qi-foot{font-size:13px;color:#436878}
+    .qi .qi-link:hover,.qi summary:hover{text-decoration:underline}
+    .qi-stats{display:flex;align-items:center;flex-wrap:wrap;gap:0 18px;border-bottom:1px solid #e3e9eb;font-size:13px}
+    .qi-stats button{padding:9px 1px;border-bottom:2px solid transparent}
+    .qi-stats b{margin-left:6px;font-weight:500}
+    .qi-stats button:hover,.qi-stats [aria-pressed=true]{border-color:#00796b;color:#00695c}
+    .qi-stats div{margin-left:auto;color:#536973;padding:6px 0}
+    .qi-meter{display:flex;align-items:center;gap:8px;margin-left:auto;color:#536973;font-size:12px}
+    .qi progress{width:84px;height:4px;border:0;background:#e6edef;accent-color:#00897b}
+    .qi progress::-webkit-progress-bar{background:#e6edef}
+    .qi progress::-webkit-progress-value{background:#00897b}
+    .qi summary{cursor:pointer;color:#526970}
+    .qi details{font-size:13px;color:#526970;margin:6px 0}
+    .qi-grid{overflow:auto;max-height:65vh}
     .qi table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
-    .qi thead{position:sticky;top:0;background:#607d8b;color:white;z-index:1}
-    .qi td,.qi th{padding:5px 9px;text-align:left;border-bottom:1px solid #e9edef}
+    .qi thead{position:sticky;top:0;background:#f3f6f7;color:#455d67;z-index:1}
+    .qi td,.qi th{padding:4px 8px;text-align:left;border-bottom:1px solid #e9edef}
     .qi th{font-weight:500;cursor:pointer;white-space:nowrap;padding-block:9px}
     .qi td:nth-child(n+5),.qi th:nth-child(n+5){text-align:right;white-space:nowrap}
-    .qi tbody tr:hover,.qi tr:focus-within{background:#f0f7fb}
-    .qi td input{width:132px;text-align:right;padding:5px 8px}
-    .qi input:focus{outline:2px solid #238acc}
+    .qi td:is(:first-child,:nth-child(3),:nth-child(4),:nth-child(5)){color:#60737c;font-size:12px}
+    .qi td:nth-child(2){font-weight:500}
+    .qi tbody tr:hover,.qi tr:focus-within{background:#f3f9fa}
+    .qi td input{width:104px;text-align:right;padding:5px 6px;font-weight:500;background:#f6f9fa;border-color:#b5c9cf}
+    .qi input:focus{outline:0;border-color:#00796b;box-shadow:0 1px #00796b;background:white}
     .qi input[aria-invalid=true]{background:#ffebee;border-color:#c62828}
-    .qi .qi-review{background:#fff4db;color:#905600}
+    .qi .qi-link:disabled{opacity:.5;cursor:default;text-decoration:none}
+    .qi td input.qi-review{background:#fff4db;color:#905600}
     .qi .qi-minus{color:#af3232}.qi .qi-plus{color:#157656}
     .qi small{color:#607580}.qi [role=alert]{color:#a02b23}
     .qi-tools .qi-spacer{margin-left:auto}
@@ -167,27 +180,29 @@
     if(banner){banner.classList.add('qi-hide');clean.push(()=>banner.classList.remove('qi-hide'))}
     const bar=el('div',wrap,null,'qi-tools');
     const identity=el('strong',bar);
+    const meter=el('div',bar,null,'qi-meter');
+    const progress=el('progress',meter);progress.setAttribute('aria-label','Progresso da contagem');
+    const percent=el('span',meter);
     const toggle=button(bar,'Tabela original',()=>{
       if(invalid)return invalid.focus();
       active=!active;mode();draw();
-    },'md-btn md-btn-small qi-spacer');
+    },'qi-link');
     const area=el('div',wrap);
     const indicators=el('div',area,null,'qi-stats'),cards={};
-    for(const [k,label] of Object.entries({total:'Produtos',done:'Contados',pending:'Pendentes',review:'Zeros a revisar',changed:'Divergentes'})){
+    for(const [k,label] of Object.entries({total:'Todos',done:'Contados',pending:'Pendentes',review:'Zeros a revisar',changed:'Divergentes'})){
       const b=button(indicators,label,()=>{filter=k;page=0;draw()},'');
       cards[k]=el('b',b);
     }
     const financial=el('div',indicators,'Impacto estimado');financial.style.cursor='default';
     const impact=el('b',financial);
-    const progress=el('progress',area);progress.setAttribute('aria-label','Progresso da contagem');
-    const hint=el('small',area);
+    const reviewNote=el('small',area);
     const tools=el('div',area,null,'qi-tools');
     const search=el('input',tools);search.type='search';search.placeholder='Pesquisar produto, referência ou grupo';search.setAttribute('aria-label',search.placeholder);
     const groups=el('select',tools);groups.setAttribute('aria-label','Grupo');
-    const size=el('select',tools);size.setAttribute('aria-label','Linhas por página');
+    const size=el('select',null);size.setAttribute('aria-label','Linhas por página');
     for(const n of [50,75,100,200,500,1000,10000])el('option',size,n+' linhas').value=n;
     search.oninput=groups.onchange=size.onchange=()=>{page=0;draw()};
-    button(tools,'Limpar filtros',()=>{filter='total';groups.value=search.value='';page=0;draw()});
+    const clear=button(tools,'Limpar filtros',()=>{filter='total';groups.value=search.value='';page=0;draw()},'qi-link');
 
     const alert=el('div',area);alert.setAttribute('role','alert');
     const scroll=el('div',area,null,'qi-grid'),table=el('table',scroll),head=table.createTHead().insertRow(),body=table.createTBody();
@@ -195,11 +210,15 @@
     const cells=columns.map((title,i)=>{
       const th=el('th',head,title);th.onclick=()=>{asc=sort!==i||!asc;sort=i;page=0;draw()};return th;
     });
-    const foot=el('div',area,null,'qi-tools');
+    const foot=el('div',area,null,'qi-tools qi-foot');
+    foot.append(size);
+    const help=el('details',area);
+    const summary=el('summary',help);
+    const hint=el('div',help);
     const prev=button(foot,'Anterior',()=>{page--;draw()}),counter=el('span',foot),next=button(foot,'Próxima',()=>{page++;draw()});
-    el('small',foot,'Enter / ↑ ↓ para navegar · Exemplo de conta: 3*12+5','qi-spacer');
+    prev.className='qi-link qi-spacer';next.className='qi-link';
     function mode(){
-      grid.classList.toggle('qi-hide',active);area.hidden=!active;
+      meter.hidden=!active;grid.classList.toggle('qi-hide',active);area.hidden=!active;
       toggle.textContent=active?'Tabela original':'Contagem compacta';
     }
     function refreshStats(list){
@@ -207,11 +226,16 @@
       for(const [k,b] of Object.entries(cards)){
         b.textContent=t[k];b.parentElement.setAttribute('aria-pressed',String(filter===k));
       }
+      cards.review.parentElement.hidden=!t.review&&filter!=='review';
+      reviewNote.hidden=!t.review;
+      reviewNote.textContent='Confirme os zeros destacados com Enter ou corrija a quantidade.';
+      clear.hidden=filter==='total'&&!search.value&&!groups.value;
+      financial.hidden=!t.done;
       impact.textContent=money.format(t.gain+t.loss);
       progress.max=t.total||1;progress.value=t.done;
-      hint.textContent=(t.total?Math.floor(t.done/t.total*100):0)+'% conferido · '+t.unknown+' sem custo ou saldo de referência'+
-        (t.review?' · Zeros reabertos podem vir de campos vazios. Confirme cada zero com Enter ou corrija a quantidade.':'')+
-        (t.pending?' · Campos vazios podem voltar como zero após salvar.':'');
+      percent.textContent=(t.total?Math.floor(t.done/t.total*100):0)+'%';
+      summary.textContent=t.pending?'Campos vazios podem voltar como zero após salvar.':'Ajuda da contagem';
+      hint.textContent='Enter e ↑ ↓ navegam entre itens. Para somar embalagens e unidades, digite 3*12+5. '+t.unknown+' sem custo ou saldo de referência.';
     }
     const values=p=>[p.row.CC040_VC_CODREF,p.row.CC040_VC_PROD,p.row.CC040_VC_DESCGRP,p.row.CC040_VC_CODUND,p.stock,p.count,p.diff,p.impact];
     function draw(){
@@ -240,13 +264,13 @@
         for(const text of v.slice(0,4))el('td',tr,text||'—');
         el('td',tr,p.stock===null?'—':qty.format(p.stock));
         const field=el('input',tr.insertCell()),delta=tr.insertCell(),value=tr.insertCell();
-        field.setAttribute('aria-label','Contagem de '+v[1]);field.autocomplete='off';field.placeholder='Pendente';
+        field.setAttribute('aria-label','Contagem de '+v[1]);field.autocomplete='off';
         function paint(){
           field.value=p.count===null?'':String(p.count).replace('.',',');
           field.classList.toggle('qi-review',p.review);
           field.title=p.review?'Confirme o zero com Enter':'Quantidade ou cálculo';
-          delta.textContent=p.diff===null?'—':qty.format(p.diff);
-          value.textContent=p.impact===null?'—':money.format(p.impact);
+          delta.textContent=p.diff===null?(p.pending||p.review?'':'—'):qty.format(p.diff);
+          value.textContent=p.impact===null?(p.pending||p.review?'':'—'):money.format(p.impact);
           delta.className=value.className=p.diff<0?'qi-minus':p.diff>0?'qi-plus':'';
         }
         paint();
