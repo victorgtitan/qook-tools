@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Auditoria de praça de terminal [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.6.0
+// @version      1.6.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -115,7 +115,7 @@
     const signatures = new Set();
     let total;
     for (let offset = 0; ; ) {
-      progress('Carregando cadastro de produtos… ' + offset + ' registros lidos.');
+      progress(offset ? 'Consultando catálogo · ' + offset + (total ? ' de ' + total : '') + ' registros' : 'Consultando produtos ativos…');
       const page = await query(context, 'QuerySearchApi', {
         Query: 'site/H02SF0102B/QueryGetProduto',
         QueryParameter: { ENT_IT_SITUAC: 1 },
@@ -254,8 +254,9 @@
       }
       else references.push({ id, path });
     });
+    let checkedGroups = 0;
     for (const { id, path } of references) {
-      progress('Consultando produtos do grupo ' + id + '…');
+      progress('Conferindo grupos vinculados · ' + (++checkedGroups) + ' de ' + references.length);
       for (const productId of await groupMembers(context, cache, id)) mark(productId, path);
     }
     return { paths, products };
@@ -282,12 +283,14 @@
       Query: 'site/H02SF0102B/QueryGetIlhasImpressaoVinculadas',
       QueryParameter: { ENT_NR_PROD: product.id, ENT_NR_CODGRP: groupId }
     }, true);
-    const linked = rows.some(row => {
+    const labels = new Set();
+    for (const row of rows) {
       const id = code(row.CC030_NR_ILHA);
-      return id && id !== '0';
-    });
-    if (rows.length && !linked) throw new Error('A consulta não identificou os códigos das ilhas.');
-    return { state: linked ? 'linked' : 'missing', name, ref };
+      if (!id || id === '0') continue;
+      labels.add(String(row.CC030_VC_ILHA || '').trim() || 'Ilha ' + id);
+    }
+    if (rows.length && !labels.size) throw new Error('Vínculos sem identificação de ilha.');
+    return { state: labels.size ? 'linked' : 'missing', label: [...labels].join(' · '), name, ref };
   }
 
   async function appendSelection(context, cache, target, selected) {
@@ -457,7 +460,10 @@
     const inside = box('Dentro da praça');
     const warning = box('Sem ilha de impressão');
     warning.button.classList.add('qook-island-alert');
-    const islandSummary = element('p');
+    const islandSummary = element('p',null,'uk-text-muted');
+    const meter = element('progress',null,'uk-width-1-1');
+    meter.style.cssText='display:block;height:4px;accent-color:#607d8b;margin-bottom:8px';
+    meter.setAttribute('aria-label','Verificação de ilhas de impressão');
     islandSummary.setAttribute('role', 'status');
 
     const toolbar = element('div', null, 'qook-audit-toolbar');
@@ -483,11 +489,11 @@
       skn-btn-check-box-on-click="AddAudit(Data)" skn-table-name="Auditoria da praça" skn-show-excel-csv="false">
       <com-column skn-field="REF" skn-text="Referência"></com-column>
       <com-column skn-field="PROD" skn-text="Produto"></com-column>
-      <com-column skn-field="CAD" skn-text="Grupo do cadastro" skn-cell-factory="AuditTree(Data, Index, DataProvider, 'CAD')"></com-column>
-      <com-column skn-field="PASTA" skn-text="Pasta da praça" skn-cell-factory="AuditTree(Data, Index, DataProvider, 'PASTA')"></com-column>
-      <com-column skn-field="ILHA" skn-text="Ilha de impressão" skn-cell-factory="AuditIsland(Data, Index, DataProvider)"></com-column>
+      <com-column skn-field="CAD" skn-searchable="true" skn-cell-factory-report="Data.CAD" skn-text="Grupo do cadastro" skn-cell-factory="AuditTree(Data, Index, DataProvider, 'CAD')"></com-column>
+      <com-column skn-field="PASTA" skn-searchable="true" skn-cell-factory-report="Data.PASTA" skn-text="Pasta da praça" skn-cell-factory="AuditTree(Data, Index, DataProvider, 'PASTA')"></com-column>
+      <com-column skn-field="ILHA" skn-searchable="true" skn-cell-factory-report="Data.ILHA" skn-text="Ilha de impressão" skn-cell-factory="AuditIsland(Data, Index, DataProvider)"></com-column>
     </com-data-grid>`;
-    host.append(boxes,islandSummary,toolbar,grid);
+    host.append(boxes,islandSummary,meter,toolbar,grid);
     const escape = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('{','&#123;');
     scope.AuditTree = (data,index,rows,key) => String(rows?.[index]?.[key] ?? data?.[key] ?? '—').split(' · ').map(path=>{
       const [top,...subs]=path.split(' › ');
@@ -498,7 +504,12 @@
       return label==='Sem ilha' ? '<span class="uk-text-bold uk-text-warning">Sem ilha</span>' : escape(label);
     };
     let initialized = false;
-    scope.ReloadAudit = () => { if(initialized) controls.reload(); initialized=true; };
+    scope.ReloadAudit = () => {
+      // Na inicialização a grade chama Refresh depois do primeiro $watchCollection.
+      if (initialized) { controls.reload(); return; }
+      initialized = true;
+      return state.Rows;
+    };
     const pick = () => state.Rows.filter(r=>r.sknCheckBoxActive);
     function updateSelection() {
       const group=controls.target()?.group;
@@ -574,26 +585,30 @@
       islandSummary.textContent = checkingIslands && pending
         ? 'Verificando ilhas de impressão (' + results.length + ' de ' + insideCount + ')…'
         : unverified ? unverified + ' produto(s) não verificado(s). Use Atualizar auditoria para tentar novamente.' : '';
+      meter.hidden = !(checkingIslands && pending);
+      meter.max = insideCount || 1;
+      meter.value = results.length;
       islandSummary.hidden = !islandSummary.textContent;
       caption.textContent='Exportar · '+category();
       const locked=showInside && (pending>0 || (onlyMissing && unverified>0));
       exportPDF.disabled=exportExcel.disabled=locked;
       if(onlyMissing && unverified) islandSummary.textContent+=' Atualize a auditoria para liberar a exportação completa.';
-      if(islandUpdate && !showInside) return;
+      if(islandUpdate && (!showInside || pending > 0)) return;
       const ids=new Set(pick().map(r=>r.id));
       state.Rows=products.filter(p=>paths.has(p.id)===showInside && (!onlyMissing || islands.get(p.id)?.state==='missing')).map(p=>{
         const result=islands.get(p.id);
         return {id:p.id,extra:!!p.placeOnly,REF:String(result?.ref||p.ref||p.id),PROD:result?.name||p.name,
           CAD:[p.group,p.subgroup].filter(Boolean).join(' › ')||'—',
           PASTA:[...(paths.get(p.id)||[])].join(' · ')||'—',
-          ILHA:showInside?({missing:'Sem ilha',linked:'Vinculado',unverified:'Não verificada'}[result?.state]||'Verificando…'):'—',
+          ILHA:showInside?({missing:'Sem ilha',linked:result?.label || 'Vinculado',unverified:'Não verificada'}[result?.state]||'Verificando…'):'Não consultada',
           sknCheckBoxActive:ids.has(p.id)};
       });
       scope.$evalAsync(); updateSelection();
     }
     function changeList(inPlace, alertsOnly=false) {
       if(adding) return;
-      if(showInside!==inPlace || onlyMissing!==alertsOnly) state.Rows=[];
+      if(showInside===inPlace && onlyMissing===alertsOnly) return;
+      state.Rows=[];
       showInside=inPlace; onlyMissing=alertsOnly;
       if(inPlace && !checkingIslands){checkingIslands=true;controls.verifyIslands();}
       draw();
@@ -678,7 +693,13 @@
     let startIslandScan;
     const groupCache = new Map();
     let islandCache = new Map();
-    const progress = message => { status.textContent = message?.message || String(message); };
+    const progress = message => {
+      const busy = button.disabled && !(message instanceof Error);
+      status.className = 'uk-margin-small-top ' + (message instanceof Error ? 'uk-text-danger' : 'uk-text-muted');
+      status.replaceChildren();
+      if (busy) status.append(element('i',null,'uk-icon-spinner uk-icon-spin uk-margin-small-right'));
+      status.append(document.createTextNode(message?.message || String(message)));
+    };
     const target = () => placeEditor(context);
     const loadProducts = (report = progress, force = false) => {
       if (force && catalogReady) productRequest = null;
@@ -720,7 +741,9 @@
       } });
       auditor.update(allProducts, paths, islands, verifyIslands);
       data.hidden = false;
-      progress('Produtos da praça em edição e produtos ativos de venda disponíveis.');
+      status.className = 'uk-text-muted uk-margin-small-top';
+      status.textContent = 'Auditoria concluída às ' + new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) +
+        ' · ' + products.length + ' produtos ativos de venda' + (extra.length ? ' · ' + extra.length + ' adicionais na praça' : '');
       const pending = inside.filter(product => !islands.has(product.id)).values();
       const isCurrent = () => !closed && revision === auditRevision && same(context, current());
       async function worker() {
@@ -773,6 +796,8 @@
 
     button.addEventListener('click', async () => {
       button.disabled = true;
+      button.textContent = 'Auditando…';
+      progress('Preparando auditoria…');
       auditRevision++;
       groupCache.clear();
       islandCache = new Map();
@@ -784,6 +809,7 @@
         progress(error);
       } finally {
         button.disabled = false;
+        button.textContent = auditor ? 'Atualizar auditoria' : 'Auditar praça';
       }
     });
 
