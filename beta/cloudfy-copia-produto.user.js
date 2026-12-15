@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Cópia rápida de produto [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.0
+// @version      0.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -48,14 +48,8 @@
     const value = Number(t.includes(',') || /\.\d{3}$/.test(t) ? t.replaceAll('.', '').replace(',', '.') : t);
     return Number.isFinite(value) && value <= 99999999.99 ? value.toFixed(2) : null;
   }
-  function mount(modal, host, s, parent, injector) {
+  function mount(modal, save, divider, s, parent, injector) {
     const source = angular.copy(s.RS.PROD);
-    if (!source.CC040_NR_PROD || source.CC040_NR_GRADE || source.CC040_IT_PRCGRADE == 2 ||
-        source.CC040_IT_PCFILIAL == 2) return;
-    const pane = host.closest('com-title-pane') || modal;
-    const save = pane.querySelector('[skn-on-click="onCopiar()"],[skn-text="H02SF0102B2_COPIAR"]');
-    const divider = pane.querySelector('hr.md-hr,hr');
-    if (!save || !divider || !parent.Components?.CRUD) return;
     const app = injector.get('FacAppParameter');
     const root = injector.get('$rootScope');
     const user = app.getUser();
@@ -68,6 +62,7 @@
     const wrap = document.createElement('section');
     wrap.className = 'qook-copy';
     wrap.innerHTML = `
+      <small>Cópia rápida · Beta 0.1.1</small>
       <style>
       .qook-copy{margin:18px 0 8px;color:#424242}
       .qook-copy .qc-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:18px;margin:14px 0}
@@ -113,8 +108,9 @@
       skn-label-field="H02SF0102B_UND_MEDIDA" skn-query-name="H02SF0102B/QuerySearchUnidMedida" skn-required="true">
       <com-column skn-field="CC020_VC_CODUND" skn-text="H02SF0102B_VC_CODUND"></com-column>
       <com-column skn-field="CC020_VC_DESCUND" skn-text="H02SF0102B_VC_DESCUND"></com-column></com-auto-complete></div>`;
-    injector.get('$compile')(template)(selectors, clone => angular.element(find('.qc-selects')).append(clone));
     divider.before(wrap);
+    try { injector.get('$compile')(template)(selectors, clone => angular.element(find('.qc-selects')).append(clone));
+    } catch (err) { wrap.remove(); selectors.$destroy(); throw err; }
     installed.add(s);
     const originalName = source.CC040_VC_PROD.trim();
     if (s.RS.CC040_VC_PRODNEW === originalName + ' - CÓPIA') s.RS.CC040_VC_PRODNEW = originalName;
@@ -208,19 +204,74 @@
     }, true);
     s.$on('$destroy', () => clearTimeout(timer));
   }
+  const trigger = '[skn-on-click="onCopiar()"],[skn-text="H02SF0102B2_COPIAR"]';
+  const visible = n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden';
+  function lookup(root, predicate) {
+    const pending = [root];
+    while (pending.length) {
+      const scope = pending.pop();
+      if (!scope || scope.$$destroyed) continue;
+      if (predicate(scope)) return scope;
+      for (let child = scope.$$childHead; child; child = child.$$nextSibling) pending.push(child);
+    }
+  }
+  const ready = x => x && !x.$$destroyed && Object.hasOwn(x,'onClickRowCopy') &&
+    x.OnSave && x.onAfterSearch && x.OnDetalhesFac;
+  const isCopy = x => x && !x.$$destroyed && Object.hasOwn(x,'onCopiar') && x.onFechar && x.RS?.PROD;
+  let last, since;
   function scan() {
     if (!route() || !window.angular) return;
-    const host = document.querySelector(nameSelector);
-    if (!host) return;
-    const modal = host.closest('main');
-    const s = scopeAt(host,'onCopiar') || (modal && scopeAt(modal,'onCopiar'));
-    if (!modal || !s?.RS?.PROD || !s.RS.CC040_VC_PRODNEW || installed.has(s)) return;
-    const injector = angular.element(modal).injector();
-    const parent = [...document.querySelectorAll('main,[skn-on-save],com-crud')].map(n=>scopeAt(n,'onClickRowCopy')).find(Boolean)
-      || injector.get('FacAppParameter').getControllerScope();
-    if (parent?.onClickRowCopy && parent.OnSave && parent.onAfterSearch && parent.OnDetalhesFac)
-      mount(modal,host,s,parent,injector);
+    let save = [...document.querySelectorAll(trigger)].find(visible);
+    if (!save) {
+      const dialog = '.uk-modal,.uk-modal-dialog,[role="dialog"],.modal,main';
+      save = [...document.querySelectorAll('button,a,.md-btn,[role="button"]')].find(n =>
+        /^copiar$/i.test(n.textContent.trim()) && visible(n) &&
+        /copiar produto|nova descrição para produto/i.test(n.closest(dialog)?.textContent));
+    }
+    if (!save) { last = null; return; }
+    if (save !== last) { last = save; since = Date.now(); }
+    let modal = save.closest('main,com-title-pane,.uk-modal-dialog,[role="dialog"],.uk-modal,.modal');
+    if (!modal || modal.querySelector('.qook-copy')) return;
+    let divider = [...modal.querySelectorAll('hr')].find(n=>n.compareDocumentPosition(save)&4);
+    if (!divider) {
+      divider = save;
+      while (divider.parentElement !== modal && !divider.parentElement.querySelector('input,textarea'))
+        divider = divider.parentElement;
+    }
+    function warn(text) {
+      if (Date.now()-since < 1400) return;
+      let note = modal.querySelector('.qc-note');
+      if (!note) {
+        note = document.createElement('div');
+        note.className = 'qc-note';
+        note.style.cssText = 'padding:10px;background:#fff4db;color:#704b00';
+        divider.before(note);
+      }
+      note.textContent = 'Cópia rápida 0.1.1 · ' + text + ' A cópia padrão continua disponível.';
+    }
+    try {
+      const injector = angular.element(save).injector() || angular.element(document.body).injector();
+      if (!injector) return warn('Aplicação indisponível.');
+      const root = injector.get('$rootScope');
+      const host = modal.querySelector(nameSelector) || save;
+      const local = scopeAt(host,'onCopiar') || scopeAt(modal,'onCopiar');
+      const s = isCopy(local) ? local : lookup(root,x=>isCopy(x) && (!root.H02SF0102B_PROD || x.RS.PROD===root.H02SF0102B_PROD));
+      if (!s || !s.RS.CC040_VC_PRODNEW) return warn('Cadastro da cópia indisponível.');
+      if (installed.has(s)) return;
+      const row = s.RS.PROD;
+      if (!row.CC040_NR_PROD) return warn('Produto sem identificação.');
+      if (row.CC040_NR_GRADE || row.CC040_IT_PRCGRADE == 2 || row.CC040_IT_PCFILIAL == 2)
+        return warn('Produto com grade ou preço por filial.');
+      const parent = [...document.querySelectorAll('main,[skn-on-save],com-crud')]
+        .map(n=>scopeAt(n,'onClickRowCopy')).find(ready) || lookup(root,ready);
+      if (!parent) return warn('Manutenção de produtos indisponível.');
+      mount(modal,save,divider,s,parent,injector);
+      modal.querySelector('.qc-note')?.remove();
+    } catch (err) {
+      if (!modal.querySelector('.qc-note')) console.warn('Qook Cópia 0.1.1',err.name);
+      warn('Falha ao carregar campos (' + err.name + ').');
+    }
   }
-  setInterval(scan,250);
+  setInterval(scan,350);
   scan();
 });

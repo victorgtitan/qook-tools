@@ -28,7 +28,7 @@
   "cloudfy-copia-produto": {
     "name": "Cópia rápida de produto",
     "channels": {
-      "beta": "0.1.0"
+      "beta": "0.1.1"
     }
   },
   "cloudfy-grupos-abertos": {

@@ -48,7 +48,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Clientes em lote | — | 1.1.1 |
 | Conciliador bancário | — | 1.6.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
-| Cópia rápida de produto | — | 0.1.0 |
+| Cópia rápida de produto | — | 0.1.1 |
 
 ### Qook Tools Manager
 
