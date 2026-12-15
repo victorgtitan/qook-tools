@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Cópia rápida de produto [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.1
+// @version      0.2.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -62,8 +62,12 @@
     const wrap = document.createElement('section');
     wrap.className = 'qook-copy';
     wrap.innerHTML = `
-      <small>Cópia rápida · Beta 0.1.1</small>
+      <small>Cópia rápida · Beta 0.2.0</small>
       <style>
+      .uk-modal:has(.qook-copy){align-items:flex-start!important;overflow-y:auto!important}
+      .uk-modal-dialog:has(.qook-copy){width:min(900px,calc(100vw - 48px))!important;max-width:100%!important;margin:5vh auto!important;align-self:flex-start!important;box-sizing:border-box}
+      .uk-modal-dialog:has(.qook-copy),.uk-modal-dialog :has(.qook-copy),main[ng-controller="H02SF0102B-2"]:has(.qook-copy){height:auto!important;min-height:0!important;max-height:none!important}
+      .uk-modal-dialog:has(.qook-copy),.uk-modal-dialog:has(.qook-copy) :is(input,label,button,small,span,div,h3,h4),.qook-copy,.qook-copy *{text-transform:uppercase!important}
       .qook-copy{margin:18px 0 8px;color:#424242}
       .qook-copy .qc-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:18px;margin:14px 0}
       .qook-copy label{display:block;color:#666;font-size:12px}
@@ -114,6 +118,15 @@
     installed.add(s);
     const originalName = source.CC040_VC_PROD.trim();
     if (s.RS.CC040_VC_PRODNEW === originalName + ' - CÓPIA') s.RS.CC040_VC_PRODNEW = originalName;
+    const field = modal.querySelector('[skn-field="RS.CC040_VC_PRODNEW"] input,input[skn-field="RS.CC040_VC_PRODNEW"],input:not(.qook-copy input)');
+    const upper = value => String(value ?? '').toLocaleUpperCase('pt-BR');
+    s.RS.CC040_VC_PRODNEW = upper(s.RS.CC040_VC_PRODNEW);
+    field?.addEventListener('input',e=>{
+      if(e.isComposing) return;
+      const start=field.selectionStart, end=field.selectionEnd;
+      field.value=upper(field.value);
+      if(start!=null) field.setSelectionRange(start,end);
+    },true);
     s.$evalAsync(()=>{});
     let busy = false, sent = false, timer;
     const alive = () => !s.$$destroyed && !parent.$$destroyed && wrap.isConnected && route() && context() === key && user === app.getUser();
@@ -138,8 +151,8 @@
     function submit() {
       if (busy || sent) return;
       if (!alive()) return message('A sessão mudou. Reabra a cópia.',true);
-      const name = String(s.RS.CC040_VC_PRODNEW || '').trim();
-      const code = ref.value.trim().toUpperCase();
+      const name = upper(s.RS.CC040_VC_PRODNEW).trim();
+      const code = upper(ref.value.trim());
       const amount = parsePrice(price.value);
       const {CC040_NR_CODGRP:group, CC040_VC_CODUND:unit} = selectors.RS;
       if (!name || name.length > 60) return message('Informe uma descrição de até 60 caracteres.',true);
@@ -247,7 +260,7 @@
         note.style.cssText = 'padding:10px;background:#fff4db;color:#704b00';
         divider.before(note);
       }
-      note.textContent = 'Cópia rápida 0.1.1 · ' + text + ' A cópia padrão continua disponível.';
+      note.textContent = 'Cópia rápida 0.2.0 · ' + text + ' A cópia padrão continua disponível.';
     }
     try {
       const injector = angular.element(save).injector() || angular.element(document.body).injector();
@@ -268,7 +281,7 @@
       mount(modal,save,divider,s,parent,injector);
       modal.querySelector('.qc-note')?.remove();
     } catch (err) {
-      if (!modal.querySelector('.qc-note')) console.warn('Qook Cópia 0.1.1',err.name);
+      if (!modal.querySelector('.qc-note')) console.warn('Qook Cópia 0.2.0',err.name);
       warn('Falha ao carregar campos (' + err.name + ').');
     }
   }

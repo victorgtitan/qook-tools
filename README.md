@@ -43,12 +43,12 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
 | Qook Tools Manager | 1.1.2 | — |
-| Auditor de Praça | 1.5.1 | 1.5.2 |
-| Linhas por página | 1.1.1 | 1.1.2 |
+| Auditor de Praça | 1.5.1 | 1.6.0 |
+| Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 1.1.1 |
 | Conciliador bancário | — | 1.6.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
-| Cópia rápida de produto | — | 0.1.1 |
+| Cópia rápida de produto | — | 0.2.0 |
 
 ### Qook Tools Manager
 
@@ -60,6 +60,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 ### Auditor de Praça
 
 - Compara os produtos ativos de venda e de uso misto com os itens da praça. Mostra quais estão dentro e fora dela e sinaliza produtos sem vínculo com ilha de impressão.
+- Exporta em PDF ou XLSX todas as páginas filtradas da categoria ativa (fora, dentro ou sem ilha). A grade nativa mostra as pastas da praça e o grupo do cadastro separadamente.
 - Permite pesquisar por coluna, conferir grupos e subgrupos e adicionar itens selecionados ao grupo aberto.
 - Aceita listas de referências coladas em texto. Exibe uma prévia e sinaliza códigos repetidos, ambíguos ou ausentes.
 - Move grupos inteiros ou produtos selecionados entre grupos. Ordena por nome, preço ou palavras-chave na sequência escolhida.
@@ -68,7 +69,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 ### Linhas por página
 
 - Inicia as tabelas compatíveis com 50 registros por página e permite escolher 75, 100, 200, 500, 1.000 ou 10.000.
-- Inclui a seleção personalizada do Auditor de Praça e as grades configuradas de produtos, clientes, caixas, correção e emissão de NFC-e e entrada de mercadorias.
+- Inclui a tabela de auditoria e a seleção personalizada do Auditor de Praça e as grades configuradas de produtos, clientes, caixas, correção e emissão de NFC-e e entrada de mercadorias.
 
 ### Clientes em lote
 
@@ -87,6 +88,8 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Para créditos PIX selecionados no mesmo dia, busca um título ou uma combinação de títulos que corresponda ao total. Apresenta até cinco sugestões para conferência.
 
 ### Cópia rápida de produto
+
+- Janela compacta com descrição e referência em maiúsculas.
 
 Em **Produtos → Manutenção de produtos**, abra **Copiar**. O nome original aparece sem o sufixo automático. Revise o preço único para venda à vista e a prazo, a taxa de serviço, o grupo e a unidade. Deixe a referência vazia para geração automática ou digite até 30 caracteres. O código de barras é gerado pela Cloudfy. Se a referência for recusada, corrija na mesma janela. Se não houver confirmação, consulte o cadastro antes de repetir. Produtos com grade ou preço individual por filial mantêm a cópia original nesta beta.
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Linhas por página [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.1.3
+// @version      1.2.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -37,7 +37,7 @@
 
   // Adicione o código ou a URL da tela, salve no Tampermonkey e dê F5.
   const TELAS = [
-    'H02SF0101R', // Praças de terminais, incluindo a Seleção personalizada
+    'H02SF0101R', // Praças de terminais, incluindo auditoria e seleção personalizada
     'H02SF0103A',
     'H02SF0109H',
     'H02SF0201E',
@@ -121,7 +121,7 @@
     const angular = window.angular;
     if (!angular || !telasAtivas.has(codigoTela(location.hash))) return;
 
-    for (const elemento of document.querySelectorAll('[ng-bind="CurrentPageString"]')) {
+    for (const elemento of document.querySelectorAll('[ng-bind="CurrentPageString"], .qook-native-audit .comToolBar, [skn-id="Picker.Grid"] .comToolBar')) {
       if (elemento.closest('.ng-hide')) continue;
       const grade = localizarGrade(elemento, angular);
       if (!grade || grade.scope.$$destroyed || grades.get(grade.scope)?.slot.isConnected) continue;

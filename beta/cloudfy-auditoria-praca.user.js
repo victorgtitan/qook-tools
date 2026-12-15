@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy — Auditoria de praça de terminal [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.5.2
+// @version      1.6.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -351,18 +351,98 @@
     return button;
   }
 
+  // Arquivos locais, sem enviar dados a conversores externos.
+  function auditXlsx(matrix) {
+    const utf = new TextEncoder();
+    const xml = v => String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const ns = 'http://schemas.openxmlformats.org/';
+    const sheet = ns+'spreadsheetml/2006/main';
+    const rel = ns+'officeDocument/2006/relationships';
+    const link = (kind,target) => `<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/${kind}" Target="${target}"/></Relationships>`;
+    const files = {
+      '[Content_Types].xml': `<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+      '_rels/.rels': link('officeDocument','xl/workbook.xml'),
+      'xl/workbook.xml': `<workbook xmlns="${sheet}" xmlns:r="${rel}"><sheets><sheet name="Auditoria" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': link('worksheet','worksheets/sheet1.xml'),
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${sheet}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${[20,46,38,58,25].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')}</cols><sheetData>${matrix.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join('')+'</row>').join('')}</sheetData><autoFilter ref="A1:E${matrix.length}"/></worksheet>`
+    };
+    // ZIP sem compressão. As referências ficam como texto, inclusive zeros à esquerda.
+    const short = n => [n&255,n>>>8&255], long = n => [...short(n),...short(n>>>16)];
+    const bytes = (...items) => Uint8Array.from(items.flat());
+    const local = [], central = [];
+    let offset = 0, size = 0;
+    for (const [path,content] of Object.entries(files)) {
+      const name = [...utf.encode(path)], data = utf.encode(content);
+      let crc = -1;
+      for (const b of data) {
+        crc ^= b;
+        for (let i=0;i<8;i++) crc = (crc>>>1) ^ ((crc&1) ? 0xedb88320 : 0);
+      }
+      const fields = [short(20),short(0),short(0),short(0),short(33),long(~crc),long(data.length),long(data.length),short(name.length),short(0)];
+      const head = bytes(long(0x04034b50),fields.flat(),name);
+      const entry = bytes(long(0x02014b50),short(20),fields.flat(),short(0),short(0),short(0),long(0),long(offset),name);
+      local.push(head,data); central.push(entry);
+      offset += head.length+data.length; size += entry.length;
+    }
+    return new Blob([...local,...central,bytes(long(0x06054b50),long(0),short(central.length),short(central.length),long(size),long(offset),short(0))],
+      {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+
+  function auditPdf(matrix,title) {
+    // A4 paisagem, Helvetica WinAnsi. Fragmenta caminhos extensos entre páginas.
+    const pages = [], widths = [94,204,161,212,115];
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = '9px Arial';
+    const safe = v => String(v).normalize('NFC').replace(/›/g,'>').replace(/[–—]/g,'-').replace(/[^ -~\xa0-\xff]/gu,'?').replace(/[()\\]/g,'\\$&');
+    const write = (x,y,v,size=9) => 'BT /F '+size+' Tf '+x+' '+y+' Td ('+safe(v)+') Tj ET\n';
+    function wrap(v,w) {
+      const lines = [''];
+      for (const ch of String(v)) {
+        if (ctx.measureText(lines.at(-1)+ch).width>w-14) lines.push('');
+        lines[lines.length-1]+=ch;
+      }
+      return lines;
+    }
+    let stream='', y=0;
+    function begin() {
+      if (stream) pages.push(stream);
+      stream='0.16 0.26 0.31 rg\n'+write(28,560,title.slice(0,97),13)+write(28,540,(matrix.length-1)+' produtos  |  '+new Date().toLocaleDateString('pt-BR'))+write(732,540,'Página '+(pages.length+1))+
+        '0.36 0.48 0.54 rg 28 504 786 24 re f 1 1 1 rg\n';
+      let x=34;
+      matrix[0].forEach((v,i)=>{stream+=write(x,512,v);x+=widths[i];});
+      y=489;
+    }
+    matrix.slice(1).forEach((row,r)=>{
+      const cells=row.map((v,i)=>wrap(v,widths[i]));
+      const count=Math.max(...cells.map(c=>c.length));
+      if (y-12*count<24) begin();
+      for(let j=0;j<count;j++) {
+        if(y<32) begin();
+        if(r%2) stream+='0.94 0.96 0.97 rg 28 '+(y-4)+' 786 13 re f\n';
+        stream+='0.15 0.21 0.24 rg\n';
+        let x=34;
+        cells.forEach((lines,i)=>{stream+=write(x,y,lines[j]||'');x+=widths[i];});
+        y-=12;
+      }
+      y-=6;
+    });
+    if(!stream) begin();
+    pages.push(stream);
+    const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(4+i*2)+' 0 R').join(' ')+'] >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'];
+    pages.forEach((p,i)=>objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F 3 0 R >> >> /Contents '+(5+i*2)+' 0 R >>','<< /Length '+p.length+' >>\nstream\n'+p+'endstream'));
+    let pdf='%PDF-1.4\n', xref='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+    objects.forEach((o,i)=>{xref+=String(pdf.length).padStart(10,'0')+' 00000 n \n';pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});
+    pdf+=xref+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF';
+    return new Blob([Uint8Array.from(pdf,c=>c.charCodeAt(0))],{type:'application/pdf'});
+  }
   function renderAudit(host, controls) {
-    const selected = new Set();
-    const filters = ['', '', '', '', ''];
     let products = [];
     let paths = new Map();
     let islands = new Map();
     let checkingIslands = false;
     let onlyMissing = false;
     let showInside = false;
-    let page = 0;
     let adding = false;
-    const pageSize = 30;
 
     const boxes = element('div', null, 'qook-audit-boxes');
     function box(label) {
@@ -386,59 +466,100 @@
     const clear = action('Limpar seleção');
     toolbar.append(target, add, clear);
 
-    const scroll = element('div', null, 'uk-overflow-container qook-audit-table');
-    const table = element('table', null, 'uk-table uk-table-striped uk-table-condensed');
-    const head = table.createTHead();
-    const titles = head.insertRow();
-    const filterRow = head.insertRow();
-    const selectPage = element('input');
-    selectPage.type = 'checkbox';
-    selectPage.setAttribute('aria-label', 'Selecionar produtos desta página');
-    const selectTitle = element('th');
-    selectTitle.append(selectPage);
-    titles.append(selectTitle);
-    filterRow.append(element('td'));
-    for (const [index, name] of ['Código / referência', 'Produto', 'Grupo', 'Subgrupo', 'Local na praça'].entries()) {
-      const title = element('th', name);
-      title.scope = 'col';
-      titles.append(title);
-      const input = element('input', null, 'md-input');
-      input.type = 'search';
-      input.placeholder = 'Filtrar';
-      input.setAttribute('aria-label', 'Filtrar por ' + name);
-      input.addEventListener('input', () => {
-        filters[index] = normalize(input.value);
-        page = 0;
-        draw();
-      });
-      filterRow.insertCell().append(input);
+    const scope = controls.scope.$new();
+    const state = scope.Audit = { Rows: [] };
+    const exportPDF = action('PDF'), exportExcel = action('XLSX');
+    const caption = element('strong');
+    const exports = element('div',null,'qook-audit-toolbar');
+    exports.style.margin='0 0 0 auto';
+    exportPDF.classList.add('md-btn-danger');
+    exportExcel.classList.add('md-btn-success');
+    exports.append(caption,exportPDF,exportExcel);
+    toolbar.append(exports);
+    const grid = element('div',null,'qook-native-audit');
+    grid.innerHTML = `<com-data-grid skn-id="Audit.Grid" skn-data-provider="Audit.Rows"
+      skn-auto-inicialize="true" skn-on-before-search="ReloadAudit()"
+      skn-check-box-header="true" skn-btn-check-box-hide="true"
+      skn-btn-check-box-on-click="AddAudit(Data)" skn-table-name="Auditoria da praça" skn-show-excel-csv="false">
+      <com-column skn-field="REF" skn-text="Referência"></com-column>
+      <com-column skn-field="PROD" skn-text="Produto"></com-column>
+      <com-column skn-field="CAD" skn-text="Grupo do cadastro" skn-cell-factory="AuditTree(Data, Index, DataProvider, 'CAD')"></com-column>
+      <com-column skn-field="PASTA" skn-text="Pasta da praça" skn-cell-factory="AuditTree(Data, Index, DataProvider, 'PASTA')"></com-column>
+      <com-column skn-field="ILHA" skn-text="Ilha de impressão" skn-cell-factory="AuditIsland(Data, Index, DataProvider)"></com-column>
+    </com-data-grid>`;
+    host.append(boxes,islandSummary,toolbar,grid);
+    const escape = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('{','&#123;');
+    scope.AuditTree = (data,index,rows,key) => String(rows?.[index]?.[key] ?? data?.[key] ?? '—').split(' · ').map(path=>{
+      const [top,...subs]=path.split(' › ');
+      return '<span>'+escape(top)+'</span>'+subs.map((v,i)=>'<br><span class="uk-text-bold uk-text-success">'+'&nbsp;&nbsp;'.repeat(i+1)+'- '+escape(v)+'</span>').join('');
+    }).join('<br>');
+    scope.AuditIsland = (data,index,rows) => {
+      const label = rows?.[index]?.ILHA ?? data?.ILHA ?? '—';
+      return label==='Sem ilha' ? '<span class="uk-text-bold uk-text-warning">Sem ilha</span>' : escape(label);
+    };
+    let initialized = false;
+    scope.ReloadAudit = () => { if(initialized) controls.reload(); initialized=true; };
+    const pick = () => state.Rows.filter(r=>r.sknCheckBoxActive);
+    function updateSelection() {
+      const group=controls.target()?.group;
+      const checked=pick(), count=checked.filter(r=>!r.extra).length;
+      target.textContent = group ? 'Destino — '+group.CC039_VC_GRUPO : 'Abra um grupo para adicionar produtos.';
+      if(checked.length>count) target.textContent+=' · Itens fora do cadastro ativo não serão adicionados.';
+      add.disabled=adding || !group || !count;
+      add.textContent=count?'Adicionar ao grupo ('+count+')':'Adicionar ao grupo aberto';
+      clear.disabled=adding || !checked.length;
     }
-    const body = table.createTBody();
-    scroll.append(table);
-
-    const footer = element('div', null, 'qook-audit-toolbar');
-    const previous = action('Anterior');
-    const next = action('Próxima');
-    const counter = element('span');
-    counter.setAttribute('aria-live', 'polite');
-    footer.append(previous, next, counter);
-    host.append(boxes, islandSummary, toolbar, scroll, footer);
-
-    function updateSelection(visible) {
-      const group = controls.target()?.group;
-      target.textContent = group ? 'Destino — ' + group.CC039_VC_GRUPO : 'Abra um grupo para adicionar produtos.';
-      add.disabled = adding || !group || !selected.size;
-      add.textContent = selected.size ? 'Adicionar ao grupo (' + selected.size + ')' : 'Adicionar ao grupo aberto';
-      clear.disabled = adding || !selected.size;
-      const selectable = visible.filter(product => !product.placeOnly);
-      const checked = selectable.filter(product => selected.has(product.id)).length;
-      selectPage.checked = selectable.length > 0 && checked === selectable.length;
-      selectPage.indeterminate = checked > 0 && checked < selectable.length;
-      selectPage.disabled = adding || !selectable.length;
+    function uncheck() {
+      state.Rows=state.Rows.map(r=>({...r,sknCheckBoxActive:false}));
+      scope.$evalAsync();
+      updateSelection();
     }
-
-    let visible = [];
-    function draw() {
+    scope.AddAudit = async () => {
+      const destination=controls.target();
+      if(adding || !destination?.group) return;
+      const ids=new Set(pick().filter(r=>!r.extra).map(r=>r.id));
+      const picked=products.filter(p=>ids.has(p.id));
+      if(!picked.length) return;
+      adding=true; updateSelection(); grid.inert=true;
+      try { await controls.add(destination,picked,uncheck); }
+      catch(error){controls.status(error);}
+      finally {adding=false; grid.inert=false;updateSelection();}
+    };
+    add.onclick=scope.AddAudit;
+    clear.onclick=uncheck;
+    scope.$watch(()=>pick().length,updateSelection);
+    controls.injector.get('$compile')(grid)(scope);
+    const category = ()=>onlyMissing?'Sem ilha de impressão':showInside?'Dentro da praça':'Fora da praça';
+    function download(format) {
+      try {
+        let g;
+        for(let n=grid.querySelector('.comToolBar');n && n!==grid;n=n.parentElement){
+          const candidate=angular.element(n).isolateScope();
+          if(candidate?.Columns && candidate.sknFilterField){g=candidate;break;}
+        }
+        g ||= state.Grid;
+        if(!g?.Columns?.length || !g.sknFilterField) throw Error('Aguarde a grade carregar antes de exportar.');
+        const filter=controls.injector.get('$filter');
+        const labels=filter('FilColumnText')(state.Rows,g.Columns,g.IsMobile);
+        const filtered=filter('FilFilterField')(labels,g.sknFilterField);
+        const matrix=[['Referência','Produto','Grupo do cadastro','Pasta da praça','Ilha de impressão']];
+        for(const item of filtered){
+          const r=state.Rows[item.sknIndex];
+          matrix.push([r.REF,r.PROD,r.CAD,r.PASTA,r.ILHA]);
+        }
+        if(matrix.length===1) throw Error('Nenhum produto corresponde aos filtros.');
+        const title=category()+' - '+controls.name;
+        const blob=format==='pdf'?auditPdf(matrix,title):auditXlsx(matrix);
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(blob);
+        link.download=title.replace(/[^\p{L}\d ._-]/gu,'_')+'.'+format;
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+      } catch(error) {controls.status(error);}
+    }
+    exportPDF.onclick=()=>download('pdf');
+    exportExcel.onclick=()=>download('xlsx');
+    function draw(islandUpdate=false) {
       const insideCount = products.filter(product => paths.has(product.id)).length;
       const results = [...islands.values()];
       const missing = results.filter(result => result.state === 'missing').length;
@@ -454,115 +575,39 @@
         ? 'Verificando ilhas de impressão (' + results.length + ' de ' + insideCount + ')…'
         : unverified ? unverified + ' produto(s) não verificado(s). Use Atualizar auditoria para tentar novamente.' : '';
       islandSummary.hidden = !islandSummary.textContent;
-      const matches = products.filter(product => {
-        if (paths.has(product.id) !== showInside) return false;
-        const island = islands.get(product.id);
-        if (onlyMissing && island?.state !== 'missing') return false;
-        const place = [...(paths.get(product.id) || [])].join(' · ');
-        return [product.id + ' ' + (island?.ref || product.ref || ''), island?.name || product.name,
-          product.group, product.subgroup, place]
-          .every((value, index) => normalize(value).includes(filters[index]));
+      caption.textContent='Exportar · '+category();
+      const locked=showInside && (pending>0 || (onlyMissing && unverified>0));
+      exportPDF.disabled=exportExcel.disabled=locked;
+      if(onlyMissing && unverified) islandSummary.textContent+=' Atualize a auditoria para liberar a exportação completa.';
+      if(islandUpdate && !showInside) return;
+      const ids=new Set(pick().map(r=>r.id));
+      state.Rows=products.filter(p=>paths.has(p.id)===showInside && (!onlyMissing || islands.get(p.id)?.state==='missing')).map(p=>{
+        const result=islands.get(p.id);
+        return {id:p.id,extra:!!p.placeOnly,REF:String(result?.ref||p.ref||p.id),PROD:result?.name||p.name,
+          CAD:[p.group,p.subgroup].filter(Boolean).join(' › ')||'—',
+          PASTA:[...(paths.get(p.id)||[])].join(' · ')||'—',
+          ILHA:showInside?({missing:'Sem ilha',linked:'Vinculado',unverified:'Não verificada'}[result?.state]||'Verificando…'):'—',
+          sknCheckBoxActive:ids.has(p.id)};
       });
-      const pages = Math.max(1, Math.ceil(matches.length / pageSize));
-      page = Math.min(page, pages - 1);
-      visible = matches.slice(page * pageSize, (page + 1) * pageSize);
-      previous.disabled = page === 0;
-      next.disabled = page + 1 >= pages;
-      counter.textContent = 'Página ' + (page + 1) + ' de ' + pages + ' · ' + matches.length + ' produtos';
-      body.replaceChildren();
-      if (!visible.length) {
-        const cell = body.insertRow().insertCell();
-        cell.colSpan = 6;
-        cell.textContent = onlyMissing && pending ? 'Verificando produtos da praça…' : 'Nenhum produto encontrado.';
-      }
-      for (const product of visible) {
-        const tr = body.insertRow();
-        const check = element('input');
-        check.type = 'checkbox';
-        check.checked = selected.has(product.id);
-        check.disabled = adding || product.placeOnly;
-        check.setAttribute('aria-label', 'Selecionar ' + product.name);
-        check.addEventListener('change', () => {
-          if (check.checked) selected.add(product.id);
-          else selected.delete(product.id);
-          updateSelection(visible);
-        });
-        tr.insertCell().append(check);
-        const reference = tr.insertCell();
-        const island = islands.get(product.id);
-        const ref = island?.ref || product.ref;
-        reference.append(element('strong', ref || product.id));
-        if (ref && ref !== product.id) {
-          reference.append(element('small', 'ID ' + product.id, 'uk-display-block uk-text-muted'));
-        }
-        const productCell = tr.insertCell();
-        productCell.append(element('span', island?.name || product.name));
-        if (island?.state === 'missing' || island?.state === 'unverified') {
-          const label = island.state === 'missing' ? 'Sem ilha de impressão' : 'Ilha não verificada';
-          productCell.append(element('span', label, 'qook-island-badge uk-display-block'));
-        }
-        tr.insertCell().append(element('strong', product.group || '—'));
-        tr.insertCell().textContent = product.subgroup || '—';
-        tr.insertCell().textContent = [...(paths.get(product.id) || [])].join(' · ') || '—';
-      }
-      updateSelection(visible);
+      scope.$evalAsync(); updateSelection();
     }
-
-    function changeList(inPlace, alertsOnly = false) {
-      showInside = inPlace;
-      onlyMissing = alertsOnly;
-      page = 0;
-      if (inPlace && !checkingIslands) {
-        checkingIslands = true;
-        controls.verifyIslands();
-      }
+    function changeList(inPlace, alertsOnly=false) {
+      if(adding) return;
+      if(showInside!==inPlace || onlyMissing!==alertsOnly) state.Rows=[];
+      showInside=inPlace; onlyMissing=alertsOnly;
+      if(inPlace && !checkingIslands){checkingIslands=true;controls.verifyIslands();}
       draw();
     }
-    outside.button.addEventListener('click', () => changeList(false));
-    inside.button.addEventListener('click', () => changeList(true));
-    warning.button.addEventListener('click', () => changeList(true, true));
-    previous.addEventListener('click', () => { page--; draw(); });
-    next.addEventListener('click', () => { page++; draw(); });
-    clear.addEventListener('click', () => { selected.clear(); draw(); });
-    selectPage.addEventListener('change', () => {
-      for (const product of visible) {
-        if (product.placeOnly) continue;
-        if (selectPage.checked) selected.add(product.id);
-        else selected.delete(product.id);
-      }
-      draw();
-    });
-    add.addEventListener('click', async () => {
-      if (adding || !selected.size) return;
-      const destination = controls.target();
-      if (!destination?.group) return;
-      adding = true;
-      const picked = products.filter(product => selected.has(product.id));
-      draw();
-      try {
-        await controls.add(destination, picked, () => {
-          for (const product of picked) selected.delete(product.id);
-        });
-      } catch (error) {
-        controls.status(error);
-      } finally {
-        adding = false;
-        draw();
-      }
-    });
-
+    outside.button.onclick=()=>changeList(false);
+    inside.button.onclick=()=>changeList(true);
+    warning.button.onclick=()=>changeList(true,true);
     return {
-      update(nextProducts, nextPaths, nextIslands, verifyIslands) {
-        products = nextProducts;
-        paths = nextPaths;
-        islands = nextIslands;
-        checkingIslands = verifyIslands;
-        const ids = new Set(products.map(product => product.id));
-        for (const id of selected) if (!ids.has(id)) selected.delete(id);
-        draw();
+      update(list,folders,results,checking) {
+        products=list; paths=folders; islands=results; checkingIslands=checking; draw();
       },
-      refreshIslands() { draw(); },
-      updateTarget() { updateSelection(visible); }
+      refreshIslands(){ draw(true); },
+      updateTarget:updateSelection,
+      destroy(){if(!scope.$$destroyed) scope.$destroy();}
     };
   }
 
@@ -669,7 +714,7 @@
         const result = cache.get(product.id)?.result;
         if (result) islands.set(product.id, result);
       }
-      auditor ||= renderAudit(data, { target, add, status: progress, verifyIslands() {
+      auditor ||= renderAudit(data, { scope: editor.scope.$root, injector: context.injector, name:context.name, reload:()=>{if(!button.disabled)button.click();}, target, add, status: progress, verifyIslands() {
         verifyIslands = true;
         startIslandScan?.();
       } });
@@ -917,6 +962,7 @@
       },
       close() {
         closed = true;
+        auditor?.destroy();
         picker?.close();
         toolsPanel?.remove();
         panel.remove();
@@ -1368,8 +1414,7 @@
     .qook-audit-box.qook-island-alert[aria-pressed="true"] { border-color: #d98014; background: #fff4e2; }
     .qook-island-badge { margin-top: 2px; color: #8a4100; font-size: .86em; font-weight: 600; }
     .qook-audit-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-    .qook-audit-table .md-input { box-sizing: border-box; width: 100%; min-width: 78px; }
-    .qook-audit-table td { vertical-align: middle; }
+    .qook-native-audit { min-width:0; max-width:100%; }
     .qook-group-tools [hidden] { display: none !important; }
     .qook-group-tools + [data-qook-native-sort-row] { display: none !important; }
     .qook-group-tools > .qook-audit-toolbar { margin: 0; }
