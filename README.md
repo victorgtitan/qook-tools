@@ -22,7 +22,6 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 2. Na tela do Tampermonkey, confira o nome **Qook Tools Manager** e clique em **Instalar**.
 3. Entre no sistema de gestão. Se ele já estiver aberto, pressione **F5**.
 4. Clique no **Q branco** perto de **Wiki** ou abra o menu do Tampermonkey e escolha **Abrir Qook Tools**.
-5. Digite a senha do gerenciador e clique em **Entrar**. Se precisar da senha, solicite-a à Qook Consultoria.
 
 ### 3. Escolha e instale suas ferramentas
 
@@ -42,7 +41,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
-| Qook Tools Manager | 1.1.2 | — |
+| Qook Tools Manager | 1.2.0 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
 | Menu lateral | — | 0.2.0 |
 | Linhas por página | 1.1.1 | 1.2.0 |
@@ -53,9 +52,11 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 ### Qook Tools Manager
 
+- Acesso direto ao catálogo por categoria, com descrição e data de publicação de cada ferramenta. Sem canal selecionado, a data indica a publicação mais recente entre os canais.
+- O ícone avisa quando há atualizações para ferramentas ativas.
+- [WhatsApp para suporte, sugestões e dúvidas · (91) 98443-5392](https://wa.me/5591984435392)
+
 - Mostra as versões em uso e disponíveis por canal. Ao expandir uma ferramenta, você pode consultar o histórico ou reinstalá-la.
-- Exibe um contador de atualizações no ícone. A consulta e a atualização das ferramentas detectadas ficam disponíveis sem senha.
-- Solicita a senha do gerenciador para acessar o catálogo, instalar ferramentas e trocar de canal.
 - Compartilha a consulta entre abas por 15 minutos. Em sessões contínuas, verifica novamente após 120 minutos. **Verificar atualizações** faz uma consulta imediata.
 
 ### Menu lateral
@@ -114,7 +115,7 @@ Em **Produtos → Manutenção de produtos**, abra **Copiar**. O nome original a
 
 ## Como trocar de canal
 
-1. Abra o gerenciador com a senha e escolha **Produção** ou **Beta** na linha da ferramenta.
+1. Abra o gerenciador e escolha **Produção** ou **Beta** na linha da ferramenta.
 2. Se aparecer **Instalar**, confirme a instalação no Tampermonkey. Se as duas versões compatíveis já estiverem habilitadas, clique em **Trocar canal**.
 3. Salve o trabalho em andamento e pressione **F5**. Confira a coluna **Em uso**.
 

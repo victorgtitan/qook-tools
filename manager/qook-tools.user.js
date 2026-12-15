@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      1.1.2
+// @version      1.2.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -16,16 +16,26 @@
 (() => {
   'use strict';
   const base = 'https://raw.githubusercontent.com/victorgtitan/qook-tools/main/';
-  const cacheKey = 'qook.catalog.v1';
+  const cacheKey = 'qook.catalog.v2';
   const minute = 60000;
   const labels = { scripts: 'Produção', beta: 'Beta', manager: 'Produção' };
-  const descriptions = {
-    'cloudfy-auditoria-praca': 'Compara produtos e organiza grupos, cores e referências na praça.',
-    'cloudfy-clientes-lote': 'Edita o tipo de cliente e as condições de venda a prazo.',
-    'cloudfy-conciliador-bancario': 'Agrupa PIX e sugere títulos para conciliação.',
-    'cloudfy-linhas-por-pagina': 'Ajusta a quantidade de registros por página nas grades.',
-    'qook-tools': 'Gerencia canais e verifica novas versões.'
+  const tools = {
+    'cloudfy-menu-lateral': ['Interface e navegação', 'Abre os submenus à direita ao passar o mouse.'],
+    'cloudfy-linhas-por-pagina': ['Interface e navegação', 'Define quantos registros aparecem por página.'],
+    'cloudfy-grupos-abertos': ['Interface e navegação', 'Abre grupos e subgrupos de produtos automaticamente.'],
+    'cloudfy-copia-produto': ['Cadastros e preços', 'Ajusta preço, referência, unidade e grupo ao copiar um produto.'],
+    'cloudfy-precos-multiloja': ['Cadastros e preços', 'Altera preços e venda no PDV por filial.'],
+    'cloudfy-clientes-lote': ['Cadastros e preços', 'Altera o tipo de cliente e as condições de venda a prazo.'],
+    'cloudfy-auditoria-praca': ['Operação e financeiro', 'Confere produtos, pastas e vínculos com ilhas de impressão.'],
+    'cloudfy-conciliador-bancario': ['Operação e financeiro', 'Agrupa lançamentos e sugere títulos para conciliação.'],
+    'qook-tools': ['Gerenciamento', 'Gerencia instalações, canais e atualizações.']
   };
+  function updated(tool, channel) {
+    const dates = tool.updated || {};
+    const stamp = channel ? dates[channel] : Object.values(dates).sort().at(-1);
+    if (!stamp || !Number.isFinite(Date.parse(stamp))) return '—';
+    return new Date(stamp).toLocaleDateString('pt-BR',{timeZone:'America/Belem'});
+  }
   const installed = new Map();
   const choices = new Map();
   const validId = id => /^[a-z0-9-]+$/.test(id);
@@ -92,8 +102,8 @@
       .ok{color:#207859}.warn{color:#985000}a.update{background:#bf5800}
       *{box-sizing:border-box}
       [hidden]{display:none!important}
-      dialog{width:min(1000px,96vw);max-width:96vw;max-height:92vh;border-radius:3px}
-      dialog.locked{width:min(510px,96vw)}
+      dialog{width:min(1140px,96vw);max-width:96vw;max-height:92vh;border-radius:3px}
+
       header{padding:0 20px;height:56px;justify-content:flex-start;gap:12px}
       header svg{width:28px;height:24px}
       header strong{font-size:17px;font-weight:500}
@@ -109,72 +119,32 @@
       details div{margin:12px 0;line-height:1.6}
       footer{padding:14px 22px;border-top:1px solid #e0e6e8;background:white;color:#65747a;font-size:13px}
       button:hover,a.action:hover{filter:brightness(1.08)}
-      #gate{padding:20px 24px;max-height:64vh;overflow:auto}
-      #gate p{margin:0 0 14px}
-      form{display:flex;align-items:flex-end;gap:18px}
-      label{flex:1;min-width:0;color:#607d8b;font-size:13px}
-      input{display:block;border:0;border-bottom:1px solid #bfc9cd;width:100%;padding:9px 0;background:transparent;font:16px Arial}
-      input:focus{outline:none;box-shadow:0 1px #00897b;border-color:#00897b}
-      #error{color:#c62828;margin-top:10px}
-      #pending:not(:empty){margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid #ddd}
-      #pending>div{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0}
-      #pending a{flex-shrink:0}
-      #pending small{margin-top:4px}
-      #notice:empty,#error:empty{display:none}
-      @media(max-width:600px){header,footer,#gate{padding-left:14px;padding-right:14px}main{padding:4px}#pending>div{flex-wrap:wrap}}
+      #notice:empty{display:none}
+      .category th{background:#eef3f5;color:#405967;text-align:left;padding:8px 12px;font-weight:600}
+      thead th{position:sticky;top:0;z-index:1;background:white}
+      td:first-child{width:39%;min-width:235px;white-space:normal}
+      td{padding-block:12px}
+      .subtitle{font-size:12px;line-height:1.4;margin:3px 0 0 15px}
+      .support{display:flex;flex-direction:column;line-height:1.5;text-decoration:none;color:#166c56;font-weight:600}
+      .support:hover{text-decoration:underline}
+      .support small{font-size:12px;font-weight:400}
+      footer span{margin-left:auto}
+      @media(max-width:720px){header,footer{padding:10px 14px}main{padding:0 4px}footer span{margin-left:0}footer{gap:8px}}
     </style>
-    <dialog class="locked" aria-label="Qook Tools">
+    <dialog aria-label="Qook Tools">
       <header>${logo}<strong>Qook Tools</strong><button aria-label="Fechar">×</button></header>
-      <section id="gate">
-        <div id="pending"></div>
-        <form autocomplete="off">
-          <label>Senha do gerenciador<input type="password" autocomplete="off" required></label>
-          <button type="submit">Entrar</button>
-        </form>
-        <div role="alert" id="error"></div>
-      </section>
-      <main hidden>
-        <table><thead><tr><th>Ferramenta</th><th>Em uso</th><th>Canal desejado</th><th>Disponível</th><th>Ação</th></tr></thead><tbody></tbody></table>
+      <main>
+        <table><thead><tr><th>Ferramenta</th><th>Em uso</th><th>Canal desejado</th><th>Disponível</th><th>Última atualização</th><th>Ação</th></tr></thead><tbody></tbody></table>
         <p>Após instalar ou trocar de canal, pressione F5. Versões antigas ou desativadas podem aparecer como não detectadas.</p>
         <p id="notice" role="status"></p>
       </main>
-      <footer><span></span><button>Verificar atualizações</button></footer>
+      <footer><a class="support" href="https://wa.me/5591984435392" target="_blank" rel="noopener noreferrer"><small>Suporte, sugestões e dúvidas</small>WhatsApp · (91) 98443-5392</a><span></span><button>Verificar atualizações</button></footer>
     </dialog>`;
   const dialog = ui.querySelector('dialog');
-  const gate = ui.querySelector('#gate');
-  const pending = ui.querySelector('#pending');
-  const password = ui.querySelector('input');
-  const error = ui.querySelector('#error');
-  function localDay() {
-    const date = new Date();
-    return String(date.getFullYear()) + String(date.getMonth() + 1).padStart(2, '0') +
-      String(date.getDate()).padStart(2, '0');
-  }
-  let unlockedDay = '';
-  ui.querySelector('form').onsubmit = event => {
-    event.preventDefault();
-    const day = localDay();
-    const valid = password.value === 'qook' + day;
-    password.value = '';
-    if (!valid) {
-      error.textContent = 'Senha incorreta. Tente novamente.';
-      password.focus();
-      return;
-    }
-    error.textContent = '';
-    unlockedDay = day;
-    render();
-    check.focus();
-  };
-  function lock() {
-    unlockedDay = '';
-    password.value = '';
-    error.textContent = '';
+  dialog.addEventListener('close', () => {
     notice.textContent = '';
     choices.clear();
-    render();
-  }
-  dialog.addEventListener('close', lock);
+  });
   const notice = ui.querySelector('#notice');
   const check = ui.querySelector('footer button');
   const body = ui.querySelector('tbody');
@@ -199,13 +169,18 @@
   function render() {
     const expanded = new Set([...body.querySelectorAll('details[open]')].map(d => d.id));
     body.replaceChildren();
-    pending.replaceChildren();
-    const locked = unlockedDay !== localDay();
-    dialog.classList.toggle('locked', locked);
-    gate.hidden = !locked;
-    ui.querySelector('main').hidden = locked;
-    let updates = 0;
-    for (const [id, tool] of Object.entries(cache.catalog)) {
+    let updates = 0, previous;
+    const entries = Object.entries(cache.catalog).sort(([a],[b]) => {
+      const order = id => Object.keys(tools).indexOf(id) < 0 ? 999 : Object.keys(tools).indexOf(id);
+      return order(a)-order(b);
+    });
+    for (const [id, tool] of entries) {
+      const [category, subtitle] = tools[id] || ['Outras ferramentas', tool.description || 'Confira as versões disponíveis.'];
+      if (previous !== category) {
+        const title = node(node(body,'tr','','category'),'th',category);
+        title.colSpan = 6;
+        previous = category;
+      }
       const versions = installed.get(id) || {};
       const channels = Object.keys(tool.channels);
       const active = Object.keys(versions).filter(key => versions[key].active);
@@ -215,14 +190,7 @@
         const detected = versions[channel];
         if (!detected || !newer(tool.channels[channel], detected.version)) continue;
         if (detected.active) updates++;
-        if (!locked) continue;
-        if (!pending.childElementCount) node(pending, 'strong', 'Atualizações disponíveis');
-        const line = node(pending, 'div', '');
-        const description = node(line, 'span', tool.name);
-        node(description, 'small', labels[channel] + ' · ' + detected.version + ' → ' + tool.channels[channel]);
-        link(line, 'Atualizar agora', base + channel + '/' + id + '.user.js', 'action');
       }
-      if (locked) continue;
       const wanted = [choices.get(id), current]
         .find(key => channels.includes(key)) || '';
       const row = node(body, 'tr', '');
@@ -230,10 +198,10 @@
       details.id = id;
       details.open = expanded.has(id);
       node(details, 'summary', tool.name);
-      if (descriptions[id]) node(details, 'div', descriptions[id]);
+      node(details.parentElement, 'small', subtitle, 'subtitle');
       for (const channel of channels) {
         const path = channel + '/' + id + '.user.js';
-        const line = node(details, 'div', labels[channel] + ' ' + tool.channels[channel] +
+        const line = node(details, 'div', labels[channel] + ' ' + tool.channels[channel] + ' · ' + updated(tool, channel) +
           (versions[channel] ? ' · detectada ' + versions[channel].version : '') + ' · ');
         link(line, 'Histórico', 'https://github.com/victorgtitan/qook-tools/commits/main/' + path);
         if (versions[channel]) link(line, ' Reinstalar', base + path);
@@ -249,6 +217,8 @@
       select.onchange = () => { choices.set(id, select.value); render(); };
       const available = tool.channels[wanted];
       node(row, 'td', available || '—');
+      const date = node(row, 'td', updated(tool, wanted));
+      date.title = wanted ? 'Publicação em ' + labels[wanted] : 'Publicação mais recente entre os canais';
       const action = node(row, 'td', '');
       if (!wanted) {
         node(action, 'button', 'Instalar').disabled = true;
@@ -269,7 +239,6 @@
         node(action, 'span', 'Atualizado', 'ok');
       }
     }
-    if (pending.childElementCount) node(pending, 'small', 'Confirme no Tampermonkey e pressione F5.');
     badge.hidden = !updates && !failed;
     badge.textContent = updates ? String(updates) : '!';
     badge.style.background = updates ? '#de303b' : '#d76b0c';
@@ -349,9 +318,7 @@
   function open() {
     render();
     if (!dialog.open) {
-      lock();
       dialog.showModal();
-      password.focus();
     }
     if (!cache.time && !busy) void verify(15);
   }
@@ -379,7 +346,6 @@
     } else {
       slot.remove();
     }
-    if (unlockedDay && unlockedDay !== localDay()) lock();
     if (visible === logged) return;
     logged = visible;
     if (logged) void verify(15);

@@ -2,6 +2,13 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const catalog = {};
+// O checkout do Actions é raso. Consulte o histórico para datar cada arquivo.
+const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim();
+if (process.env.GITHUB_ACTIONS && git('rev-parse','--is-shallow-repository') === 'true') {
+  git('fetch','--no-tags','--unshallow','origin','main');
+}
+const previous = JSON.parse(readFileSync('catalog.json','utf8'));
+
 for (const channel of ['scripts', 'beta', 'manager']) {
   for (const file of readdirSync(channel).sort()) {
     if (!file.endsWith('.user.js')) continue;
@@ -18,6 +25,13 @@ for (const channel of ['scripts', 'beta', 'manager']) {
     }
     catalog[id] ??= { name: field('name').replace(/^Cloudfy [—-] /, '').replace(/ \[Beta\]$/, ''), channels: {} };
     catalog[id].channels[channel] = version;
+    const entry = catalog[id];
+    entry.updated ??= {};
+    const changed = git('status','--porcelain','--',path);
+    const published = changed ? previous[id]?.channels[channel] === version && previous[id]?.updated?.[channel]
+      : git('log','-1','--format=%cI','--',path);
+    if (published) entry.updated[channel] = new Date(published).toISOString();
+
   }
 }
 writeFileSync('catalog.json', JSON.stringify(catalog, null, 2) + '\n');
