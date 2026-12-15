@@ -37,6 +37,12 @@
       "beta": "0.1.0"
     }
   },
+  "cloudfy-menu-lateral": {
+    "name": "Menu lateral",
+    "channels": {
+      "beta": "0.1.0"
+    }
+  },
   "cloudfy-precos-multiloja": {
     "name": "Alterar preços multiloja em lote",
     "channels": {
