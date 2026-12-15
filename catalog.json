@@ -33,10 +33,10 @@
   "cloudfy-conciliador-bancario": {
     "name": "Conciliador bancário compacto",
     "channels": {
-      "beta": "1.7.0"
+      "beta": "1.8.0"
     },
     "updated": {
-      "beta": "2026-12-15T12:51:08.000Z"
+      "beta": "2026-12-15T18:16:16.000Z"
     }
   },
   "cloudfy-copia-produto": {
