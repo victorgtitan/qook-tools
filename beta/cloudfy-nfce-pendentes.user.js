@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - NFC-e — Cupons pendentes [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.1
+// @version      0.1.2
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -74,10 +74,26 @@
     return (a * q * 100n + divisor / 2n) / divisor;
   }
 
+  // Soma apenas os valores já calculados para itens com grupo de ICMS.
+  // A ficha omite o campo monetário nos itens com CST 06.
+  function contribution(items, tax) {
+    let sum = 0n;
+    for (const item of items) {
+      if (!String(item.CC073_IT_STICMS ?? '').trim()) return null;
+      const value = item['CC073_VL_' + tax];
+      if (value == null || value === '') {
+        if (!/^0?6$/.test(String(item['CC073_IT_ST' + tax]))) return null;
+        continue;
+      }
+      sum += cents(value);
+    }
+    return sum;
+  }
+
   function alignTotals(scope) {
     const row = scope.Correcao;
     const rejected = String(row?.CC081_IT_SITUAC) === '90' &&
-      ['564','531'].includes(String(row.CC081_IT_CODRET));
+      ['564','531','602','603'].includes(String(row.CC081_IT_CODRET));
     if (!pending(row) && !rejected) return;
     const items = scope.RS?.CC073, totals = scope.Totais;
     if (!Array.isArray(items) || !items.length || !totals) return;
@@ -97,8 +113,23 @@
     };
     check('TotalProdutos', products);
     if (complete) check('TotalBCICMS', base);
-    totals.TotalProdutos = Number(products) / 100;
-    if (complete) totals.TotalBCICMS = Number(base) / 100;
+    const updates = { TotalProdutos: Number(products) / 100 };
+    if (complete) updates.TotalBCICMS = Number(base) / 100;
+    for (const tax of ['PIS', 'COFINS']) {
+      const key = 'Total' + tax;
+      const expected = contribution(items, tax);
+      if (expected == null || totals[key] == null) continue;
+      check(key, expected);
+      updates[key] = Number(expected) / 100;
+    }
+    // O assistente copia estes mesmos totais para CC072_VL_PIS e CC072_VL_COFINS.
+    // Preserve a composição do campo Total da Cloudfy e o valor comercial da NFC-e.
+    if (updates.TotalPIS != null || updates.TotalCOFINS != null) {
+      const keys = ['TotalICMS', 'TotalICMSST', 'TotalPIS', 'TotalCOFINS', 'TotalIPI'];
+      const parts = keys.map(key => updates[key] ?? totals[key]);
+      if (parts.every(n => Number.isFinite(n))) updates.Total = parts.reduce((sum,n) => sum+n,0);
+    }
+    Object.assign(totals, updates);
   }
 
   function installTotals(scope) {

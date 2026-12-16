@@ -47,7 +47,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 2.0.1 |
 | Inventário inteligente | — | 0.1.1 |
-| NFC-e — Cupons pendentes | — | 0.1.1 |
+| NFC-e — Cupons pendentes | — | 0.1.2 |
 | Conciliador bancário | — | 1.8.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
 | Cópia rápida de produto | — | 0.2.0 |
@@ -102,7 +102,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 - Na tela de correção e emissão de NFC-e (H02SF0109H), abra **Cupons pendentes**. Marque um único cupom e clique em **Corrigir NFC-e** ou **Baixar XML**. As linhas carregadas com o script ativo também oferecem os ícones ao passar o mouse.
 - A correção abre o assistente da Cloudfy se o sistema retornar os dados do cupom. Confira o destinatário, os itens, os pagamentos e a situação da venda antes de emitir. O script não transmite cupons automaticamente.
-- Na correção de pendentes e de rejeições identificadas por 564 ou 531, soma os subtotais brutos em centavos e, se todas as bases estiverem disponíveis, as bases de ICMS arredondadas por item. Preserva preços, descontos, pagamentos e alíquotas. Interrompe a emissão se a diferença exceder o arredondamento esperado.
+- Na correção de pendentes e de rejeições identificadas por 564, 531, 602 ou 603, soma os subtotais brutos em centavos e, se todas as bases estiverem disponíveis, as bases de ICMS arredondadas por item. Soma PIS e COFINS em centavos por item quando os dados de ICMS e das contribuições estão disponíveis. Preserva preços, descontos, pagamentos e alíquotas. Interrompe a emissão se a diferença exceder o arredondamento esperado.
 - O download exige um XML já disponível na Cloudfy. Cupons ainda sem envio podem não ter XML.
 
 ### Conciliador bancário
