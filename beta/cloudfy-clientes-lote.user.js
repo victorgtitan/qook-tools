@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - Clientes em lote [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.1.1
+// @version      2.0.0
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -38,14 +38,20 @@
   const id = 'qook-clientes-lote';
   const onScreen = () => location.hash.split(/[?&]/)[0] === '#/' + screen;
   const string = value => String(value ?? '');
+  const yesNo = [['1','Sim'],['0','Não']];
   const fields = [
+    ['AD020_IT_SITUAC', 'Situação', [['1','Ativo'],['8','Inativo']]],
     ['AD020_NR_TPCLI', 'Tipo cliente/fornecedor'],
     ['AD020_IT_CATEG', 'Categoria de pessoa', [['1', 'Cliente'], ['3', 'Cliente e fornecedor']]],
     ['CC006_IT_SITVENDA', 'Venda a prazo', [['1', 'Ativo'], ['8', 'Inativo']]],
     ['CC006_IT_DDVENC', 'Dia de vencimento'],
     ['CC006_NR_VLRLIM', 'Limite de saldo (R$)'],
     ['CC006_IT_NEGAT', 'Negativado', [['1', 'Sim'], ['2', 'Não']]],
-    ['CC006_VC_MOTIV', 'Motivo da negativação']
+    ['CC006_VC_MOTIV', 'Motivo da negativação'],
+    ['AD020_IT_WHATSAPP','WhatsApp',yesNo],
+    ['AD020_IT_SMS','SMS',yesNo],
+    ['AD020_IT_EMAIL','Envio de e-mail',yesNo],
+    ['AD020_VC_OBS','Observações']
   ];
   const sameFields = `
     AD020_NR_EMPRESA AD020_NR_PESSOA AD020_VC_CPFCNPJ AD020_VC_RG AD020_VC_TPPESS
@@ -83,7 +89,7 @@
     const key = JSON.stringify([company?.AD001_NR_EMPRESA, company?.AD002_NR_FILIAL,
       document.querySelector('[title="Empresa"]')?.textContent.trim()]);
     if (company?.AD001_NR_EMPRESA == null) throw new Error('Empresa ativa não identificada.');
-    return { key, service: injector.get('FacQuery') };
+    return { key, company, service: injector.get('FacQuery') };
   }
   function query(ctx, name, params) {
     if (context().key !== ctx.key) throw new Error('Empresa ou filial alterada.');
@@ -128,6 +134,7 @@
     }
     if (!Object.keys(changes).length) return changes;
 
+    if (changes.AD020_IT_SITUAC === '8' && !changes.CC006_IT_SITVENDA) changes.CC006_IT_SITVENDA = '8';
     const next = { ...row.record, ...changes };
     if (string(next.CC006_IT_SITVENDA) === '1') {
       if (string(next.AD020_IT_SITUAC) === '8') throw new Error('Cliente inativo.');
@@ -218,10 +225,11 @@
     }
   }
 
-  function open() {
+  function open(selection, gridScope) {
     if (document.getElementById(id + '-dialog')) return;
 
     const dialog = element('dialog');
+    let modified = false;
     dialog.id = id + '-dialog';
     dialog.style.cssText = 'width:min(1480px,96vw);max-height:90vh;overflow:auto;padding:20px;border:1px solid #ddd';
     const info = element('p');
@@ -331,7 +339,7 @@
       return { render, filtered };
     }
 
-    const add = button('Adicionar marcados ao lote', async () => {
+    async function populate() {
       locked(true);
       try {
         for (const code of [...marked]) {
@@ -346,11 +354,13 @@
         show(true);
         info.textContent = rows.size + ' cliente(s) no lote.';
       } catch (error) {
+        if (selection.length) { uncertain = true; show(true); }
         info.textContent = error.message + ' · ' + rows.size + ' cliente(s) já adicionados.';
       } finally {
         refresh();
       }
-    }, true);
+    }
+    const add = button('Adicionar marcados ao lote', populate, true);
 
     const mark = button('Marcar todos os filtrados', () => {
       for (const record of list.filtered()) {
@@ -388,6 +398,11 @@
     const apply = button('Aplicar ao lote filtrado', () => {
       try {
         const changes = [...massInputs].filter(([, pair]) => pair.enabled.checked);
+        if (changes.some(([key,pair])=>key==='AD020_IT_SITUAC' && pair.input.value==='8')) {
+          const sale=massInputs.get('CC006_IT_SITVENDA');
+          if(sale.enabled.checked && sale.input.value==='1')throw Error('Um cliente inativo não pode vender a prazo.');
+          if(!sale.enabled.checked)changes.push(['CC006_IT_SITVENDA',{input:{value:'8'}}]);
+        }
         if (!changes.length) throw new Error('Marque as colunas que deseja alterar.');
 
         for (const [key, pair] of changes) {
@@ -472,12 +487,15 @@
           if (Object.keys(changes).length) pending.push({ row, changes });
         }
 
+        if (context().key !== ctx.key) throw Error('Empresa ou filial alterada. Reabra a tela.');
         if (!pending.length) {
           info.textContent = 'Nenhuma alteração pendente.';
           return;
         }
 
-        if (!confirm('Gravar alterações em ' + pending.length + ' cliente(s)?')) return;
+        const keys = new Set(pending.flatMap(item => Object.keys(item.changes)));
+        const labels = fields.filter(([key]) => keys.has(key)).map(([,label]) => label);
+        if (!confirm('Gravar alterações em ' + pending.length + ' cliente(s)?\n' + labels.join(', '))) return;
         locked(true);
 
         for (const { row, changes } of pending) {
@@ -500,6 +518,7 @@
             normalized(key, updated[key]) !== normalized(key, value)
           )) throw new Error('A releitura não confirmou os valores.');
 
+          modified = true;
           row.record = updated;
 
           for (const [key, input] of row.inputs) input.value = normalized(key, updated[key]);
@@ -516,6 +535,9 @@
         info.textContent = 'Cliente ' + active + ' · ' + error.message + ' Salvos: ' + done +
           (uncertain ? '. Feche e reabra o editor para conferir antes de repetir.' : '');
       } finally {
+        if (done || uncertainRequest) {
+          try { await syncClients(ctx); } catch { info.textContent += ' Sincronização não confirmada.'; }
+        }
         refresh();
       }
     }, true);
@@ -540,6 +562,12 @@
           if (type.AD041_NR_TPCLI != null) types.set(string(type.AD041_NR_TPCLI), string(type.AD041_VC_TPCLI));
         }
         rebuildMass();
+        if (selection.length) {
+          clients = selection.map(row=>({...row}));
+          for (const client of selection) marked.add(string(client.AD020_NR_PESSOA));
+          await populate();
+          return;
+        }
         clients = await listClients(ctx, count => { info.textContent = 'Carregando lista · ' + count + ' clientes…'; });
         info.textContent = clients.length + ' cliente(s) carregado(s) da API.';
         show(false);
@@ -552,26 +580,413 @@
 
     dialog.append(element('h2', 'Clientes em lote'), listTab, batchTab, load,
       save, button('Fechar', () => dialog.close()), info, catalog, work);
+    if (selection.length) {
+      listTab.remove(); batchTab.remove(); load.remove(); catalog.remove();
+      show(true);
+    }
+    dialog.className='qcl-panel md-card';
     dialog.oncancel = event => { if (busy) event.preventDefault(); };
-    dialog.onclose = () => dialog.remove();
+    dialog.onclose = () => {
+      dialog.remove();
+      if (modified || uncertain) reload(gridScope, ctx);
+    };
     document.body.append(dialog);
-    show(false);
+    show(Boolean(selection.length));
     refresh();
     dialog.showModal();
     load.click();
   }
 
-  function mount() {
-    const existing = document.getElementById(id);
-    if (!onScreen()) { existing?.remove(); return; }
-    if (existing) return;
-    const heading = [...document.querySelectorAll('main h3')].find(n =>
-      n.textContent.includes('Consulte, altere ou cadastre clientes'));
-    if (!heading) return;
-    const b = button('Clientes em lote', open, true);
-    b.id = id;
-    heading.after(b);
+  function modelXlsx(matrix) {
+    const utf = new TextEncoder();
+    const xml = v => String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const ns = 'http://schemas.openxmlformats.org/';
+    const sheet = ns+'spreadsheetml/2006/main';
+    const rel = ns+'officeDocument/2006/relationships';
+    const link = (kind,target) => `<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/${kind}" Target="${target}"/></Relationships>`;
+    const files = {
+      '[Content_Types].xml': `<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+      '_rels/.rels': link('officeDocument','xl/workbook.xml'),
+      'xl/workbook.xml': `<workbook xmlns="${sheet}" xmlns:r="${rel}"><sheets><sheet name="Clientes" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': link('worksheet','worksheets/sheet1.xml'),
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${sheet}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${[42,20,24,22].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')}</cols><sheetData>${matrix.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join('')+'</row>').join('')}</sheetData><autoFilter ref="A1:D${matrix.length}"/></worksheet>`
+    };
+    // ZIP sem compressão. As referências ficam como texto, inclusive zeros à esquerda.
+    const short = n => [n&255,n>>>8&255], long = n => [...short(n),...short(n>>>16)];
+    const bytes = (...items) => Uint8Array.from(items.flat());
+    const local = [], central = [];
+    let offset = 0, size = 0;
+    for (const [path,content] of Object.entries(files)) {
+      const name = [...utf.encode(path)], data = utf.encode(content);
+      let crc = -1;
+      for (const b of data) {
+        crc ^= b;
+        for (let i=0;i<8;i++) crc = (crc>>>1) ^ ((crc&1) ? 0xedb88320 : 0);
+      }
+      const fields = [short(20),short(0),short(0),short(0),short(33),long(~crc),long(data.length),long(data.length),short(name.length),short(0)];
+      const head = bytes(long(0x04034b50),fields.flat(),name);
+      const entry = bytes(long(0x02014b50),short(20),fields.flat(),short(0),short(0),short(0),long(0),long(offset),name);
+      local.push(head,data); central.push(entry);
+      offset += head.length+data.length; size += entry.length;
+    }
+    return new Blob([...local,...central,bytes(long(0x06054b50),long(0),short(central.length),short(central.length),long(size),long(offset),short(0))],
+      {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   }
+
+  const headings = ['Nome','CPF','Venda a prazo','Saldo limite'];
+  const plain = v => string(v).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const digits = v => string(v).replace(/\D/g,'');
+  const brl = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+  function cpfOf(raw) {
+    const cpf = digits(raw).padStart(11,'0');
+    if (!/^[\d.\s-]+$/.test(raw) || cpf.length !== 11 || /^(\d)\1+$/.test(cpf)) return '';
+    for (let n=9;n<=10;n++) {
+      let sum=0;
+      for (let j=0;j<n;j++) sum+=Number(cpf[j])*(n+1-j);
+      if ((sum*10%11)%10 !== Number(cpf[n])) return '';
+    }
+    return cpf;
+  }
+  // Lê apenas os XMLs da planilha, sem executar macros ou fórmulas.
+  async function excelFiles(file) {
+    if (file.size>10000000) throw Error('Use um arquivo XLSX de até 10 MB.');
+    const data=new Uint8Array(await file.arrayBuffer()), view=new DataView(data.buffer);
+    const u=i=>view.getUint16(i,true), v=i=>view.getUint32(i,true);
+    let end=data.length-22;
+    while(end>=0 && v(end)!==0x06054b50) end--;
+    if(end<0) throw Error('Salve como Pasta de Trabalho do Excel (.xlsx).');
+    const decoder=new TextDecoder(), files=new Map();
+    for(let i=0,p=v(end+16);i<u(end+10);i++) {
+      if(v(p)!==0x02014b50) throw Error('Arquivo Excel inválido.');
+      const name=decoder.decode(data.subarray(p+46,p+46+u(p+28)));
+      files.set(name,p);
+      p+=46+u(p+28)+u(p+30)+u(p+32);
+    }
+    return async name=>{
+      const p=files.get(name);
+      if(p==null) return null;
+      const start=v(p+42), pos=start+30+u(start+26)+u(start+28);
+      const size=v(p+24), method=u(p+10);
+      if(size>16000000 || ![0,8].includes(method)) throw Error('Planilha muito grande ou compactação incompatível.');
+      let bytes=data.subarray(pos,pos+v(p+20));
+      if(method===8){
+        const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        bytes=new Uint8Array(size);
+        let offset=0;
+        for(;;){
+          const {value,done}=await reader.read();
+          if(done)break;
+          bytes.set(value,offset);offset+=value.length;
+        }
+        if(offset!==size)throw Error('Arquivo incompleto.');
+      }
+      let crc=-1;
+      for(const b of bytes){
+        crc^=b;
+        for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+      }
+      if((~crc>>>0)!==v(p+16))throw Error('Arquivo corrompido.');
+      const xml=new DOMParser().parseFromString(decoder.decode(bytes),'application/xml');
+      if(xml.querySelector('parsererror')) throw Error('XML da planilha inválido.');
+      return xml;
+    };
+  }
+  async function readExcel(file) {
+    const read=await excelFiles(file);
+    const book=await read('xl/workbook.xml'), rel=await read('xl/_rels/workbook.xml.rels');
+    const first=book?.querySelector('sheet');
+    const ref=first?.getAttribute('r:id');
+    const path=[...rel?.querySelectorAll('Relationship')||[]].find(r=>r.getAttribute('Id')===ref)?.getAttribute('Target');
+    if(!path || first.getAttribute('state')==='hidden') throw Error('Use a primeira aba visível do modelo.');
+    const sheet=await read(path.startsWith('/')?path.slice(1):'xl/'+path);
+    if(!sheet)throw Error('Aba não localizada.');
+    const strings=await read('xl/sharedStrings.xml');
+    const text=node=>[...node.querySelectorAll('t')].map(t=>t.textContent).join('').trim();
+    const shared=[...strings?.querySelectorAll('si')||[]].map(text);
+    const rows=[];
+    for(const row of sheet.querySelectorAll('sheetData row')){
+      const values=['','','',''];
+      for(const cell of row.querySelectorAll('c')){
+        const col=cell.getAttribute('r')?.match(/^[A-Z]+/)?.[0];
+        if(!/^[A-D]$/.test(col))continue;
+        if(cell.querySelector('f') || cell.getAttribute('t')==='e')throw Error('Cole somente valores na linha '+row.getAttribute('r')+'.');
+        const t=cell.getAttribute('t'),raw=cell.querySelector('v')?.textContent.trim()||'';
+        values[col.charCodeAt(0)-65]=t==='s'?shared[raw]||'':t==='inlineStr'?text(cell):raw;
+      }
+      if(values.some(Boolean))rows.push({line:row.getAttribute('r'),values});
+    }
+    const head=rows.shift();
+    if(!head || !rows.length || ![['nome','nomecompleto'],['cpf'],['vendaaprazo','aprazo','ativadesativavendaaprazo'],['saldolimite','limite','limitedesaldo']].every((names,i)=>names.includes(plain(head.values[i]))))
+      throw Error('Preencha o modelo na ordem Nome, CPF, Venda a prazo e Saldo limite.');
+    return rows;
+  }
+  function validate(rows, clients) {
+    const known=new Set(clients.map(c=>digits(c.AD020_VC_CPFCNPJ)).filter(Boolean).map(v=>v.padStart(11,'0')));
+    const counts=new Map();
+    for(const r of rows){
+      r.cpf=cpfOf(r.values[1]);counts.set(r.cpf,(counts.get(r.cpf)||0)+1);
+    }
+    for(const r of rows){
+      const [name,,flag,limit]=r.values;
+      const key=string(flag).normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase(), amount=limit.replace(/^R\$\s*/i,'').trim();
+      r.sale=['sim','ativo','ativa','ativar','1','s','true'].includes(key)?'1':
+        ['nao','inativo','inativa','desativado','desativar','desativa','0','8','n','false'].includes(key)?'8':null;
+      const money=/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(amount)?amount.replaceAll('.',''):amount;
+      r.limit=Number(money.replace(',','.'));
+      r.error=!name || name.length>150?'Nome inválido':!r.cpf?'CPF inválido':counts.get(r.cpf)>1?'CPF repetido no arquivo':
+        known.has(r.cpf)?'CPF já cadastrado':!r.sale?'Informe Sim ou Não':
+        !/^\d{1,12}([.,]\d{1,2})?$/.test(money)?'Limite inválido':'';
+    }
+  }
+  function insertion(r, day) {
+    const name=r.values[0].trim().toUpperCase();
+    return {Action:'I',AD020_VC_PESSOA:name,AD020_VC_PESRES:name.split(/\s+/)[0].slice(0,60),
+      AD020_VC_CPFCNPJ:r.cpf,AD020_VC_TPPESS:'PF',AD020_IT_CATEG:'1',AD020_IT_SITUAC:1,
+      AD020_IT_CONEST:'9',CC006_IT_SITVENDA:r.sale,CC006_IT_DDVENC:day,
+      CC006_NR_VLRLIM:r.limit,ENT_IT_FTABPRE:0,AD020_IT_WHATSAPP:0,AD020_IT_SMS:0,AD020_IT_EMAIL:0};
+  }
+  async function syncClients(ctx) {
+    if(context().key!==ctx.key)throw Error('Empresa ou filial alterada.');
+    const api=angular.element(document.querySelector('main')).injector().get('FacNodeHttp');
+    const response=await api.Post('SyncTableApi',{CurrentProfile:screen},false,null,60000);
+    if(response?.Status!=null && Number(response.Status)!==0)throw Error('Falha na sincronização.');
+  }
+  function reload(grid,ctx){
+    if(!grid.$$destroyed && onScreen() && context().key===ctx.key)grid.$evalAsync(()=>grid.Refresh());
+  }
+  function importDialog(grid) {
+    const ctx=context(), d=element('dialog');
+    d.className='qcl-panel md-card';
+    const header=element('h2','Criar clientes por Excel');
+    const model=button('Baixar modelo',()=>{
+      const link=element('a');
+      link.href=URL.createObjectURL(modelXlsx([headings]));
+      link.download='Clientes.xlsx';link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+    });
+    const input=element('input');input.type='file';input.accept='.xlsx';
+    const day=element('input');day.type='number';day.required=true;day.min=1;day.max=30;day.value=10;day.style.width='65px';
+    const label=element('label','Dia de vencimento ');label.append(day);
+    const bar=element('div');bar.className='qcl-bar';bar.append(model,input,label);
+    const info=element('p');info.setAttribute('role','status');
+    const wrap=element('div');wrap.style.cssText='overflow:auto;max-height:48vh';
+    const table=element('table');table.className='uk-table uk-table-striped';wrap.append(table);
+    const tr=table.createTHead().insertRow();
+    for(const name of ['Linha',...headings,'Conferência'])tr.append(element('th',name));
+    const body=table.createTBody();
+    let rows=[],busy=false,touched=false;
+    const close=button('Fechar',()=>d.close());
+    const create=button('Criar clientes',submit,true);
+    const foot=element('div');foot.className='qcl-bar';foot.style.justifyContent='flex-end';foot.append(close,create);
+    d.append(header,element('p','Primeira aba · Pessoa física · Venda a prazo em Sim ou Não · Limite em reais. As permissões de contato iniciam desativadas.'),bar,info,wrap,foot);
+    function lock(value){
+      busy=value;input.disabled=close.disabled=day.disabled=value;
+      create.disabled=value||!rows.length||rows.some(r=>r.error||r.done);
+    }
+    function preview(){
+      body.replaceChildren();
+      let errors=0;
+      for(const r of rows){
+        const line=body.insertRow();
+        for(const val of [r.line,r.values[0],r.cpf||r.values[1],r.sale?(r.sale==='1'?'Sim':'Não'):r.values[2],r.error?r.values[3]:brl.format(r.limit)])line.insertCell().textContent=val;
+        r.status=line.insertCell();r.status.textContent=r.error||'Pronto';
+        if(r.error){errors++;r.status.style.color='#b3261e'}
+      }
+      info.textContent=rows.length+' registro(s) · '+(errors?errors+' com erro. Corrija e reabra o arquivo.':'Confira antes de criar.');
+    }
+    async function check(){
+      const clients=await query(ctx,'QueryGetClientes',{});
+      validate(rows,clients);preview();
+    }
+    input.onchange=async()=>{
+      const file=input.files[0];if(!file)return;
+      rows=[];body.replaceChildren();lock(true);info.textContent='Conferindo planilha e cadastros…';
+      try{
+        const required=['OBRTEL','OBREMAIL','OBREND'].filter(k=>ctx.company['CC001_IT_'+k]===undefined||String(ctx.company['CC001_IT_'+k])==='1');
+        if(required.length)throw Error('Esta empresa exige '+required.map(k=>({OBRTEL:'telefone',OBREMAIL:'e-mail',OBREND:'endereço'})[k]).join(', ')+'. Use o cadastro completo.');
+        rows=await readExcel(file);await check();
+      }catch(e){rows=[];info.textContent=e.message}
+      finally{input.value='';lock(false)}
+    };
+    async function submit(){
+      if(busy||!rows.length||rows.some(r=>r.error||r.done))return;
+      if(!day.value||!day.checkValidity()){day.reportValidity();day.focus();return}
+      if(!confirm('Criar '+rows.length+' cliente(s) com vencimento no dia '+day.value+'?'))return;
+      lock(true);
+      let current,done=0,started=false;
+      try{
+        await check();
+        if(rows.some(r=>r.error))return;
+        for(const r of rows){
+          current=r;
+          info.textContent='Criando '+(done+1)+' de '+rows.length;
+          const params=insertion(r,Number(day.value));
+          r.done=true;started=touched=true;
+          const result=await query(ctx,'PCC0103022_EXEC',params);
+          const out=result[0];
+          if(result.length!==1||string(out.CD_ERRO)!=='0'||!/^\d+$/.test(out.AD020_NR_PESSOA))
+            throw Error(out?.DS_ERRO||'Gravação sem confirmação.');
+          const saved=await fetchClient(ctx,string(out.AD020_NR_PESSOA));
+          if(string(saved.AD020_VC_PESSOA).trim().toUpperCase()!==params.AD020_VC_PESSOA||digits(saved.AD020_VC_CPFCNPJ)!==r.cpf||string(saved.CC006_IT_SITVENDA)!==r.sale||
+            saved.CC006_NR_VLRLIM==null||Number(saved.CC006_NR_VLRLIM)!==r.limit||
+            (r.sale==='1'&&Number(saved.CC006_IT_DDVENC)!==Number(day.value)))
+            throw Error('Cadastro '+out.AD020_NR_PESSOA+' criado. Confira os dados na ficha.');
+          r.status.textContent='Criado · '+out.AD020_NR_PESSOA;done++;
+        }
+        info.textContent=done+' cliente(s) criados e conferidos.';
+      }catch(e){
+        if(current)current.status.textContent=e.message;
+        info.textContent=done+' confirmado(s). '+e.message+' Confira antes de repetir. Demais linhas não processadas.';
+        if(!started)rows=[];
+      }finally{
+        if(started)try{await syncClients(ctx)}catch{info.textContent+=' Sincronização não confirmada.'}
+        lock(false);
+      }
+    }
+    d.oncancel=e=>{if(busy)e.preventDefault()};
+    d.onclose=()=>{d.remove();if(touched)reload(grid,ctx)};
+    document.body.append(d);lock(false);d.showModal();
+  }
+  const cols=[['QCL_VC_PRAZO','Venda a prazo'],['QCL_VC_LIMITE','Limite'],['QCL_VC_SALDO','Saldo atual']];
+  function attachColumns(g){
+    const compile=angular.element(document.querySelector('main')).injector().get('$compile');
+    let prefs={};
+    try { prefs=JSON.parse(localStorage.getItem(g.getNomeTransacao())||'{}')||{}; } catch {}
+    for(const [key,label] of cols){
+      if(g.Columns.some(c=>c.sknField===key))continue;
+      // O componente com-column registra a coluna no controlador pai durante o link.
+      const holder=angular.element('<div></div>');
+      holder.data('$comDataGridController',{AddColumn(column){
+        column.getColumnText=()=>label;
+        // O ng-bind de leitura única aguarda enquanto o valor for undefined.
+        column.GetLabelField=row=>row?.[key];
+        column.sknVisible=prefs[label+key]!==false;
+        g.Columns.push(column);
+        if(g.ColumnsReport && g.ColumnsReport!==g.Columns)g.ColumnsReport.push(column);
+      }});
+      const node=angular.element('<com-column skn-field="'+key+'" skn-text="'+label+'" skn-align="'+(key===cols[0][0]?'center':'right')+'"></com-column>');
+      holder.append(node);
+      compile(node)(g);
+    }
+  }
+  function financialValues(record) {
+    const fmt=value=>value==null||value===''||!Number.isFinite(Number(value))?'—':brl.format(Number(value));
+    return [({'1':'Sim','8':'Não'})[record.CC006_IT_SITVENDA]||'—',fmt(record.CC006_NR_VLRLIM),fmt(record.CC006_VL_SDOATU)];
+  }
+  function bind(g,host,ctx){
+    const bar=element('span');bar.id=id;bar.className='qcl-bar';
+    const selected=()=>(g.sknDataProvider||[]).filter(r=>r.sknCheckBoxActive);
+    const edit=button('Alterar em lote',()=>{
+      if(context().key!==ctx.key)return;
+      const rows=selected();
+      open(rows,g);
+    },true);
+    const excel=button('Criar por Excel',()=>{if(context().key===ctx.key)importDialog(g)});
+    const note=element('small');
+    let full=false;
+    const loadAll=button('Consultar todos',()=>{
+      if(!alive()||running)return;
+      if(!confirm('Consultar o crédito de todos os clientes da tabela para filtrar as novas colunas?'))return;
+      full=true;done=new WeakSet();failed=0;missing=false;
+      tick().catch(console.error);
+    });
+    loadAll.classList?.add('md-btn-small');
+    loadAll.title='Carregar os dados de crédito de todas as páginas';
+    bar.append(note,loadAll,edit,excel);
+    host.before(bar);
+    let running=false,provider,done=new WeakSet(),failed=0,missing=false;
+    function alive(){
+      return onScreen() && bar.isConnected && !g.$$destroyed && context().key===ctx.key;
+    }
+    async function tick(){
+      if(!alive()){bar.remove();return}
+      const data=g.sknDataProvider;
+      if(!Array.isArray(data))return;
+      const count=selected().length;
+      edit.textContent='Alterar em lote'+(count?' ('+count+')':'');edit.title=count?'Editar a seleção da tabela':'Abrir a lista de clientes para selecionar';
+      if(running || !Array.isArray(g.sknDataProviderFiltered))return;
+      if(provider!==data){provider=data;done=new WeakSet();failed=0;missing=false;note.textContent=''}
+      const page=g.sknDataProviderFiltered;
+      for(const item of page){
+        const row=data[item.sknIndex];
+        if(row && done.has(row))cols.forEach(([k])=>item[k]=row[k]);
+      }
+      const rows=(full?data:page.map(r=>data[r.sknIndex])).filter(r=>r?.AD020_NR_PESSOA!=null&&!done.has(r));
+      loadAll.hidden=!failed && data.length<=page.length;
+      loadAll.disabled=!!rows.length;
+      if(!rows.length){full=false;return}
+      running=true;
+      let index=0;
+      async function worker(){
+        while(index<rows.length && alive() && data===g.sknDataProvider){
+          const row=rows[index++],code=string(row.AD020_NR_PESSOA);
+          note.textContent='Consultando crédito · '+index+'/'+rows.length;
+          let values;
+          try{
+            const detail=await fetchClient(ctx,code);
+            values=financialValues(detail);
+            if(values[2]==='—')missing=true;
+          }catch{values=['Erro','—','—'];failed++}
+          if(!alive()||data!==g.sknDataProvider)return;
+          done.add(row);
+          cols.forEach(([key],i)=>row[key]=values[i]);
+          const shown=g.sknDataProviderFiltered?.find?.(r=>data[r.sknIndex]===row);
+          if(shown)cols.forEach(([key],i)=>shown[key]=values[i]);
+          g.$evalAsync();
+        }
+      }
+      try{
+        await Promise.all([worker(),worker()]);
+        if(alive() && data===g.sknDataProvider){
+          note.textContent=[failed?failed+' falha(s) · atualize a tabela':'',missing?'— saldo não informado pela ficha':''].filter(Boolean).join(' · ');
+          if(full)g.$evalAsync(()=>{if(data===g.sknDataProvider&&!g.sknServerSide)g.setDataProvider(data)});
+          else g.$evalAsync();
+        }
+      }finally{running=false;full=false;loadAll.disabled=false}
+    }
+    return {bar,g,tick};
+  }
+  const style=element('style',`
+    .qcl-bar{display:inline-flex;align-items:center;flex-wrap:wrap;gap:10px;margin:4px 10px 4px 0}
+    .qcl-bar small{color:#607d8b}
+    .qcl-panel{width:min(1050px,94vw);max-height:90vh;overflow:auto;border:0;padding:20px;color:#354851;margin:auto}
+    .qcl-panel::backdrop{background:#172d3980}
+    .qcl-panel h2{background:#607d8b;color:white;font:500 16px/1.5 Roboto,Arial;padding:14px 20px;margin:-20px -20px 16px}
+    .qcl-panel .qcl-bar{display:flex}
+    .qcl-panel th{white-space:nowrap;background:#f2f6f7;color:#405865}
+    .qcl-panel select,.qcl-panel input:not([type=checkbox]){border:0;border-bottom:1px solid #bccbd1;background:white;min-height:32px;box-sizing:border-box}
+    .qcl-panel td :is(select,input){min-width:120px}
+    .qcl-panel td:nth-child(3){min-width:190px}
+    .qcl-panel fieldset{border:1px solid #dce5e8;margin:14px 0;padding:14px}
+    .qcl-panel [role=status]{color:#435d69;font-weight:500}
+    .qcl-panel [hidden]{display:none!important}
+  `);
+  document.head.append(style);
+  let current;
+  function mount(){
+    if(!onScreen()||!window.angular){current?.bar.remove();current=null;return}
+    if(current?.bar.isConnected&&!current.g.$$destroyed){
+      current.tick().catch(()=>current?.bar.remove());return;
+    }
+    const main=document.querySelector('main');
+    if(!main)return;
+    const crud=main.querySelector('[skn-id="Components.CRUD"]');
+    const scope=angular.element(main).scope();
+    const g=scope?.Components?.CRUD?.Components?.SearchGrid ||
+      (crud&&angular.element(crud).isolateScope()?.Components?.SearchGrid) ||
+      [...main.querySelectorAll('[skn-id="Components.SearchGrid"],.tablesorter')].map(el=>angular.element(el).isolateScope()||angular.element(el).scope()).find(s=>s?.Columns?.some(c=>c.sknField==='AD020_NR_PESSOA'));
+    if(!g?.Columns?.some(c=>c.sknField==='AD020_NR_PESSOA')||!Array.isArray(g.sknDataProvider))return;
+    const toolbar=main.querySelector('[skn-on-click="NewCrudGrid()"],[skn-tooltip="COMCRUD_NEW_TEXT_TOOLTIP"]')||
+      [...main.querySelectorAll('button,a.md-btn,.md-btn')].find(el=>el.textContent.trim().toLowerCase()==='novo');
+    const host=toolbar?.closest('.md-btn')||toolbar||main.querySelector('[id^="datatable_"] .md-card');
+    if(!host)return;
+    const ctx=context();
+    attachColumns(g);
+    if (!g.sknServerSide && g.sknDataProvider.length)g.setDataProvider(g.sknDataProvider);
+    current=bind(g,host,ctx);
+    g.$evalAsync();
+    current.tick().catch(console.error);
+  }
+  setInterval(mount,600);
   mount();
-  setInterval(mount, 600);
 });
