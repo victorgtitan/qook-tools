@@ -41,12 +41,13 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
-| Qook Tools Manager | 1.2.1 | — |
+| Qook Tools Manager | 1.2.2 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
 | Menu lateral | — | 0.2.0 |
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 2.0.1 |
 | Inventário inteligente | — | 0.1.1 |
+| NFC-e — Cupons pendentes | — | 0.1.0 |
 | Conciliador bancário | — | 1.8.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
 | Cópia rápida de produto | — | 0.2.0 |
@@ -96,6 +97,12 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Os indicadores consideram o inventário completo. O impacto estimado usa a diferença entre contagem e saldo anterior multiplicada pelo custo unitário. Itens pendentes ficam fora do cálculo.
 - Salve pelo botão da Cloudfy. Um campo em branco pode voltar como zero ao reabrir. Em **Zeros a revisar**, confirme cada zero com Enter ou informe a quantidade real. O controle de confirmação vale durante a edição atual.
 - Antes de movimentar, confira todos os itens, inclusive os ocultos pelos filtros. A confirmação final permanece na Cloudfy.
+
+### NFC-e — Cupons pendentes
+
+- Na tela de correção e emissão de NFC-e (H02SF0109H), abra **Cupons pendentes**. Marque um único cupom e clique em **Corrigir NFC-e** ou **Baixar XML**. As linhas carregadas com o script ativo também oferecem os ícones ao passar o mouse.
+- A correção abre o assistente da Cloudfy se o sistema retornar os dados do cupom. Confira o destinatário, os itens, os pagamentos e a situação da venda antes de emitir. O script não transmite cupons automaticamente.
+- O download exige um XML já disponível na Cloudfy. Cupons ainda sem envio podem não ter XML.
 
 ### Conciliador bancário
 
