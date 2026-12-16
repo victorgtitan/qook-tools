@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - NFC-e — Cupons pendentes [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.2
+// @version      0.1.3
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -155,8 +155,96 @@
     };
   }
 
+  // A grade recria as linhas ao filtrar, paginar e voltar da janela tributária.
+  function installTaxAccess(scope) {
+    const selector = '[ng-click^="SelecionaProduto(RS.CC073["]';
+    const modal = 'main[ng-controller="H02SF0109H-2"]';
+    const buttons = new Set();
+    let waiting = false, timer;
+    function resolve(tr) {
+      const grid = scope.Components?.DataGridProd;
+      const items = scope.RS?.CC073;
+      const data = angular.element(tr).scope?.()?.Data;
+      const index = data?.sknIndex;
+      if (!grid || !Number.isInteger(index) || index < 0 || !Array.isArray(items) ||
+          !items[index] || grid.sknDataProvider?.[index] !== items[index] ||
+          !grid.sknDataProviderFiltered?.includes(data)) return null;
+      return items[index];
+    }
+    function opened() {
+      return !!document.querySelector(modal);
+    }
+    function release() {
+      waiting = false;
+      clearTimeout(timer);
+    }
+    function click(event) {
+      if (!screen.test(location.hash) || !scope.EmitirNfe || scope.$$destroyed) return;
+      const target = event.target.closest?.('.qook-tax-info,' + selector);
+      const tr = target?.closest('tr');
+      if (!tr || typeof scope.SelecionaProduto !== 'function') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (waiting || opened()) return;
+      const product = resolve(tr);
+      if (!product) {
+        window.alert('A lista de produtos mudou. Confira a linha e clique novamente.');
+        return;
+      }
+      waiting = true;
+      scope.$evalAsync(() => {
+        if (!waiting || !tr.isConnected || !scope.EmitirNfe || scope.$$destroyed ||
+            !screen.test(location.hash) || resolve(tr) !== product || opened()) {
+          release();
+          return;
+        }
+        try {
+          scope.SelecionaProduto(product);
+          timer = setTimeout(() => {
+            release();
+            if (!opened() && scope.EmitirNfe && screen.test(location.hash) && !scope.$$destroyed)
+              window.alert('A Cloudfy ainda não abriu Informações tributárias. Confira se a janela carregou antes de tentar de novo.');
+          }, 12000);
+        } catch (error) {
+          release();
+          console.warn('[Qook] Falha ao abrir Informações tributárias',error);
+          window.alert('A Cloudfy não conseguiu abrir Informações tributárias.');
+        }
+      });
+    }
+    function sync() {
+      if (!scope.EmitirNfe || opened()) {
+        release();
+        return;
+      }
+      for (const button of buttons) if (!button.isConnected) buttons.delete(button);
+      if (!scope.Components?.DataGridProd || typeof scope.SelecionaProduto !== 'function') return;
+      for (const badge of document.querySelectorAll('tr .uk-badge-notification')) {
+        const tr = badge.closest('tr');
+        if (!tr || tr.querySelector('.qook-tax-info') || !resolve(tr)) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'qook-tax-info md-icon material-icons md-color-blue-500';
+        button.title = 'Informações tributárias';
+        button.setAttribute('aria-label',button.title);
+        button.textContent = 'trending_down';
+        button.style.cssText = 'border:0;background:transparent;padding:0;margin-left:5px;vertical-align:middle;cursor:pointer;font-size:20px';
+        badge.after(button);
+        buttons.add(button);
+      }
+    }
+    document.addEventListener('click',click,true);
+    return { sync, dispose() {
+      release();
+      document.removeEventListener('click',click,true);
+      for (const button of buttons) button.remove();
+      buttons.clear();
+    }};
+  }
+
   function addActions({ scope, toolbar, grid }) {
     const removeTotals = installTotals(scope);
+    const tax = installTaxAccess(scope);
     const original = scope.OnRowFactor;
     const ids = new WeakMap();
     let seq = 0, opening = null, timeout;
@@ -239,6 +327,7 @@
     toolbar.append(bar);
     let previous;
     function sync() {
+      tax.sync();
       const visible = inPending(scope);
       bar.style.display = visible ? 'inline-flex' : 'none';
       if (!visible || previous !== list(scope)) {
@@ -253,6 +342,7 @@
     return { sync, alive: () => bar.isConnected && !scope.$$destroyed && !grid.$$destroyed,
       dispose() {
         clearTimeout(timeout);
+        tax.dispose();
         removeTotals();
         bar.remove();
         if (scope.OnRowFactor === factory) scope.OnRowFactor = original;
