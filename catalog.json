@@ -78,10 +78,10 @@
   "cloudfy-nfce-pendentes": {
     "name": "NFC-e — Cupons pendentes",
     "channels": {
-      "beta": "0.1.1"
+      "beta": "0.1.2"
     },
     "updated": {
-      "beta": "2026-12-16T12:30:15.000Z"
+      "beta": "2026-12-16T12:47:31.000Z"
     }
   },
   "cloudfy-precos-multiloja": {
