@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - NFC-e — Cupons pendentes [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.0
+// @version      0.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -57,7 +57,75 @@
     }
   }
 
+  // Reproduz a multiplicação decimal e o arredondamento do subtotal da linha
+  // antes de somar. A grade usa vírgula e o objeto de emissão usa ponto.
+  function decimal(value) {
+    let str = String(value ?? '').trim();
+    if (str.includes(',')) str = str.replaceAll('.', '').replace(',', '.');
+    if (!/^\d+(?:\.\d+)?$/.test(str)) throw Error('Valor inválido na conferência dos itens.');
+    const [whole, fraction = ''] = str.split('.');
+    return [BigInt(whole + fraction), 10n ** BigInt(fraction.length)];
+  }
+
+  function cents(amount, quantity = 1) {
+    const [a, b] = decimal(amount);
+    const [q, d] = decimal(quantity);
+    const divisor = b * d;
+    return (a * q * 100n + divisor / 2n) / divisor;
+  }
+
+  function alignTotals(scope) {
+    const row = scope.Correcao;
+    const rejected = String(row?.CC081_IT_SITUAC) === '90' &&
+      ['564','531'].includes(String(row.CC081_IT_CODRET));
+    if (!pending(row) && !rejected) return;
+    const items = scope.RS?.CC073, totals = scope.Totais;
+    if (!Array.isArray(items) || !items.length || !totals) return;
+    let products = 0n, base = 0n, complete = true;
+    for (const item of items) {
+      products += cents(item.CC073_VL_PROD, item.CC073_NR_QTD);
+      const value = item.CC073_VL_BCICMS;
+      if (value == null || value === '') complete = false;
+      else base += cents(value);
+    }
+    // Só corrige diferenças compatíveis com arredondamento por item.
+    const tolerance = BigInt(Math.ceil(items.length / 2));
+    const check = (key, expected) => {
+      const diff = cents(totals[key]) - expected;
+      if (diff > tolerance || diff < -tolerance)
+        throw Error('Diferença acima do arredondamento esperado. Revise os itens e os totais antes de emitir.');
+    };
+    check('TotalProdutos', products);
+    if (complete) check('TotalBCICMS', base);
+    totals.TotalProdutos = Number(products) / 100;
+    if (complete) totals.TotalBCICMS = Number(base) / 100;
+  }
+
+  function installTotals(scope) {
+    const step = scope.GoToStep4, emit = scope.Emitir;
+    if (typeof step !== 'function' || typeof emit !== 'function') return () => {};
+    function review() {
+      try { alignTotals(scope); return true; }
+      catch (err) { window.alert(err.message); return false; }
+    }
+    function goToReview() {
+      const result = step.apply(this, arguments);
+      review();
+      return result;
+    }
+    function manualEmission() {
+      if (review()) return emit.apply(this, arguments);
+    }
+    scope.GoToStep4 = goToReview;
+    scope.Emitir = manualEmission;
+    return () => {
+      if (scope.GoToStep4 === goToReview) scope.GoToStep4 = step;
+      if (scope.Emitir === manualEmission) scope.Emitir = emit;
+    };
+  }
+
   function addActions({ scope, toolbar, grid }) {
+    const removeTotals = installTotals(scope);
     const original = scope.OnRowFactor;
     const ids = new WeakMap();
     let seq = 0, opening = null, timeout;
@@ -154,6 +222,7 @@
     return { sync, alive: () => bar.isConnected && !scope.$$destroyed && !grid.$$destroyed,
       dispose() {
         clearTimeout(timeout);
+        removeTotals();
         bar.remove();
         if (scope.OnRowFactor === factory) scope.OnRowFactor = original;
         if (scope.qookPending === invoke) delete scope.qookPending;
