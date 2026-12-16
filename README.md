@@ -45,7 +45,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Auditor de Praça | 1.5.1 | 1.6.2 |
 | Menu lateral | — | 0.2.0 |
 | Linhas por página | 1.1.1 | 1.2.0 |
-| Clientes em lote | — | 2.0.0 |
+| Clientes em lote | — | 2.0.1 |
 | Inventário inteligente | — | 0.1.1 |
 | Conciliador bancário | — | 1.8.0 |
 | Alterar preços multiloja em lote | — | 0.2.0 |
@@ -80,7 +80,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 ### Clientes em lote
 
-- Na Manutenção de clientes, marque os clientes na tabela e clique em **Alterar em lote**. Sem seleção, o botão abre a lista do editor. Confira os códigos, filtre ou remova linhas e revise antes de salvar. Salvar inclui as edições ocultas pelos filtros.
+- Na Manutenção de clientes, marque os clientes na tabela e clique em **Alterar em lote** à esquerda, na mesma barra de **Colunas**, **Exportar** e **Novo**. Sem seleção, o botão abre a lista do editor. Confira os códigos, filtre ou remova linhas e revise antes de salvar. Salvar inclui as edições ocultas pelos filtros.
 - Altera situação, permissões de WhatsApp, SMS e e-mail e observações. Inativar o cadastro desativa a venda a prazo.
 - A tabela mostra **Venda a prazo**, **Limite** e **Saldo atual**. Os dados são consultados por página. Use **Consultar todos** antes de filtrar em várias páginas. O traço indica dado indisponível. O saldo só aparece se a ficha retornar CC006_VL_SDOATU.
 - Em **Criar por Excel**, baixe o modelo XLSX e preencha a primeira aba com nome, CPF, venda a prazo (Sim ou Não) e saldo limite em reais. Use valores sem fórmulas. Revise os CPFs e o vencimento (dia 10 por padrão). Cria pessoas físicas na categoria Cliente, com permissões de contato desativadas. Empresas que exigem telefone, endereço ou e-mail precisam do cadastro completo.

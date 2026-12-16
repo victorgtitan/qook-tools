@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - Clientes em lote [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      2.0.0
+// @version      2.0.1
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -892,8 +892,20 @@
     });
     loadAll.classList?.add('md-btn-small');
     loadAll.title='Carregar os dados de crédito de todas as páginas';
-    bar.append(note,loadAll,edit,excel);
-    host.before(bar);
+    bar.append(edit,excel,loadAll,note);
+    host.prepend(bar);
+    let columnsReady=false;
+    try {
+      attachColumns(g);
+      columnsReady=cols.every(([key])=>g.Columns.some(c=>c.sknField===key));
+      if (columnsReady && !g.sknServerSide && g.sknDataProvider?.length) g.setDataProvider(g.sknDataProvider);
+    } catch (error) {
+      console.warn('[Qook] Colunas de crédito indisponíveis',error);
+    }
+    if(!columnsReady){
+      loadAll.hidden=true;
+      note.textContent='Colunas de crédito indisponíveis.';
+    }
     let running=false,provider,done=new WeakSet(),failed=0,missing=false;
     function alive(){
       return onScreen() && bar.isConnected && !g.$$destroyed && context().key===ctx.key;
@@ -904,7 +916,7 @@
       if(!Array.isArray(data))return;
       const count=selected().length;
       edit.textContent='Alterar em lote'+(count?' ('+count+')':'');edit.title=count?'Editar a seleção da tabela':'Abrir a lista de clientes para selecionar';
-      if(running || !Array.isArray(g.sknDataProviderFiltered))return;
+      if(!columnsReady || running || !Array.isArray(g.sknDataProviderFiltered))return;
       if(provider!==data){provider=data;done=new WeakSet();failed=0;missing=false;note.textContent=''}
       const page=g.sknDataProviderFiltered;
       for(const item of page){
@@ -944,11 +956,15 @@
         }
       }finally{running=false;full=false;loadAll.disabled=false}
     }
-    return {bar,g,tick};
+    return {bar,g,tick,host};
   }
   const style=element('style',`
     .qcl-bar{display:inline-flex;align-items:center;flex-wrap:wrap;gap:10px;margin:4px 10px 4px 0}
     .qcl-bar small{color:#607d8b}
+    .comToolBar > #qook-clientes-lote{float:left;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;max-width:100%}
+    #qook-clientes-lote .md-btn{margin:0}
+    #qook-clientes-lote [hidden]{display:none!important}
+    #qook-clientes-lote small:empty{display:none}
     .qcl-panel{width:min(1050px,94vw);max-height:90vh;overflow:auto;border:0;padding:20px;color:#354851;margin:auto}
     .qcl-panel::backdrop{background:#172d3980}
     .qcl-panel h2{background:#607d8b;color:white;font:500 16px/1.5 Roboto,Arial;padding:14px 20px;margin:-20px -20px 16px}
@@ -963,29 +979,34 @@
   `);
   document.head.append(style);
   let current;
+  function clientTable(){
+    for(const host of document.querySelectorAll('.comToolBar')){
+      if(!host.getClientRects().length)continue;
+      for(let node=host.parentElement;node;node=node.parentElement){
+        const g=angular.element(node).isolateScope?.();
+        if(!Array.isArray(g?.Columns)||typeof g.ReloadPagination!=='function')continue;
+        if(!g.$$destroyed && g.Columns.some(c=>c.sknField==='AD020_NR_PESSOA') &&
+            g.Columns.some(c=>c.sknField==='AD020_VC_CPFCNPJ'))return {g,host};
+        break;
+      }
+    }
+    return null;
+  }
   function mount(){
     if(!onScreen()||!window.angular){current?.bar.remove();current=null;return}
-    if(current?.bar.isConnected&&!current.g.$$destroyed){
-      current.tick().catch(()=>current?.bar.remove());return;
+    if(!current?.bar.isConnected || current.g.$$destroyed || current.bar.parentElement!==current.host){
+      current?.bar.remove();
+      current=null;
+      const table=clientTable();
+      if(!table)return;
+      const {g,host}=table;
+      current=bind(g,host,context());
+      g.$evalAsync();
     }
-    const main=document.querySelector('main');
-    if(!main)return;
-    const crud=main.querySelector('[skn-id="Components.CRUD"]');
-    const scope=angular.element(main).scope();
-    const g=scope?.Components?.CRUD?.Components?.SearchGrid ||
-      (crud&&angular.element(crud).isolateScope()?.Components?.SearchGrid) ||
-      [...main.querySelectorAll('[skn-id="Components.SearchGrid"],.tablesorter')].map(el=>angular.element(el).isolateScope()||angular.element(el).scope()).find(s=>s?.Columns?.some(c=>c.sknField==='AD020_NR_PESSOA'));
-    if(!g?.Columns?.some(c=>c.sknField==='AD020_NR_PESSOA')||!Array.isArray(g.sknDataProvider))return;
-    const toolbar=main.querySelector('[skn-on-click="NewCrudGrid()"],[skn-tooltip="COMCRUD_NEW_TEXT_TOOLTIP"]')||
-      [...main.querySelectorAll('button,a.md-btn,.md-btn')].find(el=>el.textContent.trim().toLowerCase()==='novo');
-    const host=toolbar?.closest('.md-btn')||toolbar||main.querySelector('[id^="datatable_"] .md-card');
-    if(!host)return;
-    const ctx=context();
-    attachColumns(g);
-    if (!g.sknServerSide && g.sknDataProvider.length)g.setDataProvider(g.sknDataProvider);
-    current=bind(g,host,ctx);
-    g.$evalAsync();
-    current.tick().catch(console.error);
+    const instance=current;
+    instance.tick().catch(error=>{
+      console.warn('[Qook] Atualização da tabela de clientes',error);
+    });
   }
   setInterval(mount,600);
   mount();
