@@ -24,10 +24,10 @@
   "cloudfy-clientes-lote": {
     "name": "Clientes em lote",
     "channels": {
-      "beta": "1.1.1"
+      "beta": "2.0.0"
     },
     "updated": {
-      "beta": "2026-12-14T00:53:08.000Z"
+      "beta": "2026-12-16T11:48:06.000Z"
     }
   },
   "cloudfy-conciliador-bancario": {
