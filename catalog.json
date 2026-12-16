@@ -75,6 +75,15 @@
       "beta": "2026-12-15T15:17:44.000Z"
     }
   },
+  "cloudfy-nfce-pendentes": {
+    "name": "NFC-e — Cupons pendentes",
+    "channels": {
+      "beta": "0.1.0"
+    },
+    "updated": {
+      "beta": "2026-12-16T12:19:05.000Z"
+    }
+  },
   "cloudfy-precos-multiloja": {
     "name": "Alterar preços multiloja em lote",
     "channels": {
@@ -87,10 +96,10 @@
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "1.2.1"
+      "manager": "1.2.2"
     },
     "updated": {
-      "manager": "2026-12-15T15:43:18.000Z"
+      "manager": "2026-12-16T12:19:05.000Z"
     }
   }
 }
