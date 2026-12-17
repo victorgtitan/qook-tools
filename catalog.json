@@ -48,6 +48,15 @@
       "beta": "2026-12-15T03:34:36.000Z"
     }
   },
+  "cloudfy-entrada-mercadorias": {
+    "name": "Entrada de mercadorias",
+    "channels": {
+      "beta": "0.1.0"
+    },
+    "updated": {
+      "beta": "2026-12-17T15:12:20.000Z"
+    }
+  },
   "cloudfy-grupos-abertos": {
     "name": "Grupos de produtos expandidos",
     "channels": {
@@ -96,10 +105,10 @@
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "1.2.2"
+      "manager": "1.2.3"
     },
     "updated": {
-      "manager": "2026-12-16T12:19:05.000Z"
+      "manager": "2026-12-17T15:12:20.000Z"
     }
   }
 }
