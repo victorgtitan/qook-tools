@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      1.2.2
+// @version      1.2.3
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -27,6 +27,7 @@
     'cloudfy-precos-multiloja': ['Cadastros e preços', 'Altera preços e venda no PDV por filial.'],
     'cloudfy-clientes-lote': ['Cadastros e preços', 'Altera o tipo de cliente e as condições de venda a prazo.'],
     'cloudfy-nfce-pendentes': ['Operação e financeiro', 'Abre a correção de cupons pendentes e consulta o XML disponível.'],
+    'cloudfy-entrada-mercadorias': ['Operação e financeiro', 'Calcula o fator de conversão pela quantidade recebida em estoque.'],
     'cloudfy-inventario': ['Operação e financeiro', 'Conta produtos, calcula divergências e revisa o estoque antes de movimentar.'],
     'cloudfy-auditoria-praca': ['Operação e financeiro', 'Confere produtos, pastas e vínculos com ilhas de impressão.'],
     'cloudfy-conciliador-bancario': ['Operação e financeiro', 'Agrupa lançamentos e sugere títulos para conciliação.'],

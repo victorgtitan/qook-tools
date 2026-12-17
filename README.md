@@ -41,11 +41,12 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
-| Qook Tools Manager | 1.2.2 | — |
+| Qook Tools Manager | 1.2.3 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
 | Menu lateral | — | 0.2.0 |
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 2.0.1 |
+| Entrada de mercadorias | — | 0.1.0 |
 | Inventário inteligente | — | 0.1.1 |
 | NFC-e — Cupons pendentes | — | 0.1.3 |
 | Conciliador bancário | — | 1.8.0 |
@@ -88,6 +89,12 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Cada gravação é individual. Em caso de falha, confira os cadastros já gravados antes de reenviar as linhas restantes.
 - Edita individualmente ou em lote o tipo de cliente ou fornecedor e a categoria da pessoa.
 - Configura venda a prazo, dia de vencimento, limite de saldo, negativação e motivo.
+
+### Entrada de mercadorias
+
+- Em Entrada de mercadorias (H02SF0130A), abra a importação do item e selecione o produto. Em **Conversão de unidade**, informe a quantidade recebida no campo **Qtde. entrada em estoque (convertido)**. Pressione Enter ou saia do campo. Esc cancela a digitação.
+- O fator é calculado com até seis casas decimais, mantendo a quantidade da nota. Se o resultado exibido pela Cloudfy divergir da quantidade digitada em quatro casas, o assistente pede revisão.
+- Confira a quantidade e o custo na etapa seguinte. O salvamento continua pelo fluxo normal da Cloudfy. Confira o fator a cada entrega, pois o peso pode variar.
 
 ### Inventário inteligente
 
