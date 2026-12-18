@@ -46,7 +46,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Menu lateral | — | 0.2.0 |
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 2.0.1 |
-| Insumos vs. Produtos | — | 0.1.0 |
+| Insumos vs. Produtos | — | 0.1.1 |
 | Entrada de mercadorias | — | 0.1.0 |
 | Inventário inteligente | — | 0.1.1 |
 | NFC-e — Cupons pendentes | — | 0.1.3 |
@@ -93,9 +93,9 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 ### Insumos vs. Produtos
 
-- No relatório H02SF0104S, clique em **Visualizar**. O script consulta a ficha de cada produto ativo e acrescenta quantidade na receita, unidade do insumo, rendimento da receita, quantidade por unidade produzida, custo unitário e custo do insumo na receita.
+- No relatório H02SF0104S, clique em **Visualizar**. O script consulta a ficha de cada produto ativo e acrescenta quantidade na receita com a unidade do insumo, rendimento da receita, quantidade por unidade produzida, custo unitário e custo do insumo na receita.
 - O consumo por unidade divide a quantidade pelo rendimento primário do produto. O custo na receita multiplica a quantidade pelo custo unitário da ficha. São considerados os vínculos diretos, sem somar os componentes de sub-receitas.
-- Ajuste a visibilidade em **Colunas**. Use **XLSX** para baixar as linhas filtradas de todas as páginas ou **Exportar** para usar o fluxo nativo. Dados ausentes ou vínculos ambíguos ficam em branco. O valor zero indica um valor informado pela Cloudfy.
+- Ajuste a visibilidade em **Colunas**. Use **XLSX** para agrupar os insumos de todas as páginas filtradas sob cada produto. No Excel, use + e − para expandir ou recolher cada receita. Código, descrição e quantidade com unidade sempre aparecem na planilha. As demais colunas respeitam a visibilidade da tela. Use **Exportar** para a tabela plana nativa. Dados ausentes ou vínculos ambíguos ficam em branco. O valor zero indica um valor informado pela Cloudfy.
 
 ### Entrada de mercadorias
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - Insumos vs. Produtos [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.0
+// @version      0.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -37,7 +37,6 @@
   const route = () => /^#\/H02SF0104S(?:[/?&]|$)/i.test(location.hash);
   const columns = [
     ['QIP_NR_QTD', 'Qtd. na receita', 4],
-    ['QIP_VC_UND', 'Un. insumo'],
     ['QIP_NR_REND', 'Rendimento', 4],
     ['QIP_NR_CONSUMO', 'Qtd. por unidade', 4],
     ['QIP_VL_UNIT', 'Custo unitário (R$)', 2],
@@ -131,19 +130,70 @@
     return updates;
   }
 
-  function workbook(matrix) {
+  function workbook(rows,visible) {
     const utf = new TextEncoder();
     const xml = v => String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
     const ns = 'http://schemas.openxmlformats.org/';
     const sheet = ns+'spreadsheetml/2006/main';
     const rel = ns+'officeDocument/2006/relationships';
     const link = (kind,target) => `<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/${kind}" Target="${target}"/></Relationships>`;
+    const groups = new Map();
+    for (const row of rows) {
+      const key = JSON.stringify([row.CC040_VC_CODPRO,row.CC040_VC_PRO]);
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(row);
+    }
+    const units = [...new Set(rows.map(r=>r.QIP_VC_UND).filter(Boolean))];
+    const numFormats = ['0.0000######','0.00########',...units.map(u =>
+      '0.0000###### "' + String(u).replace(/["\\]/g,'') + '"')];
+    const formats = numFormats.map((f,i)=>'<numFmt numFmtId="'+(164+i)+'" formatCode="'+xml(f).replaceAll('"','&quot;')+'"/>').join('');
+    const xf = (font,fill,align,extra='',num=0) =>
+      `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0" applyAlignment="1" applyFont="1" applyFill="1" applyNumberFormat="1"><alignment horizontal="${align}" vertical="center" ${extra}/></xf>`;
+    const styles = [xf(0,0,'general'),xf(1,2,'left'),xf(2,3,'left','wrapText="1"'),xf(0,0,'left','indent="2" wrapText="1"'),
+      ...numFormats.map((_,i)=>xf(0,0,'right','',164+i))];
+    const styleSheet = `<styleSheet xmlns="${sheet}"><numFmts count="${numFormats.length}">${formats}</numFmts>
+      <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FF284957"/><sz val="11"/><name val="Calibri"/></font></fonts>
+      <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF526F7C"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE0EEF3"/></patternFill></fill></fills>
+      <borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+      <cellXfs count="${styles.length}">${styles.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+    const extra = [
+      ['CC040_VC_BXVEND','Baixa na venda',18,0],
+      ['QIP_NR_REND','Rendimento',18,4],
+      ['QIP_NR_CONSUMO','Qtd. por unidade',22,4],
+      ['QIP_VL_UNIT','Custo unitário (R$)',23,5],
+      ['QIP_VL_TOTAL','Custo na receita (R$)',25,5]
+    ].filter(([key])=>visible.has(key));
+    const headings = ['Código','Produto / Insumo','Qtd. na receita',...extra.map(c=>c[1])];
+    const widths = [17,56,24,...extra.map(c=>c[2])];
+    const lines = [];
+    function add(data,style,child=false) {
+      const n = lines.length+1;
+      const height = Math.max(child?21:26,16*Math.ceil(String(data[1]).length/44));
+      const cells = data.map((v,j)=>{
+        const attrs = 'r="'+String.fromCharCode(65+j)+n+'" s="'+style[j]+'"';
+        if (v==null) return '<c '+attrs+'/>';
+        if (Number.isFinite(v)) return '<c '+attrs+' t="n"><v>'+v+'</v></c>';
+        return '<c '+attrs+' t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>';
+      });
+      lines.push(`<row r="${n}" ht="${height}" customHeight="1" outlineLevel="${child?1:0}">${cells.join('')}</row>`);
+    }
+    add(headings,headings.map(()=>1));
+    for (const group of groups.values()) {
+      const p = group[0];
+      add([p.CC040_VC_CODPRO,p.CC040_VC_PRO,null,...extra.map(([k])=>k==='QIP_NR_REND'?p[k]:null)],headings.map(()=>2));
+      for (const r of group) {
+        const unit = units.indexOf(r.QIP_VC_UND);
+        add([r.CC040_VC_CODINS,r.CC040_VC_INS,r.QIP_NR_QTD,...extra.map(([k])=>k==='QIP_NR_REND'?null:r[k])],
+          [0,3,unit<0?4:6+unit,...extra.map(c=>c[3])],true);
+      }
+    }
     const files = {
-      '[Content_Types].xml': `<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+      '[Content_Types].xml': `<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
       '_rels/.rels': link('officeDocument','xl/workbook.xml'),
       'xl/workbook.xml': `<workbook xmlns="${sheet}" xmlns:r="${rel}"><sheets><sheet name="Insumos vs Produtos" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-      'xl/_rels/workbook.xml.rels': link('worksheet','worksheets/sheet1.xml'),
-      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${sheet}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${matrix[0].map((v,i)=>Math.min(55,Math.max(16,v.length+4,...matrix.slice(1,101).map(r=>String(r[i]??"").length+3)))).map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')}</cols><sheetData>${matrix.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>v==null?'':Number.isFinite(v)?'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="n"><v>'+v+'</v></c>':'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join('')+'</row>').join('')}</sheetData><autoFilter ref="A1:${String.fromCharCode(64+matrix[0].length)}${matrix.length}"/></worksheet>`
+      'xl/_rels/workbook.xml.rels': link('worksheet','worksheets/sheet1.xml').replace('</Relationships>',`<Relationship Id="rId2" Type="${rel}/styles" Target="styles.xml"/></Relationships>`),
+      'xl/styles.xml':styleSheet,
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${sheet}"><sheetPr><outlinePr summaryBelow="0"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18" outlineLevelRow="1"/><cols>${widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')}</cols><sheetData>${lines.join('')}</sheetData></worksheet>`
     };
     // ZIP sem compressão. As referências ficam como texto, inclusive zeros à esquerda.
     const short = n => [n&255,n>>>8&255], long = n => [...short(n),...short(n>>>16)];
@@ -172,11 +222,9 @@
     const rows = await grid.GetDataReport();
     const visible = grid.Columns.filter(c => c.sknVisible !== false && c.sknField);
     if (!visible.length || !rows?.length) throw Error('Selecione as colunas e confira os filtros.');
-    const matrix = [visible.map(c => c.getColumnText())];
-    for (const row of rows) matrix.push(visible.map(c => row[c.sknField]));
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(workbook(matrix));
-    link.download = 'Insumos vs Produtos.xlsx';
+    link.href = URL.createObjectURL(workbook(rows,new Set(visible.map(c=>c.sknField))));
+    link.download = 'Insumos por produto.xlsx';
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href),60000);
   }
@@ -195,11 +243,13 @@
         col.GetLabelField = row => {
           const v = typeof row === 'object' ? row?.[key] : row;
           if (v == null) return undefined;
-          return fmt ? fmt.format(v) : v;
+          const label = fmt ? fmt.format(v) : v;
+          return key==='QIP_NR_QTD' && row?.QIP_VC_UND ? label+' '+row.QIP_VC_UND : label;
         };
         // ReportApi transforma zero numérico em null antes de chamar a fábrica.
         // Object(0) passa pela verificação booleana e serializa como número no JSON.
-        col.sknCellFactoryReport = ({Data}) => Data?.[key] === 0 ? Object(0) : Data?.[key];
+        col.sknCellFactoryReport = ({Data}) => key==='QIP_NR_QTD' && Data?.QIP_VC_UND
+          ? col.GetLabelField(Data) : Data?.[key] === 0 ? Object(0) : Data?.[key];
         grid.Columns.push(col);
         if (grid.ColumnsReport && grid.ColumnsReport !== grid.Columns) grid.ColumnsReport.push(col);
       }});
@@ -211,7 +261,25 @@
   }
 
   const mounted = new WeakSet();
-  function bind(grid,bar,injector) {
+  function bind(grid,bar,injector,root) {
+    root.classList.add('qip-report');
+    const style = document.createElement('style');
+    style.textContent = `
+      .qip-report .uk-overflow-container {overflow-x:auto}
+      .qip-report table.uk-table {width:100%;table-layout:auto!important}
+      .qip-report table.uk-table :is(th,td) {
+        box-sizing:border-box; width:auto!important; max-width:none!important;
+        padding:9px 10px!important; white-space:normal!important; overflow-wrap:anywhere;
+      }
+      .qip-report table.uk-table thead th {white-space:nowrap!important}
+      .qip-report table.uk-table thead th>div {padding-right:22px;line-height:20px}
+      .qip-report table.uk-table thead input {width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+      .qip-report table.uk-table tbody td.clAlign-right {white-space:nowrap!important}
+      .qip-report table.uk-table tbody td span {white-space:inherit;overflow-wrap:anywhere}
+      .qip-report table.uk-table thead th:nth-child(2),
+      .qip-report table.uk-table thead th:nth-child(4) {min-width:210px;width:19%!important}
+    `;
+    root.append(style);
     register(grid,injector.get('$compile'));
     const service = injector.get('FacQuery');
     const context = () => {
@@ -226,7 +294,7 @@
     excel.type = 'button';
     excel.className = 'md-btn md-btn-success md-btn-wave-light';
     excel.textContent = 'XLSX';
-    excel.title = 'Exportar linhas filtradas e colunas visíveis';
+    excel.title = 'Exportar insumos agrupados por produto, com quantidades e unidades';
     excel.style.marginRight = '10px';
     excel.onclick = () => download(grid).catch(() => {
       note.textContent = 'Confira as colunas e os filtros ou use Exportar.';
@@ -256,6 +324,7 @@
           let missing = 0;
           for (const row of rows) {
             const data = updates.get(row);
+            row.QIP_VC_UND = data?.QIP_VC_UND ?? null;
             for (const [key] of columns) row[key] = data?.[key] ?? null;
             if (columns.some(([key]) => row[key] == null)) missing++;
           }
@@ -282,7 +351,7 @@
         if (!Array.isArray(grid?.Columns) || !grid.setDataProvider) continue;
         if (!mounted.has(grid) && !grid.$$destroyed &&
             ['CC040_VC_CODINS','CC040_VC_CODPRO','CC040_VC_BXVEND'].every(k => grid.Columns.some(c => c.sknField===k))) {
-          bind(grid,bar,el.injector());
+          bind(grid,bar,el.injector(),node);
         }
         break;
       }
