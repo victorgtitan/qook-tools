@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - Insumos vs. Produtos [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.1
+// @version      0.1.2
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -59,7 +59,13 @@
     return (key, name, field) => (index.get(clean(key)) || []).filter(r => clean(r[field]) === clean(name));
   }
 
-  function values(product, parts) {
+  // Arredonda só após somar as parcelas, inclusive nos empates como 12,655.
+  function decimal(value, places) {
+    const scale = 10 ** places;
+    return Math.sign(value) * Math.round(round(Math.abs(value) * scale)) / scale;
+  }
+
+  function values(product, parts, lastCosts) {
     const units = new Set(parts.map(p => clean(p.CC041_VC_CODUND)));
     const yieldQty = number(product.CC040_NR_QTDEREC);
     const result = {QIP_NR_REND: yieldQty, QIP_VC_UND: null, QIP_NR_QTD: null,
@@ -71,11 +77,12 @@
     if (quantities.includes(null)) return result;
     const total = round(quantities.reduce((a,b) => a+b,0));
     result.QIP_NR_QTD = total;
-    if (yieldQty > 0) result.QIP_NR_CONSUMO = round(total / yieldQty);
-    const costs = parts.map(p => number(p.CC041_VL_CUSTO));
+    if (yieldQty > 0) result.QIP_NR_CONSUMO = decimal(total / yieldQty,4);
+    // CC041_VL_CUSTOM e CC040_VL_CUSTO são custos médios e não entram no cálculo.
+    const costs = parts.map(p => lastCosts.get(clean(p.CC041_NR_PRODCOMP)) ?? number(p.CC041_VL_CUSTO));
     if (!costs.includes(null)) {
       if (new Set(costs).size === 1) result.QIP_VL_UNIT = costs[0];
-      result.QIP_VL_TOTAL = round(costs.reduce((sum,c,i) => sum + c * quantities[i],0));
+      result.QIP_VL_TOTAL = decimal(costs.reduce((sum,c,i) => sum + c * quantities[i],0),2);
     }
     return result;
   }
@@ -98,6 +105,7 @@
   async function enrich(rows, service, alive, progress) {
     const catalog = await query(service,'QueryGetProduto',{ENT_IT_SITUAC:1});
     if (!alive()) return;
+    const lastCosts = new Map(catalog.map(p => [clean(p.CC040_NR_PROD),number(p.CC040_VL_CULTCOM)]));
     const find = indexByCode(catalog,'CC040_NR_PROD','CC045_VC_CODREF');
     const tasks = new Map(), updates = new Map();
     for (const row of rows) {
@@ -120,7 +128,7 @@
           const lookup = indexByCode(direct,'CC041_NR_PRODCOMP','CC045_VC_CODREF');
           for (const row of targets) {
             const parts = lookup(row.CC040_VC_CODINS,row.CC040_VC_INS,'CC041_VC_PRODCOMP');
-            updates.set(row,values(product,parts));
+            updates.set(row,values(product,parts,lastCosts));
           }
         } catch { /* Mantém a linha disponível, sem inventar custos ou quantidades. */ }
         if (alive()) progress(++done,tasks.size);
@@ -144,13 +152,14 @@
       groups.get(key).push(row);
     }
     const units = [...new Set(rows.map(r=>r.QIP_VC_UND).filter(Boolean))];
-    const numFormats = ['0.0000######','0.00########',...units.map(u =>
+    const numFormats = ['0.0000','"R$" #,##0.00',...units.map(u =>
       '0.0000###### "' + String(u).replace(/["\\]/g,'') + '"')];
     const formats = numFormats.map((f,i)=>'<numFmt numFmtId="'+(164+i)+'" formatCode="'+xml(f).replaceAll('"','&quot;')+'"/>').join('');
     const xf = (font,fill,align,extra='',num=0) =>
       `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0" applyAlignment="1" applyFont="1" applyFill="1" applyNumberFormat="1"><alignment horizontal="${align}" vertical="center" ${extra}/></xf>`;
     const styles = [xf(0,0,'general'),xf(1,2,'left'),xf(2,3,'left','wrapText="1"'),xf(0,0,'left','indent="2" wrapText="1"'),
       ...numFormats.map((_,i)=>xf(0,0,'right','',164+i))];
+    const totalStyle = styles.push(xf(2,3,'right','',165))-1;
     const styleSheet = `<styleSheet xmlns="${sheet}"><numFmts count="${numFormats.length}">${formats}</numFmts>
       <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FF284957"/><sz val="11"/><name val="Calibri"/></font></fonts>
       <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF526F7C"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE0EEF3"/></patternFill></fill></fills>
@@ -165,13 +174,27 @@
     ].filter(([key])=>visible.has(key));
     const headings = ['Código','Produto / Insumo','Qtd. na receita',...extra.map(c=>c[1])];
     const widths = [17,56,24,...extra.map(c=>c[2])];
+    const unitCol = extra.findIndex(([key])=>key==='QIP_VL_UNIT');
     const lines = [];
-    function add(data,style,child=false) {
+    function add(data,style,child=false,group=null) {
       const n = lines.length+1;
       const height = Math.max(child?21:26,16*Math.ceil(String(data[1]).length/44));
       const cells = data.map((v,j)=>{
         const attrs = 'r="'+String.fromCharCode(65+j)+n+'" s="'+style[j]+'"';
+        if (group && extra[j-3]?.[0]==='QIP_VL_TOTAL') {
+          const col = String.fromCharCode(65+j);
+          const range = col+(n+1)+':'+col+(n+group.length);
+          const complete = group.every(row=>Number.isFinite(row.QIP_VL_TOTAL));
+          const sum = complete ? decimal(group.reduce((acc,row)=>acc+row.QIP_VL_TOTAL,0),2) : '';
+          const formula = 'IF(COUNT('+range+')='+group.length+',SUM('+range+'),"")';
+          return '<c '+attrs+' t="'+(complete?'n':'str')+'"><f>'+formula+'</f><v>'+sum+'</v></c>';
+        }
         if (v==null) return '<c '+attrs+'/>';
+        if (child && extra[j-3]?.[0]==='QIP_VL_TOTAL' && Number.isFinite(data[2]) &&
+            unitCol>=0 && Number.isFinite(data[3+unitCol])) {
+          const ref = String.fromCharCode(68+unitCol)+n;
+          return '<c '+attrs+' t="n"><f>IF(COUNT(C'+n+','+ref+')=2,ROUND(C'+n+'*'+ref+',2),"")</f><v>'+v+'</v></c>';
+        }
         if (Number.isFinite(v)) return '<c '+attrs+' t="n"><v>'+v+'</v></c>';
         return '<c '+attrs+' t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>';
       });
@@ -180,7 +203,7 @@
     add(headings,headings.map(()=>1));
     for (const group of groups.values()) {
       const p = group[0];
-      add([p.CC040_VC_CODPRO,p.CC040_VC_PRO,null,...extra.map(([k])=>k==='QIP_NR_REND'?p[k]:null)],headings.map(()=>2));
+      add([p.CC040_VC_CODPRO,p.CC040_VC_PRO,null,...extra.map(([k])=>k==='QIP_NR_REND'?p[k]:null)],headings.map((_,j)=>extra[j-3]?.[0]==='QIP_VL_TOTAL'?totalStyle:2),false,group);
       for (const r of group) {
         const unit = units.indexOf(r.QIP_VC_UND);
         add([r.CC040_VC_CODINS,r.CC040_VC_INS,r.QIP_NR_QTD,...extra.map(([k])=>k==='QIP_NR_REND'?null:r[k])],
@@ -234,7 +257,7 @@
     try { prefs = JSON.parse(localStorage.getItem(grid.getNomeTransacao())) || {}; } catch {}
     for (const [key,title,places] of columns) {
       if (grid.Columns.some(c => c.sknField === key)) continue;
-      const fmt = places && new Intl.NumberFormat('pt-BR',{minimumFractionDigits:places, maximumFractionDigits:10});
+      const fmt = places && new Intl.NumberFormat('pt-BR',{minimumFractionDigits:places, maximumFractionDigits:key==='QIP_NR_CONSUMO' || key==='QIP_VL_TOTAL' ? places : 10});
       const holder = angular.element('<div></div>');
       holder.data('$comDataGridController',{AddColumn(col) {
         col.getColumnText = () => title;

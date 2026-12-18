@@ -46,7 +46,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | Menu lateral | — | 0.2.0 |
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 2.0.1 |
-| Insumos vs. Produtos | — | 0.1.1 |
+| Insumos vs. Produtos | — | 0.1.2 |
 | Entrada de mercadorias | — | 0.1.0 |
 | Inventário inteligente | — | 0.1.1 |
 | NFC-e — Cupons pendentes | — | 0.1.3 |
@@ -94,8 +94,8 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 ### Insumos vs. Produtos
 
 - No relatório H02SF0104S, clique em **Visualizar**. O script consulta a ficha de cada produto ativo e acrescenta quantidade na receita com a unidade do insumo, rendimento da receita, quantidade por unidade produzida, custo unitário e custo do insumo na receita.
-- O consumo por unidade divide a quantidade pelo rendimento primário do produto. O custo na receita multiplica a quantidade pelo custo unitário da ficha. São considerados os vínculos diretos, sem somar os componentes de sub-receitas.
-- Ajuste a visibilidade em **Colunas**. Use **XLSX** para agrupar os insumos de todas as páginas filtradas sob cada produto. No Excel, use + e − para expandir ou recolher cada receita. Código, descrição e quantidade com unidade sempre aparecem na planilha. As demais colunas respeitam a visibilidade da tela. Use **Exportar** para a tabela plana nativa. Dados ausentes ou vínculos ambíguos ficam em branco. O valor zero indica um valor informado pela Cloudfy.
+- O consumo por unidade divide a quantidade pelo rendimento primário do produto. O consumo por unidade usa quatro casas decimais. O custo unitário usa a última compra (CC040_VL_CULTCOM) ou, se ausente, o custo direto da ficha (CC041_VL_CUSTO). O XLSX exibe os custos em reais e calcula o custo na receita com duas casas por fórmula quando o custo unitário está visível e disponível. São considerados os vínculos diretos, sem somar os componentes de sub-receitas.
+- Ajuste a visibilidade em **Colunas**. Use **XLSX** para agrupar os insumos de todas as páginas filtradas sob cada produto. Na coluna **Custo na receita**, a linha do produto soma os custos arredondados dos insumos exportados. Se faltar algum custo, o total fica em branco. Com filtros, o total se refere apenas aos insumos incluídos. No Excel, use + e − para expandir ou recolher cada receita. Código, descrição e quantidade com unidade sempre aparecem na planilha. As demais colunas respeitam a visibilidade da tela. Use **Exportar** para a tabela plana nativa. Dados ausentes ou vínculos ambíguos ficam em branco. O valor zero indica um valor informado pela Cloudfy.
 
 ### Entrada de mercadorias
 
