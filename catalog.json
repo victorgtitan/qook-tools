@@ -69,10 +69,10 @@
   "cloudfy-insumos-produtos": {
     "name": "Insumos vs. Produtos",
     "channels": {
-      "beta": "0.1.1"
+      "beta": "0.1.2"
     },
     "updated": {
-      "beta": "2026-12-18T18:30:20.000Z"
+      "beta": "2026-12-18T18:46:16.000Z"
     }
   },
   "cloudfy-inventario": {
