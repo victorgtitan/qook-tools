@@ -1,0 +1,293 @@
+// ==UserScript==
+// @name         Cloudfy - Insumos vs. Produtos [Beta]
+// @namespace    qook.cloudfy.beta
+// @version      0.1.0
+// @match        https://app.cloudfy.net.br/site/*
+// @run-at       document-idle
+// @grant        none
+// @updateURL    https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-insumos-produtos.user.js
+// @downloadURL  https://raw.githubusercontent.com/victorgtitan/qook-tools/main/beta/cloudfy-insumos-produtos.user.js
+// ==/UserScript==
+
+// Qook Tools · somente um canal executa em cada página.
+((runTool) => {
+  'use strict';
+  const meta = GM_info.script;
+  const id = 'cloudfy-insumos-produtos';
+  const channel = meta.namespace.endsWith('.beta') ? 'beta' : 'scripts';
+  const root = document.documentElement;
+  const marker = 'data-qook-' + id;
+  const report = () => document.dispatchEvent(new CustomEvent('qook:version', {
+    detail: JSON.stringify({ id, channel, version: meta.version, active: root.getAttribute(marker) === channel })
+  }));
+  document.addEventListener('qook:inventory', report);
+  report();
+  const preferred = localStorage.getItem('qook.channel.' + id);
+  function start() {
+    if (root.hasAttribute(marker)) return;
+    root.setAttribute(marker, channel);
+    report();
+    runTool();
+  }
+  if (preferred && preferred !== channel) setTimeout(start, 750);
+  else start();
+
+})(() => {
+  'use strict';
+  const route = () => /^#\/H02SF0104S(?:[/?&]|$)/i.test(location.hash);
+  const columns = [
+    ['QIP_NR_QTD', 'Qtd. na receita', 4],
+    ['QIP_VC_UND', 'Un. insumo'],
+    ['QIP_NR_REND', 'Rendimento', 4],
+    ['QIP_NR_CONSUMO', 'Qtd. por unidade', 4],
+    ['QIP_VL_UNIT', 'Custo unitário (R$)', 2],
+    ['QIP_VL_TOTAL', 'Custo na receita (R$)', 2]
+  ];
+  const clean = v => String(v ?? '').trim().toUpperCase();
+  const number = v => clean(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+  const round = n => Number(n.toFixed(10));
+
+  // O relatório traz códigos de exibição. A ficha exige o ID interno do produto.
+  function indexByCode(records, id, ref) {
+    const index = new Map();
+    for (const row of records) {
+      for (const key of new Set([clean(row[id]), clean(row[ref])])) {
+        if (!key) continue;
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push(row);
+      }
+    }
+    return (key, name, field) => (index.get(clean(key)) || []).filter(r => clean(r[field]) === clean(name));
+  }
+
+  function values(product, parts) {
+    const units = new Set(parts.map(p => clean(p.CC041_VC_CODUND)));
+    const yieldQty = number(product.CC040_NR_QTDEREC);
+    const result = {QIP_NR_REND: yieldQty, QIP_VC_UND: null, QIP_NR_QTD: null,
+      QIP_NR_CONSUMO: null, QIP_VL_UNIT: null, QIP_VL_TOTAL: null};
+    if (!parts.length || units.size !== 1 || units.has('') ||
+        new Set(parts.map(p => p.CC041_NR_PRODCOMP)).size !== 1) return result;
+    result.QIP_VC_UND = [...units][0];
+    const quantities = parts.map(p => number(p.CC041_NR_QTPRODCOMP));
+    if (quantities.includes(null)) return result;
+    const total = round(quantities.reduce((a,b) => a+b,0));
+    result.QIP_NR_QTD = total;
+    if (yieldQty > 0) result.QIP_NR_CONSUMO = round(total / yieldQty);
+    const costs = parts.map(p => number(p.CC041_VL_CUSTO));
+    if (!costs.includes(null)) {
+      if (new Set(costs).size === 1) result.QIP_VL_UNIT = costs[0];
+      result.QIP_VL_TOTAL = round(costs.reduce((sum,c,i) => sum + c * quantities[i],0));
+    }
+    return result;
+  }
+
+  function query(service, name, params) {
+    return new Promise((resolve,reject) => {
+      const timer = setTimeout(() => reject(Error('Tempo esgotado')), 45000);
+      const fail = () => { clearTimeout(timer); reject(Error('Consulta indisponível')); };
+      try {
+        service.Exec({Query:'H02SF0102B/' + name, Parameters:params, OnError:fail,
+          OnSucess(rows) {
+            clearTimeout(timer);
+            if (!Array.isArray(rows)) return fail();
+            resolve(rows.map(row => Object.fromEntries(Object.entries(row).map(([k,v]) => [k.toUpperCase(),v]))));
+          }});
+      } catch { fail(); }
+    });
+  }
+
+  async function enrich(rows, service, alive, progress) {
+    const catalog = await query(service,'QueryGetProduto',{ENT_IT_SITUAC:1});
+    if (!alive()) return;
+    const find = indexByCode(catalog,'CC040_NR_PROD','CC045_VC_CODREF');
+    const tasks = new Map(), updates = new Map();
+    for (const row of rows) {
+      const matches = find(row.CC040_VC_CODPRO,row.CC040_VC_PRO,'CC040_VC_PROD');
+      const id = matches[0]?.CC040_NR_PROD;
+      if (!id || matches.some(p => p.CC040_NR_PROD !== id)) continue;
+      if (!tasks.has(id)) tasks.set(id,{product:matches[0], targets:[]});
+      tasks.get(id).targets.push(row);
+    }
+    let done = 0;
+    const queue = tasks.entries();
+    async function worker() {
+      for (const [id,{product,targets}] of queue) {
+        if (!alive()) return;
+        try {
+          const recipe = await query(service,'QuerySearchProdComposto',{NR_PROD:id});
+          if (!alive()) return;
+          const direct = recipe.filter(p => String(p.TP_REG)==='1' && !Number(p.CC041_NR_SEQPAI)
+            && clean(p.CC041_NR_PROD)===clean(id));
+          const lookup = indexByCode(direct,'CC041_NR_PRODCOMP','CC045_VC_CODREF');
+          for (const row of targets) {
+            const parts = lookup(row.CC040_VC_CODINS,row.CC040_VC_INS,'CC041_VC_PRODCOMP');
+            updates.set(row,values(product,parts));
+          }
+        } catch { /* Mantém a linha disponível, sem inventar custos ou quantidades. */ }
+        if (alive()) progress(++done,tasks.size);
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(3,tasks.size)},worker));
+    return updates;
+  }
+
+  function workbook(matrix) {
+    const utf = new TextEncoder();
+    const xml = v => String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const ns = 'http://schemas.openxmlformats.org/';
+    const sheet = ns+'spreadsheetml/2006/main';
+    const rel = ns+'officeDocument/2006/relationships';
+    const link = (kind,target) => `<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/${kind}" Target="${target}"/></Relationships>`;
+    const files = {
+      '[Content_Types].xml': `<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+      '_rels/.rels': link('officeDocument','xl/workbook.xml'),
+      'xl/workbook.xml': `<workbook xmlns="${sheet}" xmlns:r="${rel}"><sheets><sheet name="Insumos vs Produtos" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': link('worksheet','worksheets/sheet1.xml'),
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${sheet}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${matrix[0].map((v,i)=>Math.min(55,Math.max(16,v.length+4,...matrix.slice(1,101).map(r=>String(r[i]??"").length+3)))).map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')}</cols><sheetData>${matrix.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>v==null?'':Number.isFinite(v)?'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="n"><v>'+v+'</v></c>':'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join('')+'</row>').join('')}</sheetData><autoFilter ref="A1:${String.fromCharCode(64+matrix[0].length)}${matrix.length}"/></worksheet>`
+    };
+    // ZIP sem compressão. As referências ficam como texto, inclusive zeros à esquerda.
+    const short = n => [n&255,n>>>8&255], long = n => [...short(n),...short(n>>>16)];
+    const bytes = (...items) => Uint8Array.from(items.flat());
+    const local = [], central = [];
+    let offset = 0, size = 0;
+    for (const [path,content] of Object.entries(files)) {
+      const name = [...utf.encode(path)], data = utf.encode(content);
+      let crc = -1;
+      for (const b of data) {
+        crc ^= b;
+        for (let i=0;i<8;i++) crc = (crc>>>1) ^ ((crc&1) ? 0xedb88320 : 0);
+      }
+      const fields = [short(20),short(0),short(0),short(0),short(33),long(~crc),long(data.length),long(data.length),short(name.length),short(0)];
+      const head = bytes(long(0x04034b50),fields.flat(),name);
+      const entry = bytes(long(0x02014b50),short(20),fields.flat(),short(0),short(0),short(0),long(0),long(offset),name);
+      local.push(head,data); central.push(entry);
+      offset += head.length+data.length; size += entry.length;
+    }
+    return new Blob([...local,...central,bytes(long(0x06054b50),long(0),short(central.length),short(central.length),long(size),long(offset),short(0))],
+      {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+
+
+  async function download(grid) {
+    const rows = await grid.GetDataReport();
+    const visible = grid.Columns.filter(c => c.sknVisible !== false && c.sknField);
+    if (!visible.length || !rows?.length) throw Error('Selecione as colunas e confira os filtros.');
+    const matrix = [visible.map(c => c.getColumnText())];
+    for (const row of rows) matrix.push(visible.map(c => row[c.sknField]));
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(workbook(matrix));
+    link.download = 'Insumos vs Produtos.xlsx';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href),60000);
+  }
+
+  function register(grid,compile) {
+    let prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem(grid.getNomeTransacao())) || {}; } catch {}
+    for (const [key,title,places] of columns) {
+      if (grid.Columns.some(c => c.sknField === key)) continue;
+      const fmt = places && new Intl.NumberFormat('pt-BR',{minimumFractionDigits:places, maximumFractionDigits:10});
+      const holder = angular.element('<div></div>');
+      holder.data('$comDataGridController',{AddColumn(col) {
+        col.getColumnText = () => title;
+        col.sknVisible = prefs[title+key] !== false;
+        col.sknReportTotalizar = false;
+        col.GetLabelField = row => {
+          const v = typeof row === 'object' ? row?.[key] : row;
+          if (v == null) return undefined;
+          return fmt ? fmt.format(v) : v;
+        };
+        // ReportApi transforma zero numérico em null antes de chamar a fábrica.
+        // Object(0) passa pela verificação booleana e serializa como número no JSON.
+        col.sknCellFactoryReport = ({Data}) => Data?.[key] === 0 ? Object(0) : Data?.[key];
+        grid.Columns.push(col);
+        if (grid.ColumnsReport && grid.ColumnsReport !== grid.Columns) grid.ColumnsReport.push(col);
+      }});
+      const node = angular.element('<com-column skn-field="'+key+'" skn-text="'+title+
+        '" skn-align="'+(places?'right':'center')+'" skn-sort-numerico="'+!!places+'"></com-column>');
+      holder.append(node);
+      compile(node)(grid);
+    }
+  }
+
+  const mounted = new WeakSet();
+  function bind(grid,bar,injector) {
+    register(grid,injector.get('$compile'));
+    const service = injector.get('FacQuery');
+    const context = () => {
+      const company = injector.get('FacCCParameter').getCCParameter();
+      return [company?.AD001_NR_EMPRESA,company?.AD002_NR_FILIAL].join('/');
+    };
+    const note = document.createElement('span');
+    note.className = 'uk-text-muted uk-text-small';
+    note.setAttribute('role','status');
+    note.style.marginRight = 'auto';
+    const excel = document.createElement('button');
+    excel.type = 'button';
+    excel.className = 'md-btn md-btn-success md-btn-wave-light';
+    excel.textContent = 'XLSX';
+    excel.title = 'Exportar linhas filtradas e colunas visíveis';
+    excel.style.marginRight = '10px';
+    excel.onclick = () => download(grid).catch(() => {
+      note.textContent = 'Confira as colunas e os filtros ou use Exportar.';
+    });
+    bar.prepend(note,excel);
+    let version = 0, busy = false;
+    const original = grid.OnExport;
+    grid.OnExport = function(...args) {
+      if (busy) { note.textContent = 'Aguarde as fichas técnicas para exportar.'; return; }
+      return original.apply(this,args);
+    };
+    grid.$watchCollection('sknDataProvider', async rows => {
+      const run = ++version, company = context();
+      const alive = () => run === version && !grid.$$destroyed && route() &&
+        grid.sknDataProvider === rows && context() === company;
+      busy = !!rows?.length;
+      excel.disabled = true;
+      note.textContent = busy ? 'Consultando fichas técnicas…' : '';
+      if (!busy) return;
+      try {
+        const updates = await enrich(rows,service,alive,(n,total) => {
+          note.textContent = 'Fichas técnicas · '+n+' de '+total;
+        });
+        if (!alive()) return;
+        grid.$evalAsync(() => {
+          if (!alive()) return;
+          let missing = 0;
+          for (const row of rows) {
+            const data = updates.get(row);
+            for (const [key] of columns) row[key] = data?.[key] ?? null;
+            if (columns.some(([key]) => row[key] == null)) missing++;
+          }
+          grid.setDataProvider(rows);
+          busy = false;
+          excel.disabled = false;
+          note.textContent = missing ? missing+' de '+rows.length+' linhas com dados incompletos. Campos vazios indicam dados indisponíveis.' : '';
+        });
+      } catch {
+        if (alive()) {
+          busy = false;
+          excel.disabled = false;
+          note.textContent = 'Fichas indisponíveis. Confira o acesso a Produtos e clique em Visualizar novamente.';
+        }
+      }
+    });
+    mounted.add(grid);
+  }
+  function mount() {
+    if (!route() || !window.angular) return;
+    for (const bar of document.querySelectorAll('.comToolBar')) {
+      for (let node=bar.parentElement;node;node=node.parentElement) {
+        const el = angular.element(node), grid = el.isolateScope?.();
+        if (!Array.isArray(grid?.Columns) || !grid.setDataProvider) continue;
+        if (!mounted.has(grid) && !grid.$$destroyed &&
+            ['CC040_VC_CODINS','CC040_VC_CODPRO','CC040_VC_BXVEND'].every(k => grid.Columns.some(c => c.sknField===k))) {
+          bind(grid,bar,el.injector());
+        }
+        break;
+      }
+    }
+  }
+  setInterval(mount,500);
+  mount();
+});
