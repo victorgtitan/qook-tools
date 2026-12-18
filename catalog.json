@@ -66,6 +66,15 @@
       "beta": "2026-12-15T02:30:58.000Z"
     }
   },
+  "cloudfy-insumos-produtos": {
+    "name": "Insumos vs. Produtos",
+    "channels": {
+      "beta": "0.1.0"
+    },
+    "updated": {
+      "beta": "2026-12-18T18:07:27.000Z"
+    }
+  },
   "cloudfy-inventario": {
     "name": "Inventário inteligente",
     "channels": {
@@ -105,10 +114,10 @@
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "1.2.3"
+      "manager": "1.2.4"
     },
     "updated": {
-      "manager": "2026-12-17T15:12:20.000Z"
+      "manager": "2026-12-18T18:07:27.000Z"
     }
   }
 }
