@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - Insumos vs. Produtos [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.2
+// @version      0.1.3
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -87,12 +87,35 @@
     return result;
   }
 
-  function query(service, name, params) {
+  const intervalMs = 100;
+  const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+  // Uma fila por página, inclusive quando Visualizar é acionado novamente.
+  let queue = Promise.resolve();
+  let nextRequest = 0;
+  function query(service, name, params, alive) {
+    const task = queue.then(async () => {
+      const pause = nextRequest - Date.now();
+      if (pause > 0) await wait(pause);
+      if (!alive()) return [];
+      try {
+        const result = await request(service,name,params);
+        nextRequest = Date.now() + intervalMs;
+        return result;
+      } catch (error) {
+        nextRequest = Date.now() + 1000;
+        throw error;
+      }
+    });
+    queue = task.catch(() => {});
+    return task;
+  }
+
+  function request(service, name, params) {
     return new Promise((resolve,reject) => {
       const timer = setTimeout(() => reject(Error('Tempo esgotado')), 45000);
       const fail = () => { clearTimeout(timer); reject(Error('Consulta indisponível')); };
       try {
-        service.Exec({Query:'H02SF0102B/' + name, Parameters:params, OnError:fail,
+        service.Exec({Query:'H02SF0102B/' + name, Parameters:params, ShowWaitWindow:false, Timeout:40000, OnError:fail,
           OnSucess(rows) {
             clearTimeout(timer);
             if (!Array.isArray(rows)) return fail();
@@ -103,7 +126,7 @@
   }
 
   async function enrich(rows, service, alive, progress) {
-    const catalog = await query(service,'QueryGetProduto',{ENT_IT_SITUAC:1});
+    const catalog = await query(service,'QueryGetProduto',{ENT_IT_SITUAC:1},alive);
     if (!alive()) return;
     const lastCosts = new Map(catalog.map(p => [clean(p.CC040_NR_PROD),number(p.CC040_VL_CULTCOM)]));
     const find = indexByCode(catalog,'CC040_NR_PROD','CC045_VC_CODREF');
@@ -116,25 +139,22 @@
       tasks.get(id).targets.push(row);
     }
     let done = 0;
-    const queue = tasks.entries();
-    async function worker() {
-      for (const [id,{product,targets}] of queue) {
+    if (tasks.size) progress(0,tasks.size);
+    for (const [id,{product,targets}] of tasks) {
+      if (!alive()) return;
+      try {
+        const recipe = await query(service,'QuerySearchProdComposto',{NR_PROD:id},alive);
         if (!alive()) return;
-        try {
-          const recipe = await query(service,'QuerySearchProdComposto',{NR_PROD:id});
-          if (!alive()) return;
-          const direct = recipe.filter(p => String(p.TP_REG)==='1' && !Number(p.CC041_NR_SEQPAI)
-            && clean(p.CC041_NR_PROD)===clean(id));
-          const lookup = indexByCode(direct,'CC041_NR_PRODCOMP','CC045_VC_CODREF');
-          for (const row of targets) {
-            const parts = lookup(row.CC040_VC_CODINS,row.CC040_VC_INS,'CC041_VC_PRODCOMP');
-            updates.set(row,values(product,parts,lastCosts));
-          }
-        } catch { /* Mantém a linha disponível, sem inventar custos ou quantidades. */ }
-        if (alive()) progress(++done,tasks.size);
-      }
+        const direct = recipe.filter(p => String(p.TP_REG)==='1' && !Number(p.CC041_NR_SEQPAI)
+          && clean(p.CC041_NR_PROD)===clean(id));
+        const lookup = indexByCode(direct,'CC041_NR_PRODCOMP','CC045_VC_CODREF');
+        for (const row of targets) {
+          const parts = lookup(row.CC040_VC_CODINS,row.CC040_VC_INS,'CC041_VC_PRODCOMP');
+          updates.set(row,values(product,parts,lastCosts));
+        }
+      } catch { /* Mantém a linha disponível, sem inventar custos ou quantidades. */ }
+      if (alive()) progress(++done,tasks.size);
     }
-    await Promise.all(Array.from({length:Math.min(3,tasks.size)},worker));
     return updates;
   }
 
@@ -288,6 +308,13 @@
     root.classList.add('qip-report');
     const style = document.createElement('style');
     style.textContent = `
+      .qip-report .qip-loading {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+      .qip-report .qip-loading[hidden] {display:none}
+      .qip-report .qip-loading progress {flex:1 1 160px;height:5px;border:0;border-radius:3px;
+        overflow:hidden;background:#e3ebee;accent-color:#607d8b}
+      .qip-report progress::-webkit-progress-bar {background:#e3ebee}
+      .qip-report progress::-webkit-progress-value {background:#607d8b;transition:width 100ms linear}
+      .qip-report progress::-moz-progress-bar {background:#607d8b}
       .qip-report .uk-overflow-container {overflow-x:auto}
       .qip-report table.uk-table {width:100%;table-layout:auto!important}
       .qip-report table.uk-table :is(th,td) {
@@ -309,6 +336,14 @@
       const company = injector.get('FacCCParameter').getCCParameter();
       return [company?.AD001_NR_EMPRESA,company?.AD002_NR_FILIAL].join('/');
     };
+    const loading = document.createElement('div');
+    loading.className = 'qip-loading uk-text-small';
+    loading.hidden = true;
+    const label = document.createElement('span');
+    const meter = document.createElement('progress');
+    meter.setAttribute('aria-label','Fichas técnicas processadas');
+    loading.append(label,meter);
+    bar.before(loading);
     const note = document.createElement('span');
     note.className = 'uk-text-muted uk-text-small';
     note.setAttribute('role','status');
@@ -335,11 +370,16 @@
         grid.sknDataProvider === rows && context() === company;
       busy = !!rows?.length;
       excel.disabled = true;
-      note.textContent = busy ? 'Consultando fichas técnicas…' : '';
+      note.textContent = '';
+      loading.hidden = !busy;
+      meter.removeAttribute('value');
+      label.textContent = 'Consultando produtos…';
       if (!busy) return;
       try {
         const updates = await enrich(rows,service,alive,(n,total) => {
-          note.textContent = 'Fichas técnicas · '+n+' de '+total;
+          meter.max = total;
+          meter.value = n;
+          label.textContent = 'Fichas técnicas · '+n+' de '+total+' · '+Math.floor(n*100/total)+'%';
         });
         if (!alive()) return;
         grid.$evalAsync(() => {
@@ -352,12 +392,14 @@
             if (columns.some(([key]) => row[key] == null)) missing++;
           }
           grid.setDataProvider(rows);
+          loading.hidden = true;
           busy = false;
           excel.disabled = false;
           note.textContent = missing ? missing+' de '+rows.length+' linhas com dados incompletos. Campos vazios indicam dados indisponíveis.' : '';
         });
       } catch {
         if (alive()) {
+          loading.hidden = true;
           busy = false;
           excel.disabled = false;
           note.textContent = 'Fichas indisponíveis. Confira o acesso a Produtos e clique em Visualizar novamente.';
