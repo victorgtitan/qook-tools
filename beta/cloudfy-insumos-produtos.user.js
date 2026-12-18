@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - Insumos vs. Produtos [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.3
+// @version      0.1.4
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -87,19 +87,21 @@
     return result;
   }
 
-  const intervalMs = 100;
+  const batchSize = 50, intervalMs = 30;
   const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
   // Uma fila por página, inclusive quando Visualizar é acionado novamente.
   let queue = Promise.resolve();
-  let nextRequest = 0;
+  let nextRequest = 0, count = 0;
   function query(service, name, params, alive) {
     const task = queue.then(async () => {
       const pause = nextRequest - Date.now();
       if (pause > 0) await wait(pause);
       if (!alive()) return [];
+      if (name === "QueryGetProduto") count = 0;
+      const pauseAfter = name === "QuerySearchProdComposto" && ++count % batchSize === 0;
       try {
         const result = await request(service,name,params);
-        nextRequest = Date.now() + intervalMs;
+        nextRequest = pauseAfter ? Date.now() + intervalMs : 0;
         return result;
       } catch (error) {
         nextRequest = Date.now() + 1000;
