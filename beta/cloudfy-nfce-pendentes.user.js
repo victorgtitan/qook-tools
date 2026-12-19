@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cloudfy - NFC-e — Cupons pendentes [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.2.0
+// @version      0.2.1
 // @match        https://app.cloudfy.net.br/site/*
 // @run-at       document-idle
 // @grant        none
@@ -132,108 +132,7 @@
     Object.assign(totals, updates);
   }
 
-  function fiscalKey(value) {
-    const key = String(value || '').trim();
-    if (!/^\d{44}$/.test(key) || key.slice(20,22)!=='65') return null;
-    return { series:Number(key.slice(22,25)), number:Number(key.slice(25,34)) };
-  }
-
-  function parseFiscal(series, number) {
-    if (!/^\d{1,3}$/.test(series) || Number(series)<1 || Number(series)>889)
-      throw Error('Informe uma série de 1 a 889. A opção automática mantém a configuração da Cloudfy.');
-    if (!/^\d{1,9}$/.test(number) || Number(number)<1)
-      throw Error('Informe um número de NFC-e entre 1 e 999999999.');
-    return {series:Number(series),number:Number(number)};
-  }
-
-  function fiscalEditor(scope) {
-    let box, source, requested, enabled, series, number, warning;
-    const eligible = row => ['40','90'].includes(String(row?.CC081_IT_SITUAC));
-    function reset() {
-      box?.remove();
-      box = source = requested = null;
-    }
-    function sync() {
-      const row = scope.Correcao;
-      if (!scope.EmitirNfe || row!==source || !eligible(row)) reset();
-      if (!scope.EmitirNfe || !eligible(row) || Number(scope.DP?.WizardStep)!==4) return;
-      const section = document.querySelector('section[ng-show="DP.WizardStep == 4"] [ng-click="Emitir()"]')?.closest('section');
-      if (!section) return;
-      if (box) {
-        if (!section.contains(box)) section.prepend(box);
-        return;
-      }
-      source = row;
-      box = document.createElement('div');
-      box.className = 'md-card md-card-content uk-margin-bottom';
-      box.style.padding = '16px';
-      box.innerHTML = `<div style="display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap">
-        <strong>Numeração fiscal da NFC-e</strong><span class="uk-text-muted"></span>
-        <label style="cursor:pointer"><input type="checkbox"> Informar série e número manualmente</label></div>
-        <div hidden style="margin-top:16px">
-          <div style="display:flex;gap:20px;flex-wrap:wrap">
-            <label>Série fiscal<input type="text" inputmode="numeric" class="md-input" autocomplete="off" style="width:100px"></label>
-            <label>Número da NFC-e<input type="text" inputmode="numeric" class="md-input" autocomplete="off" style="width:180px"></label>
-          </div>
-          <p class="uk-text-muted">Beta · A Cloudfy pode substituir a numeração. Confira a disponibilidade antes de emitir e verifique a chave retornada.</p>
-          <div class="uk-text-danger" role="alert"></div>
-        </div>`;
-      [enabled,series,number] = box.querySelectorAll('input');
-      warning = box.querySelector('[role=alert]');
-      const old = fiscalKey(row.CC081_VC_CHAVE);
-      series.value = String(old?.series || Number(row.CC081_NR_SERIENC) || '');
-      number.value = String(old?.number || Number(row.CC081_NR_NFE) || '');
-      box.querySelector('span').textContent = 'Caixa '+row.CC081_NR_CAIXA+' · Cupom '+row.CC081_NR_CUPOM+
-        (old ? ' · Chave anterior: série '+old.series+', nº '+old.number : '');
-      enabled.onchange = () => {
-        box.lastElementChild.hidden = !enabled.checked;
-        warning.textContent = '';
-        if (enabled.checked) series.focus();
-      };
-      box.onkeydown = event => {
-        if (event.key==='Enter') { event.preventDefault(); event.stopPropagation(); }
-      };
-      const heading = section.querySelector('h2');
-      if (heading) heading.after(box); else section.prepend(box);
-    }
-    function submit(send) {
-      requested = null;
-      if (!box || !enabled.checked) return send();
-      if (source!==scope.Correcao || !eligible(source) || !scope.EmitirNfe ||
-          Number(scope.DP?.WizardStep)!==4 || !box.isConnected) {
-        window.alert('Confira o cupom e reabra a revisão antes de emitir.');
-        return;
-      }
-      let choice;
-      try { choice = parseFiscal(series.value.trim(),number.value.trim()); }
-      catch (err) { warning.textContent = err.message; return; }
-      warning.textContent = '';
-      if (!window.confirm('Cupom '+source.CC081_NR_CUPOM+' · Caixa '+source.CC081_NR_CAIXA+
-        '\nSolicitar série '+choice.series+' e NFC-e nº '+choice.number+'?\n\n'+
-        'A disponibilidade e a aceitação pelo servidor não foram verificadas. Confirme somente se a venda ainda não foi autorizada.')) return;
-      requested = choice;
-      // Emitir lê Correcao sincronamente. A grade e a identificação de origem ficam intactas.
-      const original = scope.Correcao;
-      scope.Correcao = {...original,CC081_NR_SERIENC:choice.series,CC081_NR_NFE:choice.number};
-      try { return send(); }
-      finally { scope.Correcao = original; }
-    }
-    const stop = scope.$watchGroup(['EmitirNfe','Correcao','DP.WizardStep','RS.ChaveNFE'],()=>{
-      if (!scope.EmitirNfe || scope.Correcao!==source) return reset();
-      if (!requested || Number(scope.DP?.WizardStep)!==5 || !scope.RS?.ChaveNFE) return;
-      const actual = fiscalKey(scope.RS.ChaveNFE);
-      const choice = requested;
-      requested = null;
-      if (!actual || actual.series!==choice.series || actual.number!==choice.number) {
-        window.alert('Numeração solicitada: série '+choice.series+', nº '+choice.number+'.\n'+
-          (actual?'Chave retornada: série '+actual.series+', nº '+actual.number+'.':'Não foi possível conferir a chave retornada.')+
-          '\nConfira a situação da nota na Cloudfy antes de qualquer nova emissão.');
-      }
-    });
-    return {sync,submit,dispose(){stop();reset();}};
-  }
-
-  function installTotals(scope, fiscal) {
+  function installTotals(scope) {
     const step = scope.GoToStep4, emit = scope.Emitir;
     if (typeof step !== 'function' || typeof emit !== 'function') return () => {};
     function review() {
@@ -246,7 +145,7 @@
       return result;
     }
     function manualEmission() {
-      return fiscal.submit(() => { if (review()) return emit.apply(this, arguments); });
+      if (review()) return emit.apply(this, arguments);
     }
     scope.GoToStep4 = goToReview;
     scope.Emitir = manualEmission;
@@ -344,8 +243,7 @@
   }
 
   function addActions({ scope, toolbar, grid }) {
-    const fiscal = fiscalEditor(scope);
-    const removeTotals = installTotals(scope, fiscal);
+    const removeTotals = installTotals(scope);
     const tax = installTaxAccess(scope);
     const original = scope.OnRowFactor;
     const ids = new WeakMap();
@@ -429,7 +327,6 @@
     toolbar.append(bar);
     let previous;
     function sync() {
-      fiscal.sync();
       tax.sync();
       const visible = inPending(scope);
       bar.style.display = visible ? 'inline-flex' : 'none';
@@ -445,7 +342,6 @@
     return { sync, alive: () => bar.isConnected && !scope.$$destroyed && !grid.$$destroyed,
       dispose() {
         clearTimeout(timeout);
-        fiscal.dispose();
         tax.dispose();
         removeTotals();
         bar.remove();
