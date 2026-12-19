@@ -43,7 +43,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | --- | --- | --- |
 | Qook Tools Manager | 1.3.0 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
-| Qook Interface | 1.0.0 | 1.1.0 |
+| Qook Interface | 1.0.0 | 1.1.1 |
 | Clientes em lote | — | 2.0.1 |
 | Insumos vs. Produtos | — | 0.1.4 |
 | Entrada de mercadorias | — | 0.1.0 |
@@ -71,9 +71,6 @@ Escolha um canal para o pacote inteiro no Manager. Os dois canais têm versões 
 | Linhas por página | Paginação estável (1.1.1) | Paginação ampliada (1.2.0) |
 | Menu lateral por clique | Original da Cloudfy | Menu lateral 0.3.1 |
 | Grupos de produtos | Original da Cloudfy | Expansão automática 0.1.0 |
-| Dashboard inicial | Original da Cloudfy | Data inicial opcional e resumo por período |
-
-Na página inicial, escolha **Data inicial** e use a data de referência como fim inclusivo. O resumo do período acompanha as filiais aplicadas. Limpe a data inicial para voltar ao padrão. Os cartões diários, o resumo mensal, os rankings, a Claud.IA e os gráficos originais mantêm suas referências. O cálculo consulta o fechamento de cada mês incluído até a data final e desconta o acumulado anterior ao início dentro do primeiro mês.
 
 **Migração de quem usa os scripts avulsos**
 
