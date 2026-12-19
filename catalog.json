@@ -1,105 +1,87 @@
 {
-  "cloudfy-auditoria-praca": {
-    "name": "Auditoria de praça de terminal",
+  "qook-auditoria": {
+    "name": "Qook Auditoria",
     "channels": {
-      "scripts": "1.5.1",
-      "beta": "1.6.2"
+      "scripts": "1.0.0",
+      "beta": "1.0.0"
     },
     "updated": {
-      "scripts": "2026-12-14T00:53:08.000Z",
-      "beta": "2026-12-15T12:13:30.000Z"
+      "scripts": "2026-12-19T18:17:14.228Z",
+      "beta": "2026-12-19T18:17:14.319Z"
     }
   },
   "qook-interface": {
     "name": "Qook Interface",
     "channels": {
       "scripts": "1.0.0",
-      "beta": "1.2.1"
+      "beta": "2.0.0"
     },
     "updated": {
-      "scripts": "2026-12-19T15:09:38.000Z",
-      "beta": "2026-12-19T18:10:01.748Z"
+      "scripts": "2026-12-19T18:17:14.277Z",
+      "beta": "2026-12-19T18:17:14.566Z"
     }
   },
-  "cloudfy-clientes-lote": {
-    "name": "Clientes em lote",
+  "qook-clientes": {
+    "name": "Qook Clientes",
     "channels": {
-      "beta": "2.0.1"
+      "beta": "1.0.0"
     },
     "updated": {
-      "beta": "2026-12-16T11:54:47.000Z"
+      "beta": "2026-12-19T18:17:14.359Z"
     }
   },
-  "cloudfy-conciliador-bancario": {
-    "name": "Conciliador bancário compacto",
-    "channels": {
-      "beta": "1.8.0"
-    },
-    "updated": {
-      "beta": "2026-12-15T18:16:16.000Z"
-    }
-  },
-  "cloudfy-copia-produto": {
-    "name": "Cópia rápida de produto",
-    "channels": {
-      "beta": "0.2.0"
-    },
-    "updated": {
-      "beta": "2026-12-15T03:34:36.000Z"
-    }
-  },
-  "cloudfy-entrada-mercadorias": {
-    "name": "Entrada de mercadorias",
+  "qook-dashboard": {
+    "name": "Qook Dashboard",
     "channels": {
       "beta": "0.1.0"
     },
     "updated": {
-      "beta": "2026-12-17T15:12:20.000Z"
+      "beta": "2026-12-19T18:17:14.404Z"
     }
   },
-  "cloudfy-insumos-produtos": {
-    "name": "Insumos vs. Produtos",
+  "qook-estoque": {
+    "name": "Qook Estoque",
     "channels": {
-      "beta": "0.1.4"
+      "beta": "1.0.0"
     },
     "updated": {
-      "beta": "2026-12-18T18:51:56.000Z"
+      "beta": "2026-12-19T18:17:14.442Z"
     }
   },
-  "cloudfy-inventario": {
-    "name": "Inventário inteligente",
+  "qook-financeiro": {
+    "name": "Qook Financeiro",
     "channels": {
-      "beta": "0.1.1"
+      "beta": "1.0.0"
     },
     "updated": {
-      "beta": "2026-12-15T15:53:37.000Z"
+      "beta": "2026-12-19T18:17:14.484Z"
     }
   },
-  "cloudfy-nfce-pendentes": {
-    "name": "NFC-e — Cupons pendentes",
+  "qook-fiscal": {
+    "name": "Qook Fiscal",
     "channels": {
-      "beta": "0.2.1"
+      "beta": "1.0.0"
     },
     "updated": {
-      "beta": "2026-12-19T15:32:52.000Z"
+      "beta": "2026-12-19T18:17:14.525Z"
     }
   },
-  "cloudfy-precos-multiloja": {
-    "name": "Alterar preços multiloja em lote",
+  "qook-produtos": {
+    "name": "Qook Produtos",
     "channels": {
-      "beta": "0.2.0"
+      "beta": "1.0.0"
     },
     "updated": {
-      "beta": "2026-12-14T04:04:37.000Z"
+      "beta": "2026-12-19T18:17:14.608Z"
     }
   },
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "1.3.0"
+      "manager": "2.0.0"
     },
     "updated": {
-      "manager": "2026-12-19T15:09:38.000Z"
+      "manager": "2026-12-19T18:18:01.975Z"
     }
   }
 }

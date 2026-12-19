@@ -37,21 +37,22 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - **O Q branco não apareceu.** No painel do Tampermonkey, confirme que o gerenciador está habilitado no mesmo perfil do Chrome. Recarregue o sistema e tente a opção **Abrir Qook Tools**.
 - **A ferramenta aparece como Não detectada.** Confira se está habilitada no Tampermonkey. Se você já usava uma versão antiga, verifique as atualizações da extensão e pressione **F5**.
 
-## Ferramentas e versões
+## Pacotes
 
-| Ferramenta | Produção | Beta |
+Para uma instalação nova, comece pelo **Qook Interface Beta** e pelo **Qook Dashboard Beta**. Para a Pesquisa de Cupons, instale também o **Qook Auditoria Beta**. O Core acompanha os pacotes. Cada instalação é independente. A diferença entre Produção e Beta continua sendo por pacote.
+
+| Pacote | Produção | Beta |
 | --- | --- | --- |
-| Qook Tools Manager | 1.3.0 | — |
-| Auditor de Praça | 1.5.1 | 1.6.2 |
-| Qook Interface | 1.0.0 | 1.2.1 |
-| Clientes em lote | — | 2.0.1 |
-| Insumos vs. Produtos | — | 0.1.4 |
-| Entrada de mercadorias | — | 0.1.0 |
-| Inventário inteligente | — | 0.1.1 |
-| NFC-e — Cupons pendentes | — | 0.2.1 |
-| Conciliador bancário | — | 1.8.0 |
-| Alterar preços multiloja em lote | — | 0.2.0 |
-| Cópia rápida de produto | — | 0.2.0 |
+| Qook Interface | Paginação original do pacote | Menu lateral, favoritos, recentes, paginação e expansão de grupos |
+| Qook Dashboard | — | Painel Clean, calendário, filiais, indicadores, CMC e projeções |
+| Qook Produtos | — | Cópia de produto, preços multiloja e Insumos vs. Produtos |
+| Qook Clientes | — | Clientes em lote e Excel |
+| Qook Estoque | — | Inventário e entrada de mercadorias |
+| Qook Financeiro | — | Conciliador bancário |
+| Qook Fiscal | — | NFC-e e cupons pendentes |
+| Qook Auditoria | Auditor de Praça estável | Auditor de Praça e Pesquisa de Cupons |
+
+Na migração, desative os antigos avulsos e os dois scripts externos no Tampermonkey. Atualize o Interface e instale os pacotes desejados. Os arquivos antigos continuam disponíveis para compatibilidade. As versões publicadas ficam em [catalog.json](catalog.json).
 
 ### Qook Tools Manager
 
@@ -62,18 +63,11 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Mostra as versões em uso e disponíveis por canal. Ao expandir uma ferramenta, você pode consultar o histórico ou reinstalá-la.
 - Compartilha a consulta entre abas por 15 minutos. Em sessões contínuas, verifica novamente após 120 minutos. **Verificar atualizações** faz uma consulta imediata.
 
-### Qook Interface
+### Qook Dashboard (Beta)
 
-Escolha um canal para o pacote inteiro no Manager. Os dois canais têm versões independentes.
+O painel inicial combina a apresentação do Painel Clean e os indicadores antes distribuídos no script de menu. O histórico usa a referência escolhida na Cloudfy, sem exceções fixas por loja ou data. As projeções são estimativas. Quando precisa de histórico, o painel abre uma página auxiliar invisível da própria Cloudfy para ler gráficos e selecionar datas e filiais, uma consulta por vez. Sair do painel interrompe esse carregamento. As metas são locais ao navegador.
 
-| Função | Produção | Beta |
-| --- | --- | --- |
-| Linhas por página | Paginação estável (1.1.1) | Paginação ampliada (1.2.0) |
-| Menu lateral por clique | Original da Cloudfy | Menu lateral 0.3.2 com prioridade para o menu externo |
-| Grupos de produtos | Original da Cloudfy | Expansão automática 0.1.0 |
-| Pesquisa de cupons | Original da Cloudfy | Mesa, pedido, clientes atendidos, hora, filial atual, pagamentos e intervalos maiores |
-
-**Compatibilidade com os scripts externos.** A beta reconhece a folha de estilos do Qook | Menu lateral 1.9.8 e deixa a navegação por conta dele, independentemente da ordem de carregamento. Abaixo de 960 px vale o comportamento do script externo e da Cloudfy. O Qook | Painel Clean 2.2.3 sozinho mantém o menu interno por clique. Após ativar ou desativar um script externo no Tampermonkey, recarregue a página. Mantenha desativada a antiga instalação avulsa do menu do repositório.
+### Pesquisa de Cupons (Qook Auditoria Beta)
 
 Na **Pesquisa de cupons** (H02SF0108C), intervalos maiores que sete dias são consultados em blocos sequenciais de até sete dias. Os filtros são enviados em cada bloco. Se a consulta falhar ou for cancelada, a lista anterior é mantida. A coluna Filial identifica a sessão atual. A pesquisa continua restrita a essa filial.
 
@@ -81,13 +75,7 @@ A indicação de pagamento misto conta as formas distintas na descrição da lis
 
 Na lupa, mesa/comanda, data e hora e promoção começam visíveis. Os horários originais são preservados. A hora isolada com segundos aparece apenas na grade principal.
 
-**Migração de quem usa os scripts avulsos**
-
-1. Atualize o Qook Tools Manager e pressione F5. Clique em **Verificar atualizações** e localize **Qook Interface**.
-2. Para manter as três funções, selecione **Beta**, clique em **Instalar** e confirme no Tampermonkey.
-3. Pressione F5 e confira a versão em uso no Manager. Durante a transição, a primeira cópia de cada função que iniciar assume a execução.
-4. Desative no Tampermonkey as instalações avulsas de **Menu lateral**, **Linhas por página** e **Grupos de produtos expandidos**, inclusive cópias em outros canais. Mantenha o Manager e o Qook Interface ativos. Pressione F5 novamente.
-5. Confira o menu, a paginação e os grupos. Você pode manter os avulsos desativados para voltar atrás ou removê-los após conferir.
+### Qook Interface
 
 #### Linhas por página
 
@@ -100,9 +88,7 @@ Na lupa, mesa/comanda, data e hora e promoção começam visíveis. Os horários
 
 #### Menu lateral (Beta)
 
-- Clique em uma categoria para abrir o painel à direita. Clique novamente ou fora do menu para fechar. O cabeçalho do painel e a categoria aberta seguem a cor escolhida na engrenagem da Cloudfy. Os grupos permanecem juntos. Em telas estreitas ou com a barra compacta, a navegação original continua ativa.
-- A partir de oito opções, a busca aceita partes do nome da tela e do grupo, com ou sem acentos. Enter na busca abre o primeiro resultado.
-- Use Enter ou Espaço na categoria para abrir, ↑ e ↓ para percorrer opções e Esc para limpar a busca ou fechar.
+Em telas a partir de 960 px com suporte a popover, passe o mouse ou clique para abrir as opções. Use a estrela para fixar um atalho e **Recentes** para voltar às últimas telas. Esc fecha o submenu. Os atalhos são locais ao navegador.
 
 ### Auditor de Praça
 
@@ -191,3 +177,9 @@ Em **Produtos → Manutenção de produtos**, abra **Copiar**. O nome original a
 3. Salve o trabalho em andamento e pressione **F5**. Confira a coluna **Em uso**.
 
 Cada perfil do navegador guarda sua preferência por ferramenta. Cópias antigas ou desativadas podem aparecer como **Não detectada**.
+
+## Manutenção
+
+Edite as fontes em `modules/` e os recursos compartilhados em `core/`. A composição e as versões ficam em `.github/interface.mjs`. Suba a versão de cada canal afetado. A produção do Interface 1.0.0 permanece congelada. O Manager tem fonte própria em `manager/`.
+
+Execute `node .github/catalog.mjs` e `node tests/packages.mjs` na raiz. Inclua os instaladores gerados em beta e scripts no mesmo commit das fontes e do catálogo. O fluxo existente do GitHub Actions publica automaticamente apenas o catálogo e os instaladores do Interface. Os arquivos `cloudfy-*.user.js` são avulsos legados fora do catálogo.

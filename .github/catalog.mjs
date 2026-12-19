@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-import { buildInterface, retired } from './interface.mjs';
+import { buildInterface } from './interface.mjs';
 buildInterface();
 const catalog = {};
 // O checkout do Actions é raso. Consulte o histórico para datar cada arquivo.
@@ -15,7 +15,7 @@ for (const channel of ['scripts', 'beta', 'manager']) {
   for (const file of readdirSync(channel).sort()) {
     if (!file.endsWith('.user.js')) continue;
     const id = file.slice(0, -8);
-    if (retired.has(id)) continue;
+    if (!id.startsWith("qook-")) continue;
     const path = channel + '/' + file;
     const url = 'https://raw.githubusercontent.com/victorgtitan/qook-tools/main/' + path;
     execFileSync('node', ['--check', path]);

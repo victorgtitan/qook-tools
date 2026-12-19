@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      1.3.0
+// @version      2.0.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -16,26 +16,28 @@
 (() => {
   'use strict';
   const base = 'https://raw.githubusercontent.com/victorgtitan/qook-tools/main/';
-  const cacheKey = 'qook.catalog.v3';
+  const cacheKey = 'qook.catalog.v4';
   const minute = 60000;
   const labels = { scripts: 'Produção', beta: 'Beta', manager: 'Produção' };
-  const legacyInterface = {
-    'cloudfy-menu-lateral': 'Menu lateral',
-    'cloudfy-linhas-por-pagina': 'Linhas por página',
-    'cloudfy-grupos-abertos': 'Grupos de produtos expandidos'
+  const legacy = {
+    'qook-interface':['menu-lateral','linhas-por-pagina','grupos-abertos'],
+    'qook-auditoria':['auditoria-praca','pesquisa-cupons'],
+    'qook-produtos':['copia-produto','precos-multiloja','insumos-produtos'],
+    'qook-clientes':['clientes-lote'],
+    'qook-estoque':['inventario','entrada-mercadorias'],
+    'qook-financeiro':['conciliador-bancario'],
+    'qook-fiscal':['nfce-pendentes']
   };
   const tools = {
-    'qook-interface': ['Interface e navegação', 'Produção inclui paginação. Beta inclui paginação ampliada, menu lateral e grupos expandidos.'],
-    'cloudfy-copia-produto': ['Cadastros e preços', 'Ajusta preço, referência, unidade e grupo ao copiar um produto.'],
-    'cloudfy-precos-multiloja': ['Cadastros e preços', 'Altera preços e venda no PDV por filial.'],
-    'cloudfy-clientes-lote': ['Cadastros e preços', 'Altera o tipo de cliente e as condições de venda a prazo.'],
-    'cloudfy-nfce-pendentes': ['Operação e financeiro', 'Abre a correção de cupons pendentes e consulta o XML disponível.'],
-    'cloudfy-insumos-produtos': ['Operação e financeiro', 'Mostra quantidades, rendimento e custos da ficha técnica e exporta para Excel.'],
-    'cloudfy-entrada-mercadorias': ['Operação e financeiro', 'Calcula o fator de conversão pela quantidade recebida em estoque.'],
-    'cloudfy-inventario': ['Operação e financeiro', 'Conta produtos, calcula divergências e revisa o estoque antes de movimentar.'],
-    'cloudfy-auditoria-praca': ['Operação e financeiro', 'Confere produtos, pastas e vínculos com ilhas de impressão.'],
-    'cloudfy-conciliador-bancario': ['Operação e financeiro', 'Agrupa lançamentos e sugere títulos para conciliação.'],
-    'qook-tools': ['Gerenciamento', 'Gerencia instalações, canais e atualizações.']
+    'qook-interface':['Navegação e indicadores','Paginação. A Beta inclui o novo menu, favoritos, recentes e grupos expandidos.'],
+    'qook-dashboard':['Navegação e indicadores','Painel Clean, filiais, comparativos, projeções e metas de CMC.'],
+    'qook-produtos':['Cadastros','Cópia rápida, preços multiloja e relatório de insumos por produto.'],
+    'qook-clientes':['Cadastros','Edição em lote, venda a prazo e importação de clientes por Excel.'],
+    'qook-estoque':['Operação','Inventário e conversão de quantidades na entrada de mercadorias.'],
+    'qook-auditoria':['Operação','Auditor de Praça. Na Beta, Pesquisa de Cupons e conferência de pagamentos.'],
+    'qook-financeiro':['Financeiro e fiscal','Conciliador bancário com agrupamento, pesquisa e seleção de PIX.'],
+    'qook-fiscal':['Financeiro e fiscal','Correção de NFC-e e consulta de XML para cupons pendentes.'],
+    'qook-tools':['Gerenciamento','Instalações, canais e atualizações dos pacotes Qook.']
   };
   function updated(tool, channel) {
     const dates = tool.updated || {};
@@ -206,16 +208,10 @@
       details.open = expanded.has(id);
       node(details, 'summary', tool.name);
       node(details.parentElement, 'small', subtitle, 'subtitle');
-      if (id === 'qook-interface') {
-        const legacy = Object.keys(legacyInterface).filter(key => installed.has(key));
-        if (legacy.length) {
-          const message = current
-            ? 'Desative os avulsos no Tampermonkey e pressione F5 para usar apenas o canal escolhido.'
-            : 'Instale o pacote antes de desativar os avulsos. Para manter as três funções, escolha Beta.';
-          node(details.parentElement, 'small', 'Avulsos detectados — ' +
-            legacy.map(key => legacyInterface[key]).join(', ') + '. ' + message, 'warn');
-        }
-      }
+      const old=(legacy[id]||[]).filter(key=>installed.has('cloudfy-'+key));
+      if(old.length) node(details.parentElement,'small','Desative os avulsos no Tampermonkey e recarregue a página. Detectados — '+old.join(', '),'warn');
+      if(id==='qook-auditoria' && installed.get('qook-interface')?.beta && newer('2.0.0',installed.get('qook-interface').beta.version))
+        node(details.parentElement,'small','Atualize o Interface antes de instalar a Pesquisa de Cupons pelo Auditoria.','warn');
       for (const channel of channels) {
         const path = channel + '/' + id + '.user.js';
         const line = node(details, 'div', labels[channel] + ' ' + tool.channels[channel] + ' · ' + updated(tool, channel) +
