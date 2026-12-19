@@ -43,7 +43,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | --- | --- | --- |
 | Qook Tools Manager | 1.3.0 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
-| Qook Interface | 1.0.0 | 1.1.1 |
+| Qook Interface | 1.0.0 | 1.2.0 |
 | Clientes em lote | — | 2.0.1 |
 | Insumos vs. Produtos | — | 0.1.4 |
 | Entrada de mercadorias | — | 0.1.0 |
@@ -71,6 +71,13 @@ Escolha um canal para o pacote inteiro no Manager. Os dois canais têm versões 
 | Linhas por página | Paginação estável (1.1.1) | Paginação ampliada (1.2.0) |
 | Menu lateral por clique | Original da Cloudfy | Menu lateral 0.3.1 |
 | Grupos de produtos | Original da Cloudfy | Expansão automática 0.1.0 |
+| Pesquisa de cupons | Original da Cloudfy | Mesa, pedido, clientes atendidos, hora, filial atual, pagamentos e intervalos maiores |
+
+Na **Pesquisa de cupons** (H02SF0108C), intervalos maiores que sete dias são consultados em blocos sequenciais de até sete dias. Os filtros são enviados em cada bloco. Se a consulta falhar ou for cancelada, a lista anterior é mantida. A coluna Filial identifica a sessão atual. A pesquisa continua restrita a essa filial.
+
+A indicação de pagamento misto conta as formas distintas na descrição da lista. Para conferir o total menos os pagamentos, use **Conferir pagamentos** na página ou em todos os filtrados. É feita uma consulta por cupom fechado. O traço indica que ainda não houve conferência. Cupons excluídos ficam fora do cálculo e respostas ausentes ou ambíguas ficam sem confirmação. A diferença aritmética requer conferência de troco e outras particularidades da venda.
+
+Na lupa, mesa/comanda, data e hora e promoção começam visíveis. Os horários originais são preservados. A hora isolada com segundos aparece apenas na grade principal.
 
 **Migração de quem usa os scripts avulsos**
 
