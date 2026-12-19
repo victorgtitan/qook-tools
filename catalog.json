@@ -14,11 +14,11 @@
     "name": "Qook Interface",
     "channels": {
       "scripts": "1.0.0",
-      "beta": "1.1.0"
+      "beta": "1.1.1"
     },
     "updated": {
       "scripts": "2026-12-19T15:09:38.000Z",
-      "beta": "2026-12-19T16:14:22.470Z"
+      "beta": "2026-12-19T16:16:12.160Z"
     }
   },
   "cloudfy-clientes-lote": {
