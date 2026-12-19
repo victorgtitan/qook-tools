@@ -43,7 +43,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | --- | --- | --- |
 | Qook Tools Manager | 1.2.4 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
-| Menu lateral | — | 0.3.0 |
+| Menu lateral | — | 0.3.1 |
 | Linhas por página | 1.1.1 | 1.2.0 |
 | Clientes em lote | — | 2.0.1 |
 | Insumos vs. Produtos | — | 0.1.4 |
@@ -65,9 +65,9 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 ### Menu lateral
 
-- Passe o mouse sobre uma categoria para abrir o painel à direita. A faixa azul identifica a categoria da tela atual. Os grupos permanecem juntos. Em telas estreitas ou com a barra compacta, a navegação original continua ativa.
+- Clique em uma categoria para abrir o painel à direita. Clique novamente ou fora do menu para fechar. O cabeçalho do painel e a categoria aberta seguem a cor escolhida na engrenagem da Cloudfy. Os grupos permanecem juntos. Em telas estreitas ou com a barra compacta, a navegação original continua ativa.
 - A partir de oito opções, a busca aceita partes do nome da tela e do grupo, com ou sem acentos. Enter na busca abre o primeiro resultado.
-- Use → na categoria para abrir, ↑ e ↓ para percorrer opções e Esc para limpar a busca ou fechar. O painel também fecha ao sair com o mouse.
+- Use Enter ou Espaço na categoria para abrir, ↑ e ↓ para percorrer opções e Esc para limpar a busca ou fechar. O painel também fecha ao sair com o mouse.
 
 ### Auditor de Praça
 
