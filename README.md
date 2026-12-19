@@ -88,7 +88,7 @@ Na lupa, mesa/comanda, data e hora e promoção começam visíveis. Os horários
 
 #### Menu lateral (Beta)
 
-Em telas a partir de 960 px com suporte a popover, passe o mouse ou clique para abrir as opções. Use a estrela para fixar um atalho e **Recentes** para voltar às últimas telas. Esc fecha o submenu. Os atalhos são locais ao navegador.
+Em telas a partir de 960 px com suporte a popover, passe o mouse ou clique para abrir as opções. Use a estrela para fixar um atalho e **Recentes** para voltar às últimas telas. A ordem segue a Cloudfy. Nos menus com oito ou mais opções, a busca aceita palavras do grupo e da opção, mesmo sem acentos. Enter abre o primeiro resultado. Esc limpa a busca e, com o campo vazio, fecha o submenu. Os atalhos são locais ao navegador.
 
 ### Auditor de Praça
 

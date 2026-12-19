@@ -44,3 +44,26 @@ for(const css of ['dashboard/financeiro','dashboard/clean','interface/menu']){
   assert.equal(source.split('{').length,source.split('}').length,css);
 }
 assert.match(read('modules/dashboard/paineis.js'),/function qxOrder\(/);
+
+// A busca deve preservar os nós nativos, inclusive sob grupos aninhados.
+const menu=read('modules/interface/menu.js');
+assert.doesNotMatch(menu,/alphabetize|ul\.append\(li\)/);
+const filter=vm.runInNewContext(menu.slice(menu.indexOf('const title='),menu.indexOf('function prepareSearch'))+'\nfilterMenu');
+function item(text,children){
+  const a={textContent:text};
+  return {
+    classList:{contains:()=>false,toggle(key,state){this.filtered=state}},
+    querySelector:selector=>selector===':scope > a'?a:children&&{children}
+  };
+}
+const sub=[item('Vendas'),item('Compras')];
+const panel={children:[item('Turnos'),item('Relatórios',sub),item('Caixa')]};
+const labels=term=>Array.from(filter(panel,term),a=>a.textContent);
+assert.deepEqual(labels('compra RELATORIOS'),['Compras']);
+assert.equal(panel.children[1].classList.filtered,false);
+assert.equal(sub[0].classList.filtered,true);
+assert.deepEqual(labels('relatorios'),['Vendas','Compras']);
+assert.deepEqual(labels('ausente'),[]);
+assert.deepEqual(labels(''),['Turnos','Vendas','Compras','Caixa']);
+assert.ok([...panel.children,...sub].every(li=>!li.classList.filtered));
+console.log('Pesquisa, subgrupos e ordem nativa OK');
