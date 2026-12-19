@@ -48,7 +48,7 @@ Para uma instalação nova, comece pelo **Qook Interface Beta** e pelo **Qook Da
 | Qook Produtos | — | Cópia de produto, preços multiloja e Insumos vs. Produtos |
 | Qook Clientes | — | Clientes em lote e Excel |
 | Qook Estoque | — | Inventário e entrada de mercadorias |
-| Qook Financeiro | — | Conciliador bancário |
+| Qook Financeiro | — | Conciliador bancário com agrupadores e taxa esperada de PIX |
 | Qook Fiscal | — | NFC-e e cupons pendentes |
 | Qook Auditoria | Auditor de Praça estável | Auditor de Praça e Pesquisa de Cupons |
 
@@ -185,3 +185,9 @@ Cada perfil do navegador guarda sua preferência por ferramenta. Cópias antigas
 Edite as fontes em `modules/` e os recursos compartilhados em `core/`. A composição e as versões ficam em `.github/interface.mjs`. Suba a versão de cada canal afetado. A produção do Interface 1.0.0 permanece congelada. O Manager tem fonte própria em `manager/`.
 
 Execute `node .github/catalog.mjs` e `node tests/packages.mjs` na raiz. Inclua os instaladores gerados em beta e scripts no mesmo commit das fontes e do catálogo. O fluxo existente do GitHub Actions publica automaticamente apenas o catálogo e os instaladores do Interface. Os arquivos `cloudfy-*.user.js` são avulsos legados fora do catálogo.
+
+### Qook Financeiro · Beta 1.1.0
+
+Em **Extrato bancário → Parâmetros**, configure os nomes e as palavras-chave dos agrupadores. Separe expressões com vírgulas. A seleção por dia respeita os filtros. As preferências ficam no navegador por usuário, empresa, filial e conta identificados pela Cloudfy.
+
+A taxa esperada começa em 0% e vale apenas para créditos do primeiro grupo (PIX). Para sugestões agrupadas, o cálculo considera a soma bruta dos títulos do dia e arredonda a taxa uma vez. Com 3%, R$ 100,00 correspondem a R$ 97,00 líquidos, com tolerância de R$ 0,01 para mais ou para menos. **Conciliar com diferença** usa a ação da Cloudfy após confirmação pelo usuário. A estimativa não cadastra uma tarifa separada.

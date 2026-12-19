@@ -7,7 +7,7 @@ export const packages=[
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
-  ['financeiro','Financeiro','1.0.0',['conciliador-bancario']],
+  ['financeiro','Financeiro','1.1.0',['conciliador-bancario']],
   ['fiscal','Fiscal','1.0.0',['nfce-pendentes']],
   ['auditoria','Auditoria','1.0.0',['auditoria-praca','pesquisa-cupons']],
   ['auditoria','Auditoria','1.0.0',['auditoria-praca-estavel'],'scripts']
@@ -57,7 +57,7 @@ export function buildInterface(){
 if(window.top!==window.self)return;
 ${read('core/runtime.js')}
 ${read('core/loader.js')}
-${['dashboard','interface'].includes(group)?read('core/dom.js')+'\n'+read('core/theme.js'):''}
+${['dashboard','interface','financeiro'].includes(group)?read('core/dom.js')+'\n'+read('core/theme.js'):''}
 install('${id}','${channel}',mount=>{
 ${parts.join('\n')}
 });

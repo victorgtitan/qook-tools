@@ -38,6 +38,136 @@
     return raw && Number.isFinite(number) ? Math.round(number * 100) : 0;
   }
 
+  const defaults = () => ({ bps: 0, groups: [{ name: 'PIX', terms: ['PIX'] }] });
+  let prefs = defaults();
+
+  function validatePrefs(value) {
+    if (!Number.isInteger(value?.bps) || value.bps < 0 || value.bps >= 10000 ||
+        !Array.isArray(value.groups) || !value.groups.length) throw Error('Confira a taxa e os agrupadores.');
+    const names = new Set();
+    for (const { name, terms } of value.groups) {
+      if (typeof name !== 'string' || !normalize(name) || names.has(normalize(name)) ||
+          !Array.isArray(terms) || !terms.length || terms.some(term => typeof term !== 'string' || !normalize(term)))
+        throw Error('Use nomes distintos e ao menos uma palavra-chave por grupo.');
+      names.add(normalize(name));
+    }
+    return value;
+  }
+
+  function readPrefs(key) {
+    try { return validatePrefs(JSON.parse(localStorage.getItem(key))); }
+    catch { return defaults(); }
+  }
+
+  function matchesGroup(text, group) {
+    const words = value => normalize(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const history = ' ' + words(text) + ' ';
+    return group.terms.some(term => words(term) && history.includes(' ' + words(term) + ' '));
+  }
+
+  function pixRate(movement) {
+    return movement?.FI022_VC_SINAL === 'C' && matchesGroup(movement.FI022_VC_HIST, prefs.groups[0]) ? prefs.bps : 0;
+  }
+
+  function pixTitle(name) {
+    return matchesGroup(name, prefs.groups[0]) || /\bpix\b/.test(normalize(name));
+  }
+
+  // A diferença nativa é bruta. Apenas a busca compara o líquido com o extrato.
+  function compareAmounts(amount, target, bps) {
+    const fee = Math.round(amount * bps / 10000);
+    const difference = amount - target;
+    return { difference, fee, residual: difference - fee };
+  }
+
+  function grossRange(value, bps) {
+    const factor = 10000 / (10000 - bps);
+    return [Math.max(1, Math.ceil((value - TOLERANCIA_CENTAVOS - .5) * factor)),
+      Math.floor((value + TOLERANCIA_CENTAVOS + .5) * factor)];
+  }
+
+  function* indexedMatches(index, sign, value, bps) {
+    if (!index) return;
+    const [low, high] = grossRange(value, bps);
+    for (let amount = low; amount <= high; amount++) {
+      const rows = index.get(sign + ':' + amount);
+      if (!rows || amount === value) continue;
+      const match = compareAmounts(amount, value, bps);
+      if (Math.abs(match.residual) > TOLERANCIA_CENTAVOS) continue;
+      for (const row of rows) {
+        if (!bps || pixTitle(row.FI030_VC_LANC)) yield { row, amount, ...match };
+      }
+    }
+  }
+
+  function editPreferences(key, save) {
+    const dialog = element('dialog', 'qb-settings');
+    dialog.setAttribute('aria-label', 'Parâmetros do extrato');
+    const form = element('form');
+    const rows = element('div');
+    function field(label, value) {
+      const wrap = element('label', null, label);
+      const input = element('input', 'md-input');
+      input.required = true;
+      input.value = value;
+      wrap.append(input);
+      return { wrap, input };
+    }
+    const rate = field('Taxa esperada de PIX (%)', (prefs.bps / 100).toFixed(2).replace('.', ','));
+    rate.input.inputMode = 'decimal';
+    function addRow(group, pix) {
+      const row = element('div', 'qb-rule');
+      const name = field(pix ? 'Nome do grupo PIX' : 'Nome do grupo', group.name);
+      const terms = field('Palavras-chave do extrato', group.terms.join(', '));
+      row.append(name.wrap, terms.wrap);
+      if (!pix) {
+        const remove = button('Remover');
+        remove.onclick = () => row.remove();
+        row.append(remove);
+      }
+      rows.append(row);
+      return name.input;
+    }
+    prefs.groups.forEach((group, i) => addRow(group, i === 0));
+    const add = button('+ Agrupador');
+    add.onclick = () => addRow({ name: '', terms: [] }, false).focus();
+    const cancel = button('Cancelar');
+    cancel.onclick = () => dialog.close();
+    const submit = button('Salvar', 'md-btn qb-save');
+    submit.type = 'submit';
+    const error = element('p');
+    error.setAttribute('role', 'alert');
+    const footer = element('footer');
+    footer.append(cancel, submit);
+    form.append(element('h3', null, 'Parâmetros do extrato'),
+      element('p', null, 'Configuração desta conta neste navegador. Separe as palavras ou expressões por vírgula.'),
+      rows, add, rate.wrap, element('small', null, 'Só para entradas do primeiro grupo. A tolerância de R$ 0,01 é aplicada após a taxa.'),
+      error, footer);
+    form.onsubmit = event => {
+      event.preventDefault();
+      const raw = rate.input.value.trim();
+      if (!/^\d{1,2}([.,]\d{1,2})?$/.test(raw)) {
+        error.textContent = 'Informe uma taxa de 0 a 99,99%.';
+        return;
+      }
+      const groups = [...rows.children].map(row => {
+        const [name, terms] = row.querySelectorAll('input');
+        return { name: name.value.trim(), terms: terms.value.split(',').map(t => t.trim()).filter(t => /[\p{L}\p{N}]/u.test(t)) };
+      });
+      let next;
+      try { next = validatePrefs({ bps: cents(raw), groups }); }
+      catch (e) { error.textContent = e.message; return; }
+      try { save(key, next); }
+      catch { error.textContent = 'Não foi possível salvar. Confira a conta e o armazenamento do navegador.'; return; }
+      dialog.close();
+    };
+    dialog.append(form);
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    return dialog;
+  }
+
   function dateLabel(value) {
     const date = String(value ?? '');
     return /^\d{8}$/.test(date)
@@ -94,7 +224,7 @@
     }
     let best = null;
     for (const amount of amounts) {
-      const difference = amount - entry.value;
+      const difference = compareAmounts(amount, entry.value, pixRate(entry.movement)).residual;
       if (Math.abs(difference) <= TOLERANCIA_CENTAVOS &&
           (best === null || Math.abs(difference) < Math.abs(best))) best = difference;
     }
@@ -126,16 +256,17 @@
     return input.split(/\s+/).every(term => entry.searchable.includes(term));
   }
 
-  function nearbyTitles(records, bankValue, bankSign) {
+  function nearbyTitles(records, bankValue, bankSign, bps) {
     const movementType = bankSign === 'C' ? '20' : bankSign === 'D' ? '10' : '';
     if (!movementType || !bankValue) return [];
     return (records || []).flatMap(record => {
       if (String(record.FI030_IT_TPMOVTO) !== movementType || String(record.FI021_IT_SITCON) === '20') return [];
       const amount = Math.abs(cents(record.FI030_VL_LANC));
-      const difference = amount - bankValue;
-      return amount && difference && Math.abs(difference) <= TOLERANCIA_CENTAVOS
-        ? [{ record, amount, difference }] : [];
-    }).sort((a, b) => Math.abs(a.difference) - Math.abs(b.difference));
+      if (bps && !pixTitle(record.FI030_VC_LANC)) return [];
+      const { difference, residual, fee } = compareAmounts(amount, bankValue, bps);
+      return amount && difference && Math.abs(residual) <= TOLERANCIA_CENTAVOS
+        ? [{ record, amount, difference, residual, fee }] : [];
+    }).sort((a, b) => Math.abs(a.residual) - Math.abs(b.residual));
   }
 
   function titlesByDay(rows, day, account) {
@@ -159,22 +290,25 @@
     return !titleAccount || titleAccount === '0' || titleAccount === account;
   }
 
-  function pixGroupData(record) {
+  function creditGroupData(record) {
     const movements = record?.LCTOAGRUPADO;
     if (!Array.isArray(movements) || movements.length < 2) return null;
     const date = String(movements[0].FI022_DT_MOVTO ?? '');
     if (!/^\d{8}$/.test(date) || !movements.every(item =>
       String(item.FI022_DT_MOVTO) === date && item.FI022_VC_SINAL === 'C' &&
-      /\bpix\b/.test(normalize(item.FI022_VC_HIST)) && positiveId(item.FI022_NR_SEQMFIS))) return null;
+      positiveId(item.FI022_NR_SEQMFIS))) return null;
+    const rule = prefs.groups.find(group => movements.every(item => matchesGroup(item.FI022_VC_HIST, group)));
+    if (!rule) return null;
+    const bps = rule === prefs.groups[0] ? prefs.bps : 0;
     const value = movements.reduce((sum, item) => sum + Math.abs(cents(item.FI022_VL_MOVTO)), 0);
-    return value ? { date, value, movements } : null;
+    return value ? { date, value, movements, rule, bps } : null;
   }
 
   function positiveId(value) {
     return /^\d+$/.test(String(value ?? '')) && Number(value) > 0;
   }
 
-  function groupedPixTitles(index, group, owners, used, account) {
+  function groupedTitles(index, group, owners, used, account) {
     const linked = new Map();
     for (const movement of group.movements) {
       const owner = owners.get(movement);
@@ -184,8 +318,8 @@
         const id = String(row.FI021_NR_SEQMFIN ?? '');
         if (positiveId(id) && !used.has(id) && row.FI021_VC_SINAL === 'C' &&
             String(row.FI021_IT_SITCON) !== '20' && matchesAccount(row, account) &&
-            amount > 0 && amount === Math.abs(cents(row.FI021_VL_MOVTO))) {
-          linked.set(id, { amount, row });
+            amount > 0 && Math.abs(compareAmounts(Math.abs(cents(row.FI021_VL_MOVTO)), amount, group.bps).residual) <= TOLERANCIA_CENTAVOS) {
+          linked.set(id, { amount: Math.abs(cents(row.FI021_VL_MOVTO)), row });
         }
       }
     }
@@ -194,12 +328,12 @@
     for (const [key, rows] of index) {
       if (!key.startsWith('C:')) continue;
       const amount = Number(key.slice(2));
-      if (amount > group.value + TOLERANCIA_CENTAVOS) continue;
+      if (amount > grossRange(group.value, group.bps)[1]) continue;
       for (const row of rows) {
         const id = String(row.FI021_NR_SEQMFIN ?? '');
         const name = row.FI030_VC_LANC || linked.get(id)?.row.FI021_VC_HIST || '';
         if (positiveId(id) && !used.has(id) && !titles.has(id) &&
-            (/\bpix\b/.test(normalize(name)) || linked.get(id)?.amount === amount)) {
+            ((group.rule === prefs.groups[0] ? pixTitle(name) : matchesGroup(name, group.rule)) || linked.get(id)?.amount === amount)) {
           titles.set(id, { id, amount, row: { ...row, FI030_VC_LANC: name } });
         }
       }
@@ -213,8 +347,8 @@
     return [...titles.values()].sort((a, b) => b.amount - a.amount);
   }
 
-  function findPixCombinations(titles, target) {
-    const limit = target + TOLERANCIA_CENTAVOS;
+  function findCombinations(titles, target, bps) {
+    const [low, limit] = grossRange(target, bps);
     const sums = new Map([[0, [[]]]]);
     let work = 0;
     let incomplete = false;
@@ -239,13 +373,15 @@
       if (incomplete) break;
     }
     const candidates = [];
-    for (let amount = target - TOLERANCIA_CENTAVOS; amount <= limit; amount++) {
+    for (let amount = low; amount <= limit; amount++) {
+      const match = compareAmounts(amount, target, bps);
+      if (Math.abs(match.residual) > TOLERANCIA_CENTAVOS) continue;
       for (const items of sums.get(amount) || []) {
-        if (items.length) candidates.push({ items, amount, difference: amount - target });
+        if (items.length) candidates.push({ items, amount, ...match });
       }
     }
     candidates.sort((a, b) =>
-      Math.abs(a.difference) - Math.abs(b.difference) || a.items.length - b.items.length);
+      Math.abs(a.residual) - Math.abs(b.residual) || a.items.length - b.items.length);
     return { candidates: candidates.slice(0, MAX_COMBINATIONS), incomplete };
   }
 
@@ -296,16 +432,16 @@
 
     function render() {
       const bankValue = Math.abs(cents(scope.VARS?.FI023_VL_MOVTO));
-      const suggestions = nearbyTitles(scope.DP.DP_CONTAS, bankValue, bankSign);
+      const suggestions = nearbyTitles(scope.DP.DP_CONTAS, bankValue, bankSign, mounted?.rateFor(bankValue, bankSign) || 0);
       panel.hidden = !suggestions.length;
       panel.replaceChildren();
       if (!suggestions.length) return;
       panel.append(element('strong', null, 'Valor próximo · Extrato ' + currency.format(bankValue / 100)));
       const list = element('ul', null);
-      for (const { record, amount, difference } of suggestions) {
+      for (const { record, amount, difference, fee } of suggestions) {
         const date = dateLabel(record.FI030_DT_VENC);
         const description = [record.FI030_VC_LANC || 'Título', date, currency.format(amount / 100),
-          adjustment(difference)].filter(Boolean).join(' · ');
+          fee && 'Taxa esperada ' + currency.format(fee / 100), adjustment(difference)].filter(Boolean).join(' · ');
         list.append(element('li', null, description));
       }
       panel.append(list, element('small', null,
@@ -344,7 +480,9 @@
       option.value = value;
       type.append(option);
     }
-    filters.append(search, type);
+    const dropdown = element('div', 'qb-dropdown');
+    dropdown.append(type);
+    filters.append(search, dropdown);
     const selection = element('section', 'qook-bank-selection');
     selection.setAttribute('aria-label', 'Seleção agrupada');
     const selectionText = element('strong','qb-total');
@@ -373,7 +511,8 @@
     lookupStatus.setAttribute('role', 'status');
     const list = element('div', 'qook-bank-list');
     const heading = element('header', 'qb-heading', 'Extrato bancário');
-    heading.append(count);
+    const settings = button('Parâmetros', 'qb-settings-button');
+    heading.append(count, settings);
     tools.append(heading, filters, lookupStatus, list);
     root.append(tools);
     line.before(root);
@@ -406,7 +545,35 @@
     const submittedTitles = new Set();
     let closed = false;
     let counted = false;
-    const collapsed = new Set();
+    let dialog;
+    let storageKey;
+    function accountKey() {
+      const account = scope.VARS?.RS_CONTA_SELECIONADA?.FI020_NR_CONTA;
+      const identity = Qook.identity();
+      return account != null && identity ? 'qook.bank.v1/' + identity + '/' + account : '';
+    }
+    function refreshPrefs() {
+      const key = accountKey();
+      if (key === storageKey) return;
+      dialog?.close();
+      storageKey = key;
+      settings.disabled = !key;
+      prefs = key ? readPrefs(key) : defaults();
+      groupSearch = null;
+      clearDirectAction();
+      draw();
+    }
+    settings.onclick = () => {
+      if (!storageKey || storageKey !== accountKey()) return;
+      dialog = editPreferences(storageKey, (key, next) => {
+        if (key !== accountKey()) throw Error();
+        localStorage.setItem(key, JSON.stringify(next));
+        prefs = next;
+        groupSearch = null;
+        clearDirectAction();
+        draw();
+      });
+    };
     const hidden = new Set([line]);
 
     function bankFilters() {
@@ -422,20 +589,12 @@
     function dateCandidate(entry) {
       const index = titlesCache.get(entry.dateKey);
       if (!index || !isPending(entry) || !entry.value) return null;
-      for (let delta = 1; delta <= TOLERANCIA_CENTAVOS; delta++) {
-        const below = index.get(entry.sign + ':' + (entry.value - delta)) || [];
-        const above = index.get(entry.sign + ':' + (entry.value + delta)) || [];
-        if (below.length && above.length) {
-          return { difference: delta, description: 'Há títulos acima e abaixo do valor do extrato. Confira em Localizar.' };
-        }
-        const matches = below.length ? below : above;
-        if (matches.length) {
-          const difference = below.length ? -delta : delta;
-          return { difference, description: (matches.length === 1 ? matches[0].FI030_VC_LANC || 'Título' : matches.length + ' títulos') +
-            ' · ' + adjustment(difference) + ' · Confira em Localizar.' };
-        }
+      let best = null;
+      for (const match of indexedMatches(index, entry.sign, entry.value, pixRate(entry.movement))) {
+        if (!best || Math.abs(match.residual) < Math.abs(best.residual)) best = match;
       }
-      return null;
+      return best && { difference: best.residual, description:
+        (best.row.FI030_VC_LANC || 'Título') + ' · ' + adjustment(best.difference) + ' · Confira em Localizar.' };
     }
 
     function scheduleTitleLookup() {
@@ -454,12 +613,12 @@
       const active = () => !closed && cache === titlesCache && currentData() && loadedFilters === dataFilters;
       const viewport = list.getBoundingClientRect();
       const days = dayChecks.filter(({ node, key, entries: dayEntries }) => {
-        if (!node.open || !/^\d{8}$/.test(key) || cache.has(key) || failures.has(key)) return false;
+        if (!/^\d{8}$/.test(key) || cache.has(key) || failures.has(key)) return false;
         const rect = node.getBoundingClientRect();
         return rect.bottom > viewport.top && rect.top < viewport.bottom &&
           dayEntries.some(entry => isPending(entry) && candidateDifference(entry) === null);
       });
-      const group = pixGroupData(currentGroup());
+      const group = creditGroupData(currentGroup());
       if (group && !cache.has(group.date) && !failures.has(group.date)) {
         const index = days.findIndex(day => day.key === group.date);
         if (index >= 0) days.splice(index, 1);
@@ -475,7 +634,7 @@
           if (node) {
             const currentViewport = list.getBoundingClientRect();
             const rect = node.getBoundingClientRect();
-            if (!node.isConnected || !node.open || rect.bottom <= currentViewport.top || rect.top >= currentViewport.bottom) continue;
+            if (!node.isConnected || rect.bottom <= currentViewport.top || rect.top >= currentViewport.bottom) continue;
           }
           try {
             const rows = await loadTitlesForDay(main, key);
@@ -511,8 +670,13 @@
       });
     }
 
-    function pixActions(header, group) {
-      const pix = group.entries.filter(entry => isPending(entry) && /\bpix\b/.test(normalize(entry.title)));
+    function groupActions(header, group) {
+      const updates = prefs.groups.map(rule => ruleActions(header, group, rule));
+      return ready => updates.forEach(update => update(ready));
+    }
+
+    function ruleActions(header, group, rule) {
+      const pix = group.entries.filter(entry => isPending(entry) && matchesGroup(entry.title, rule));
       if (!pix.length) return () => {};
       const actions = element('span', 'qb-day-pix');
       header.append(actions);
@@ -539,14 +703,14 @@
         actions.hidden = !rows.length;
         const selected = rows.every(e => e.movement.checked);
         all.disabled = !ready;
-        all.textContent = (selected ? 'Desmarcar PIX' : 'Selecionar todos os PIX') + ' (' + rows.length + ')';
+        all.textContent = (selected ? 'Desmarcar ' : 'Selecionar ') + rule.name + ' (' + rows.length + ')';
         all.title = all.textContent + ' de ' + group.date + ' nos filtros atuais';
         if (received) {
           const count = rows.filter(e => e.sign === 'C').length;
           received.hidden = !count || count === rows.length;
           received.disabled = !ready;
           received.textContent = 'Só recebidos (' + count + ')';
-          received.title = 'Selecionar entradas PIX e desmarcar saídas PIX visíveis de ' + group.date;
+          received.title = 'Selecionar apenas entradas de ' + rule.name + ' em ' + group.date;
         }
       };
     }
@@ -567,9 +731,8 @@
       rendered = [];
       dayChecks = [];
       for (const group of groups.values()) {
-        const day = element('details', 'qook-bank-day');
-        day.open = !collapsed.has(group.key);
-        const header = element('summary');
+        const day = element('section', 'qook-bank-day');
+        const header = element('div', 'qb-day-header');
         const dayCheck = checkbox('Selecionar os lançamentos filtrados de ' + group.date);
         dayCheck.addEventListener('click', event => {
           event.preventDefault();
@@ -578,17 +741,11 @@
           changeChecked(eligible, eligible.some(entry => !entry.movement.checked));
         });
         header.append(dayCheck, element('strong', null, group.date));
-        const updatePix = pixActions(header, group);
-        dayChecks.push({ node: day, key: group.key, check: dayCheck, entries: group.entries, updatePix });
+        const updateActions = groupActions(header, group);
+        dayChecks.push({ node: day, key: group.key, check: dayCheck, entries: group.entries, updateActions });
         header.append(
           element('small', null, group.entries.length === 1 ? '1 lançamento' : group.entries.length + ' lançamentos'));
         day.append(header);
-        day.addEventListener('toggle', () => {
-          if (!day.isConnected) return;
-          if (day.open) collapsed.delete(group.key);
-          else collapsed.add(group.key);
-          scheduleTitleLookup();
-        });
         for (const entry of group.entries) {
           const row = element('div', 'qook-bank-movement');
           const check = checkbox('Agrupar ' + entry.title + ' ' + entry.formatted);
@@ -670,27 +827,30 @@
         row.classList.toggle('qook-bank-near', difference !== null && difference !== 0);
         badge.hidden = difference === null || (items.length > 1 && entry.movement.checked);
         badge.textContent = difference ? 'Valor próximo · ' + currency.format(Math.abs(difference) / 100) : 'Mesmo valor';
+        if (difference !== null && pixRate(entry.movement)) {
+          badge.textContent = 'PIX após taxa' + (difference ? ' · ' + currency.format(Math.abs(difference) / 100) : '');
+        }
         badge.title = nearby?.description || (difference ? adjustment(difference) : '');
       }
       for (const day of dayChecks) {
         const eligible = day.entries.filter(isPending);
         const selected = eligible.filter(entry => entry.movement.checked).length;
         const state = !selected ? 'false' : selected === eligible.length ? 'true' : 'mixed';
-        day.updatePix(ready);
+        day.updateActions(ready);
         markCheckbox(day.check, state, !ready || !eligible.length);
       }
       if (active) scheduleNativeRow();
-      if (pixGroupData(group)) scheduleTitleLookup();
+      if (creditGroupData(group)) scheduleTitleLookup();
     }
 
     function groupedCandidates(record) {
-      const group = pixGroupData(record);
+      const group = creditGroupData(record);
       if (!group) return [];
       const index = titlesCache.get(group.date);
       if (!index) {
         combinationStatus.textContent = failedDates.has(group.date)
           ? 'Não foi possível consultar os títulos deste dia. Confira em Localizar.'
-          : 'Buscando títulos PIX do mesmo dia…';
+          : 'Buscando títulos de ' + group.rule.name + ' do mesmo dia…';
         combinationStatus.hidden = false;
         return [];
       }
@@ -701,16 +861,16 @@
         for (const title of other.FI021 || []) used.add(String(title.FI021_NR_SEQMFIN));
       }
       const account = String(scope.VARS.RS_CONTA_SELECIONADA?.FI020_NR_CONTA ?? '');
-      const titles = groupedPixTitles(index, group, owners, used, account);
-      const key = JSON.stringify([group.date, group.value, titles.map(({ id, amount, row }) =>
+      const titles = groupedTitles(index, group, owners, used, account);
+      const key = JSON.stringify([group.date, group.value, group.bps, titles.map(({ id, amount, row }) =>
         [id, amount, row.FI030_VC_LANC, row.FI030_NR_CONTA])]);
       if (groupSearch?.index !== index || groupSearch.key !== key) {
-        groupSearch = { index, key, ...findPixCombinations(titles, group.value) };
+        groupSearch = { index, key, ...findCombinations(titles, group.value, group.bps) };
       }
       const { candidates, incomplete } = groupSearch;
       combinationStatus.textContent = incomplete
         ? 'Busca limitada pelo volume de títulos. Você pode conferir outras combinações em Localizar.'
-        : candidates.length ? '' : 'Sem correspondência PIX neste dia. Use Localizar ou preencha o formulário abaixo.';
+        : candidates.length ? '' : 'Sem correspondência para ' + group.rule.name + ' neste dia. Use Localizar ou preencha o formulário abaixo.';
       combinationStatus.hidden = !combinationStatus.textContent;
       return candidates.map(candidate => ({
         ...candidate,
@@ -733,8 +893,9 @@
       if (!value || !['C', 'D'].includes(sign) || !/^\d{8}$/.test(date) ||
           !positiveId(movement.FI022_NR_SEQMFIS)) return [];
       const linked = record.FI021 || [];
-      const existingDifference = candidateDifference({ record, value, sign });
-      if (linked.length > 1 || existingDifference === 0) return [];
+      const bps = pixRate(movement);
+      const existingDifference = candidateDifference({ record, value, sign, movement });
+      if (linked.length > 1 || (!bps && existingDifference === 0)) return [];
       const candidates = [];
       const usedIds = new Set();
       for (const other of records) {
@@ -746,9 +907,9 @@
         const id = String(row.FI021_NR_SEQMFIN ?? '');
         if (!positiveId(id) || usedIds.has(id) || submittedTitles.has(id) ||
             candidates.some(item => item.id === id)) return;
-        const difference = amount - value;
-        if (!amount || !difference || Math.abs(difference) > TOLERANCIA_CENTAVOS) return;
-        candidates.push({ id, rows: [row], amount, name: name || 'Título', difference, value, date });
+        const { difference, residual, fee } = compareAmounts(amount, value, bps);
+        if (!amount || !difference || Math.abs(residual) > TOLERANCIA_CENTAVOS) return;
+        candidates.push({ id, rows: [row], amount, name: name || 'Título', difference, residual, fee, value, date });
       }
 
       if (linked.length) {
@@ -759,12 +920,10 @@
         return candidates;
       }
       const index = titlesCache.get(date);
-      for (let delta = 1; index && delta <= TOLERANCIA_CENTAVOS; delta++) {
-        for (const amount of [value - delta, value + delta]) {
-          for (const title of index.get(sign + ':' + amount) || []) add(title, amount, title.FI030_VC_LANC);
-        }
+      for (const { row, amount } of indexedMatches(index, sign, value, bps)) {
+        add(row, amount, row.FI030_VC_LANC);
       }
-      return candidates;
+      return candidates.sort((a, b) => Math.abs(a.residual) - Math.abs(b.residual));
     }
 
     function clearDirectAction() {
@@ -782,7 +941,7 @@
       const grouped = record && record === currentGroup();
       combinationStatus.hidden = true;
       const candidates = !waiting && legacy && typeof scope.onConcilia === 'function' ? directCandidates(record) : [];
-      const previous = directAction?.record === record ? directAction.choose.value : '';
+      const previous = directAction && directAction.record === record ? directAction.choose.value : '';
       if (!legacy || (!candidates.length && !waiting)) {
         clearDirectAction();
         return;
@@ -844,7 +1003,7 @@
         execute.classList.toggle('qook-bank-difference-button', !exact);
         panel.classList.toggle('qb-exact', exact);
         panel.classList.toggle('qb-near', Boolean(picked && !exact));
-        status.textContent = waiting ? 'Enviando…' : !picked ? 'Escolha uma opção' : exact ? 'Mesmo valor' : 'Valor próximo';
+        status.textContent = waiting ? 'Enviando…' : !picked ? 'Escolha uma opção' : picked.fee ? 'PIX com taxa' : exact ? 'Mesmo valor' : 'Valor próximo';
         summary.replaceChildren();
         breakdown.replaceChildren();
         breakdown.hidden = !picked;
@@ -856,6 +1015,13 @@
           const metric = element('div', 'qb-metric');
           metric.append(element('small', null, label), element('strong', null, currency.format(amount / 100)));
           summary.append(metric);
+        }
+        if (picked.fee) {
+          const percent = (prefs.bps / 100).toFixed(2).replace('.', ',');
+          summary.append(element('div', 'qb-adjustment', 'Taxa esperada de ' + percent + '% · ' +
+            currency.format(picked.fee / 100) + ' · Líquido esperado ' +
+            currency.format((picked.amount - picked.fee) / 100) + ' · Desvio ' +
+            currency.format(picked.residual / 100)));
         }
         if (!exact) summary.append(element('div', 'qb-adjustment', adjustment(picked.difference)));
         const titles = grouped ? picked.items : [{ row: picked.rows[0], amount: picked.amount }];
@@ -876,7 +1042,9 @@
         scope.$evalAsync(() => {
           if (active !== record || submitted.has(record) || !currentData()) return;
           const picked = directCandidates(record).find(candidate => candidate.id === selectedId);
-          if (!picked) { renderDirectAction(); return; }
+          const shown = candidates.find(candidate => candidate.id === selectedId);
+          if (!picked || !shown || picked.amount !== shown.amount || picked.value !== shown.value ||
+              picked.fee !== shown.fee || storageKey !== accountKey()) { renderDirectAction(); return; }
           submitted.add(record);
           for (const title of picked.rows) submittedTitles.add(String(title.FI021_NR_SEQMFIN));
           renderDirectAction();
@@ -960,7 +1128,7 @@
         failedDates = new Set();
         lookupStatus.textContent = '';
         counted = true;
-        collapsed.clear();
+        refreshPrefs();
         if (!fresh.includes(scope.LancamentoAgrupado)) scope.LancamentoAgrupado = null;
       }
       const regular = fresh.filter(record => String(record.FI023_NR_CONC) !== '-1');
@@ -1005,6 +1173,7 @@
     draw();
     const stops = [
       scope.$watchCollection('DP_CONC', syncData),
+      scope.$watch('VARS.RS_CONTA_SELECIONADA.FI020_NR_CONTA', refreshPrefs),
       scope.$watchCollection(() => currentGroup()?.LCTOAGRUPADO, updateSelection),
       scope.$watch(bankFilters, () => {
         if (currentData()) return;
@@ -1027,6 +1196,7 @@
       for (const stop of stops) stop();
       stopDestroy();
       clearDirectAction();
+      dialog?.close();
       selection.remove();
       root.remove();
       detailHint.remove();
@@ -1035,9 +1205,19 @@
       detail?.classList.remove('qook-bank-detail', 'qook-bank-group-detail');
     }
     const stopDestroy = scope.$on('$destroy', destroy);
-    return { root, scope, destroy };
+    function rateFor(value, sign) {
+      if (!active || sign !== 'C' || !currentData()) return 0;
+      if (active === currentGroup()) {
+        const group = creditGroupData(active);
+        return group?.value === value ? group.bps : 0;
+      }
+      const item = active.FI022?.[0];
+      return active.FI022?.length === 1 && Math.abs(cents(item.FI022_VL_MOVTO)) === value ? pixRate(item) : 0;
+    }
+    return { root, scope, destroy, rateFor, refreshPrefs };
   }
 
+  syncQookTheme();
   const styles = element('style', null, `
     .qook-bank-layout { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:14px; }
     .qook-bank-layout > * { grid-column:1 / -1; }
@@ -1068,9 +1248,9 @@
     .qook-bank-lookup-status { display:block; color:#805307; font-size:12px; }
     .qook-bank-list { max-height:68vh; overflow:auto; scrollbar-gutter:stable; }
     .qook-bank-day { margin:0 0 6px; border:1px solid #dee5e8; }
-    .qook-bank-day summary { cursor:pointer; padding:6px 8px; background:#f0f4f6; }
-    .qook-bank-day summary small { float:right; color:#526571; }
-    .qook-bank-day summary .qook-bank-check { margin:0 8px; vertical-align:middle; }
+    .qook-bank-day .qb-day-header { padding:6px 8px; background:#f0f4f6; }
+    .qook-bank-day .qb-day-header small { float:right; color:#526571; }
+    .qook-bank-day .qb-day-header .qook-bank-check { margin:0 8px; vertical-align:middle; }
     .qook-bank-check {
       position:relative; display:inline-block; flex:none; width:18px; height:18px;
       box-sizing:border-box; border:2px solid #757575; border-radius:2px;
@@ -1129,13 +1309,10 @@
     .qook-bank-lookup-status:not(:empty){padding:0 14px 8px}
     .qook-bank-list {scrollbar-gutter:auto;overscroll-behavior:contain}
     .qook-bank-day {margin:0;border:none}
-    .qook-bank-day summary {display:flex;align-items:center;gap:10px;list-style:none;background:#edf2f5;
+    .qook-bank-day .qb-day-header {display:flex;align-items:center;gap:10px;list-style:none;background:#edf2f5;
       padding:9px 14px;color:#354c58;border-block:1px solid #dfe7eb;position:sticky;top:0;z-index:2}
-    .qook-bank-day summary::-webkit-details-marker {display:none}
-    .qook-bank-day summary .qook-bank-check{margin:0}
-    .qook-bank-day summary small{margin-left:auto;font-size:12px}
-    .qook-bank-day summary:after {content:'';width:7px;height:7px;border:solid #607d8b;border-width:0 2px 2px 0;transform:rotate(-45deg);margin-right:3px}
-    .qook-bank-day[open] summary:after{transform:rotate(45deg);margin-top:-4px}
+    .qook-bank-day .qb-day-header .qook-bank-check{margin:0}
+    .qook-bank-day .qb-day-header small{margin-left:auto;font-size:12px}
     .qook-bank-movement {grid-template-columns:18px minmax(0,1fr) auto;gap:10px;padding:0 14px;min-height:39px;font-size:13px}
     .qook-bank-movement-button {padding:6px 0;justify-content:space-between}
     .qook-bank-movement .qook-bank-match-label {font-size:11px;background:#dbf1df;border-radius:3px;padding:2px 6px}
@@ -1196,7 +1373,7 @@
     .qook-bank-layout .qook-bank-list .qook-bank-movement.qb-selected {background:#f1f8f8;box-shadow:inset 2px 0 #009688}
     .qook-bank-layout .qook-bank-list .qook-bank-movement:hover {background:#f4f7f9;outline:0}
     .qook-bank-layout .qook-bank-list .qook-bank-movement.qook-bank-active:not(.qb-selected) {background:#eff6fb;box-shadow:inset 2px 0 #2586bf}
-    .qook-bank-layout .qook-bank-day summary {padding:7px 14px;background:#f3f5f6;font-size:13px;flex-wrap:wrap;row-gap:4px}
+    .qook-bank-layout .qook-bank-day .qb-day-header {padding:7px 14px;background:#f3f5f6;font-size:13px;flex-wrap:wrap;row-gap:4px}
     .qook-bank-day .qb-day-pix {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-left:auto}
     .qook-bank-day .qb-day-pix [hidden],.qook-bank-day .qb-day-pix[hidden] {display:none}
     .qook-bank-day .qb-pix-action {background:none;border:0;padding:2px;color:#12628b;font:500 12px/18px Roboto,Arial,sans-serif;cursor:pointer}
@@ -1208,6 +1385,33 @@
     .qook-bank-layout .qook-bank-debit,.qook-bank-layout .qook-bank-credit {font-weight:500;min-width:112px}
     .qook-bank-detail .qook-bank-direct-difference {box-shadow:none}
     .qook-bank-detail .qook-bank-direct-difference .qb-heading {background:#f3f6f7;color:#455a64}
+    .qook-bank-layout .qb-heading,.qb-settings .qb-save {background:var(--qook-theme);color:var(--qook-contrast);font-size:15px;flex-wrap:wrap}
+    .qook-bank-layout .qb-heading :is(.qook-bank-count,.qb-selection-label,.qb-clear) {color:inherit}
+    .qook-bank-layout .qook-bank-selection .qb-heading .qb-selection-label {font-size:15px;color:inherit}
+    .qook-bank-layout .qb-heading .qook-bank-count {margin-left:auto}
+    .qook-bank-layout .qb-settings-button {border:1px solid currentColor;color:inherit;background:none;font:500 12px Roboto,Arial,sans-serif;cursor:pointer;padding:5px 9px;border-radius:3px}
+    .qook-bank-layout .qb-settings-button:disabled {opacity:.6;cursor:default}
+    .qook-bank-layout .qb-day-header strong,.qook-bank-layout .qook-bank-movement,.qook-bank-layout :is(.qook-bank-debit,.qook-bank-credit,.qb-info) {font-size:14px}
+    .qook-bank-layout .qb-total {font-size:20px}
+    .qook-bank-layout .qb-title {font-size:14px}
+    .qook-bank-layout .qb-metric strong {font-size:clamp(15px,1.1vw + 1px,20px)}
+    .qook-bank-layout .qook-bank-list .qook-bank-movement:is(.qb-selected,.qook-bank-active:not(.qb-selected)) {background:var(--qook-tint);box-shadow:inset 2px 0 var(--qook-theme)}
+    .qook-bank-layout .qook-bank-day .qb-day-header {background:var(--qook-soft);color:var(--qook-ink)}
+    .qook-bank-layout :is(.qb-pix-action,.qb-review,.qook-bank-credit,.qb-total:not(.qb-negative)) {color:var(--qook-accent)}
+    .qook-bank-layout .qook-bank-check[aria-checked]:not([aria-checked="false"]) {background:var(--qook-accent);border-color:var(--qook-accent)}
+    .qook-bank-layout .qb-dropdown {position:relative;color:var(--qook-text)}
+    .qook-bank-layout .qb-dropdown select {appearance:none;border:0;border-bottom:1px solid #ccc;border-radius:0;background:none;padding:8px 26px 8px 6px;color:inherit;font:inherit;cursor:pointer}
+    .qook-bank-layout .qb-dropdown:after {content:'';position:absolute;right:8px;top:46%;border:5px solid transparent;border-top-color:currentColor;pointer-events:none}
+    .qook-bank-layout .qb-dropdown select:focus {border-color:var(--qook-theme)}
+    .qb-settings {width:min(560px,92vw);max-height:85vh;overflow:auto;padding:0;border:0;background:white;color:var(--qook-text);box-shadow:0 8px 28px #0003}
+    .qb-settings::backdrop {background:#0006}
+    .qb-settings form {padding:18px}
+    .qb-settings h3 {margin:-18px -18px 16px;padding:14px 18px;background:var(--qook-theme);color:var(--qook-contrast);font-size:16px}
+    .qb-settings label {display:block;min-width:0;margin:14px 0 4px;font-size:13px}
+    .qb-settings .qb-rule {display:grid;grid-template-columns:1fr 2fr auto;align-items:end;gap:10px;margin-bottom:10px}
+    .qb-settings [role=alert] {color:#a82e35}
+    .qb-settings footer {display:flex;justify-content:flex-end;gap:10px}
+    @media(max-width:520px){.qb-settings .qb-rule {grid-template-columns:1fr}.qook-bank-filters{flex-wrap:wrap}}
     @media(max-width:520px){.qook-bank-movement-button{flex-wrap:wrap}.qb-balance{gap:6px}}
     @media (max-width:1000px) {
       .qook-bank-layout { grid-template-columns:minmax(0,1fr); }
@@ -1219,7 +1423,7 @@
   function sync() {
     syncLocateHints();
     const found = locate();
-    if (mounted?.root.isConnected && mounted.scope === found?.scope) return;
+    if (mounted?.root.isConnected && mounted.scope === found?.scope) return mounted.refreshPrefs();
     mounted?.destroy();
     mounted = found ? mount(found) : null;
   }

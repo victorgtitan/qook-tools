@@ -149,9 +149,50 @@ for(const hex of ['1976d2','3f51b5','673ab7','5d4037','00acc1','607d8b','424242'
   for(const [a,b] of [['light','selected'],['bright','panel'],['tint','selected'],['tint','accent'],['soft','text']])
     assert.ok((lum(colors[a])+.05)/(lum(colors[b])+.05)>=4.5,hex+' '+a+' / '+b);
 }
-for(const pkg of ['interface','dashboard']){
+for(const pkg of ['interface','dashboard','financeiro']){
   const js=read('beta/qook-'+pkg+'.user.js');
   assert.doesNotMatch(js,/#header_main\s*\{background(?:-color)?:/);
   for(const [,key] of js.matchAll(/var\((--qook-[a-z-]+)\)/g))assert.ok(properties.has(key),key);
 }
 console.log('Sincronização e contraste em dez paletas OK');
+
+const bankSource=read('modules/financeiro/conciliador-bancario.js');
+assert.doesNotMatch(bankSource,/node\.open|collapsed|element\('details'/);
+const bankPrefs={bps:300,groups:[{name:'PIX',terms:['PIX','Recebimento QR']},{name:'Cartões',terms:['Cartão']}]};
+vm.runInNewContext(bankSource.slice(0,bankSource.indexOf('  function loadTitlesForDay'))+`
+  prefs=readPrefs('account');
+  assert.equal(prefs.bps,300);
+  assert.equal(readPrefs('other').bps,0);
+  assert.throws(()=>validatePrefs({...prefs,bps:10000}));
+  const movement=(history,sign='C')=>({FI022_DT_MOVTO:20261219,FI022_VC_HIST:history,
+    FI022_VC_SINAL:sign,FI022_NR_SEQMFIS:1,FI022_VL_MOVTO:48.50});
+  assert.equal(pixRate(movement('PIX enviado','D')),0);
+  assert.equal(pixRate(movement('PIXEL')),0);
+  assert.equal(pixRate(movement('Recebimento QR')),300);
+  const grouped=name=>creditGroupData({LCTOAGRUPADO:[movement(name),{...movement(name),FI022_NR_SEQMFIS:2}]});
+  assert.equal(grouped('cartao VISA').bps,0);
+  const group=grouped('Vendas - Disponível PIX');
+  assert.equal(group.value,9700);
+  const title=(id,amount,name='PIX')=>({FI030_VL_LANC:amount,FI030_IT_TPMOVTO:20,FI030_DT_VENC:20261219,
+    FI021_NR_SEQMFIN:id,FI030_VC_LANC:name,FI030_NR_CONTA:7});
+  const rows=[title(1,100),title(2,60),title(3,40),title(4,100,'TED'),
+    {...title(5,100),FI030_NR_CONTA:8},{...title(6,100),FI021_IT_SITCON:20}];
+  const index=titlesByDay(rows,group.date,'7');
+  for(const value of [9698,9699,9700,9701,9702]){
+    const matches=[...indexedMatches(index,'C',value,group.bps)];
+    const combinations=findCombinations(groupedTitles(index,group,new Map(),new Set(),'7'),value,group.bps).candidates;
+    const within=Math.abs(value-9700)<=1;
+    assert.equal(matches.length,within?1:0);
+    assert.equal(combinations.length,within?2:0);
+    for(const match of [...matches,...combinations]){
+      assert.equal(match.fee,300);
+      assert.equal(match.difference,10000-value);
+      assert.equal(match.residual,9700-value);
+    }
+  }
+  assert.equal(compareAmounts(1050,1018,300).fee,32);
+  assert.equal([...indexedMatches(index,'C',9700,0)].length,0);
+  assert.equal([...indexedMatches(index,'C',5999,0)].length,1);
+  assert.equal(nearbyTitles(rows.slice(0,1),9700,'C',300).length,1);
+`,{assert,localStorage:{getItem:key=>key==='account'?JSON.stringify(bankPrefs):null}});
+console.log('Financeiro, parâmetros, agrupadores e tolerância após taxa OK');
