@@ -10,15 +10,15 @@
       "beta": "2026-12-15T12:13:30.000Z"
     }
   },
-  "cloudfy-linhas-por-pagina": {
-    "name": "Linhas por página",
+  "qook-interface": {
+    "name": "Qook Interface",
     "channels": {
-      "scripts": "1.1.1",
-      "beta": "1.2.0"
+      "scripts": "1.0.0",
+      "beta": "1.0.0"
     },
     "updated": {
-      "scripts": "2026-12-14T00:53:08.000Z",
-      "beta": "2026-12-15T03:34:36.000Z"
+      "scripts": "2026-12-19T15:09:38.000Z",
+      "beta": "2026-12-19T15:09:38.000Z"
     }
   },
   "cloudfy-clientes-lote": {
@@ -57,15 +57,6 @@
       "beta": "2026-12-17T15:12:20.000Z"
     }
   },
-  "cloudfy-grupos-abertos": {
-    "name": "Grupos de produtos expandidos",
-    "channels": {
-      "beta": "0.1.0"
-    },
-    "updated": {
-      "beta": "2026-12-15T02:30:58.000Z"
-    }
-  },
   "cloudfy-insumos-produtos": {
     "name": "Insumos vs. Produtos",
     "channels": {
@@ -82,15 +73,6 @@
     },
     "updated": {
       "beta": "2026-12-15T15:53:37.000Z"
-    }
-  },
-  "cloudfy-menu-lateral": {
-    "name": "Menu lateral",
-    "channels": {
-      "beta": "0.3.1"
-    },
-    "updated": {
-      "beta": "2026-12-19T14:39:40.000Z"
     }
   },
   "cloudfy-nfce-pendentes": {
@@ -114,10 +96,10 @@
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "1.2.4"
+      "manager": "1.3.0"
     },
     "updated": {
-      "manager": "2026-12-18T18:07:27.000Z"
+      "manager": "2026-12-19T15:09:38.000Z"
     }
   }
 }
