@@ -145,6 +145,7 @@ for(const hex of ['1976d2','3f51b5','673ab7','5d4037','00acc1','607d8b','424242'
   scheduleTheme();paintTheme();
   assert.equal(properties.get('--qook-theme'),backgroundColor);
   const colors=palette(rgb);
+  assert.ok((Math.max(lum(colors.contrast),lum(rgb))+.05)/(Math.min(lum(colors.contrast),lum(rgb))+.05)>=4.5,hex);
   for(const [a,b] of [['light','selected'],['bright','panel'],['tint','selected'],['tint','accent'],['soft','text']])
     assert.ok((lum(colors[a])+.05)/(lum(colors[b])+.05)>=4.5,hex+' '+a+' / '+b);
 }

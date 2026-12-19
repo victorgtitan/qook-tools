@@ -1,4 +1,4 @@
-// A barra nativa mantém background-color. O acabamento escuro usa apenas background-image.
+// A barra nativa mantém background-color.
 function qookPalette(rgb){
   const mix=(base,ratio)=>base.map((v,i)=>Math.round(v+(rgb[i]-v)*ratio));
   const dark=[13,15,19],white=[255,255,255];
@@ -14,6 +14,7 @@ function qookPalette(rgb){
   }
   return {
     theme:rgb,
+    contrast:luminance(rgb)>.179?[0,0,0]:white,
     black:mix(dark,.055),
     panel:mix([24,27,32],.065),
     hover:mix([33,36,41],.10),

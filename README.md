@@ -63,7 +63,7 @@ Na migração, desative os antigos avulsos e os dois scripts externos no Tamperm
 - Mostra as versões em uso e disponíveis por canal. Ao expandir uma ferramenta, você pode consultar o histórico ou reinstalá-la.
 - Compartilha a consulta entre abas por 15 minutos. Em sessões contínuas, verifica novamente após 120 minutos. **Verificar atualizações** faz uma consulta imediata.
 
-O menu lateral e o Dashboard acompanham a cor definida na engrenagem da Cloudfy. A barra superior mantém o acabamento escuro.
+O menu lateral e o Dashboard acompanham a cor definida na engrenagem da Cloudfy. A barra superior mantém a cor nativa e os painéis usam a paleta clara.
 
 ### Qook Dashboard (Beta)
 

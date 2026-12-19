@@ -23,7 +23,7 @@ function icons(){
  const icon=link.querySelector('.menu_icon'),path=outlines[title(link)];
  if(!icon||!path||icon.querySelector('svg'))continue;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path');
- svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',path);p.style.cssText='stroke:inherit!important;fill:none!important;stroke-width:1.8!important';svg.style.filter='brightness(1.15)';svg.append(p);icon.append(svg);
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',path);p.style.cssText='stroke:inherit!important;fill:none!important;stroke-width:1.8!important';svg.style.filter='none';svg.append(p);icon.append(svg);
  }
 }
 function dvNav(){
@@ -34,13 +34,13 @@ function dvNav(){
  const old=root.querySelector(':scope > .dv-pins');
  if(old){if(home&&home.nextElementSibling!==old)home.after(old);return}
  const box=qxNode(root,'li',null,'dv-pins');if(home)home.after(box);else root.prepend(box);
- qxNode(box,'style',`.dv-pins{padding:4px 12px 8px!important;border-bottom:1px solid var(--qook-hover)!important;margin-bottom:5px!important}
+ qxNode(box,'style',`.dv-pins{padding:4px 12px 8px!important;border-bottom:1px solid #f0f3f5!important;margin-bottom:5px!important}
  .sidebar_mini .dv-pins{display:none!important}
  .dv-pins section>div,.dv-pins .dv-nav{display:flex;align-items:center;padding:0;gap:2px}
- .dv-pins section>div:has(.qm-open),.dv-pins section>div:hover{background:var(--qook-selected);border-radius:8px}
- .dv-pins section button{background:transparent;color:#e5eeed;margin:0;text-align:left;font:500 15px/1.3 "Segoe UI";padding:7px 5px;overflow-wrap:anywhere;flex:1}
- .dv-pins section button:last-child{order:-1;flex:0 0 32px;color:var(--qook-light);text-align:center;font-size:17px}
- .dv-pins small{display:block;color:var(--qook-light);padding:6px 8px;font:600 12px "Segoe UI"}
+ .dv-pins section>div:has(.qm-open),.dv-pins section>div:hover{background:#edf3f5;border-radius:8px}
+ .dv-pins section button{background:transparent;color:#34434b;margin:0;text-align:left;font:500 15px/1.3 "Segoe UI";padding:7px 5px;overflow-wrap:anywhere;flex:1}
+ .dv-pins section button:last-child{order:-1;flex:0 0 32px;color:#254d61;text-align:center;font-size:17px}
+ .dv-pins small{display:block;color:#254d61;padding:6px 8px;font:600 12px "Segoe UI"}
  .dv-pins .dv-nav{margin-top:5px}.dv-pins .dv-nav button{margin:0}
  .dv-pins [hidden]{display:none!important}`);
  const pins=qxNode(box,'section'),nav=qxNode(box,'div',null,'dv-nav'),list=qxNode(box,'section'),key='qook.nav.v1';
@@ -53,10 +53,10 @@ function dvNav(){
  body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section li:has(>button.dv-star){position:relative!important}
  body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section>ul>li:has(>button.dv-star)>a{padding-right:53px!important}
  body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section ul.qm-fly:popover-open li:has(>button.dv-star)>a{padding-right:33px!important}
- body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section button.dv-star{display:grid;place-items:center;position:absolute;top:50%;transform:translateY(-50%);right:2px;width:28px;height:28px;background:transparent;color:#a4b6b4;font:19px/1 "Segoe UI Symbol";border:0;border-radius:6px;padding:0;cursor:pointer;z-index:2}
+ body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section button.dv-star{display:grid;place-items:center;position:absolute;top:50%;transform:translateY(-50%);right:2px;width:28px;height:28px;background:transparent;color:#627984;font:19px/1 "Segoe UI Symbol";border:0;border-radius:6px;padding:0;cursor:pointer;z-index:2}
  body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section>ul>li>button.dv-star{right:30px}
- body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section button.dv-star[aria-pressed=true]{color:var(--qook-light)}
- body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section button.dv-star:is(:hover,:focus-visible){background:var(--qook-hover);color:white}
+ body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section button.dv-star[aria-pressed=true]{color:#254d61}
+ body:not(.sidebar_mini) #sidebar_main#sidebar_main .menu_section button.dv-star:is(:hover,:focus-visible){background:#f0f3f5;color:#123e55}
  }`);
  function mark(){
  for(const a of root.querySelectorAll('li > a')){

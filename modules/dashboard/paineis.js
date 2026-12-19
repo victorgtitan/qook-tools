@@ -251,7 +251,7 @@ function branchLook(trigger,box,pin){
  const k=selection.names.length,n=selection.options.length;
  const title='Selecionar filiais   ·   '+k+' de '+n;
  if(list.dataset.bpTitle!==title)list.dataset.bpTitle=title;
- if(selection.apply){const a=selection.apply;a.setAttribute('aria-label',k===1?'Aplicar 1 filial':'Aplicar '+k+' filiais');a.style.setProperty('background','var(--qook-light)','important');a.style.setProperty('color','var(--qook-selected)','important');a.style.setProperty('border-radius','10px','important')}
+ if(selection.apply){const a=selection.apply;a.setAttribute('aria-label',k===1?'Aplicar 1 filial':'Aplicar '+k+' filiais');a.style.setProperty('background','var(--qook-theme)','important');a.style.setProperty('color','var(--qook-contrast,#fff)','important');a.style.setProperty('border-radius','10px','important')}
  list.style.setProperty('overflow-x','hidden','important');list.style.setProperty('padding-inline','10px','important');list.style.setProperty('box-sizing','border-box','important');
  const popup=list.closest('[data-qk-branch-box]');popup?.style.setProperty('overflow-x','hidden','important');
  for(const a of selection.options){const li=a.closest('li');if(li)li.classList.toggle('bp-active',selection.names.includes(cleanName(a)))}
