@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 const read=file=>readFileSync(file,'utf8').trimEnd();
 export const packages=[
   ['interface','Interface','2.0.1',['menu','linhas-por-pagina','grupos-abertos']],
-  ['dashboard','Dashboard','0.1.0',['painel']],
+  ['dashboard','Dashboard','0.1.1',['painel']],
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
@@ -20,7 +20,7 @@ function content(group,name){
     'css('+style('clean.css')+');',
     'css('+style('financeiro.css')+');',
     '(()=>{',get('clean.js'), '})();',
-    get('projecao.js'),get('comparativos.js'),get('paineis.js'),get('fim.js')
+    get('consultas.js'),get('projecao.js'),get('comparativos.js'),get('paineis.js'),get('fim.js')
   ].join('\n');
   if(name==='menu')return [
     'if(!HTMLElement.prototype.showPopover)return;',

@@ -67,3 +67,62 @@ assert.deepEqual(labels('ausente'),[]);
 assert.deepEqual(labels(''),['Turnos','Vendas','Compras','Caixa']);
 assert.ok([...panel.children,...sub].every(li=>!li.classList.filtered));
 console.log('Pesquisa, subgrupos e ordem nativa OK');
+
+// Dados sintéticos. A identificação da filial independe da ordem do retorno.
+const salesCode=read('modules/dashboard/projecao.js');
+const financeCode=read('modules/dashboard/comparativos.js');
+const calls=[],jobs=new Map(),stores=new Map(),qxMonths=new Map();
+let reply;
+const mockApi={async Post(endpoint,payload){
+  calls.push(payload.QueryParameter);
+  return reply;
+}};
+const checks=vm.runInNewContext([
+  salesCode.slice(salesCode.indexOf('function paymentGroups'),salesCode.indexOf('const months=')),
+  salesCode.slice(salesCode.indexOf('const storeKey='),salesCode.indexOf('function projectStore')),
+  financeCode.slice(financeCode.indexOf('const weekNames'),financeCode.indexOf('function monthGroups')),
+  read('modules/dashboard/consultas.js'),
+  '({loadStore,readCharts,monthEstimate,chartRows,storeKey})'
+].join('\n'),{
+ jobs,stores,qxMonths,signal:{aborted:false},onHome:()=>true,identity:()=>1,
+ document:{querySelector:()=>true},window:{angular:{element:()=>({injector:()=>({get:()=>mockApi})})}}
+});
+const testDay='10/04/2026';
+const sample=[
+ {tp_reg:12,dt_ultatu:'OUTRA',it_camera:'5',nr_qtvend:'0'},
+ {tp_reg:12,dt_ultatu:'LOJA',it_camera:'2',nr_qtvend:'1'},
+ {tp_reg:8,vl_vndmes:'120.50',vl_vndhj:'20.50',it_climes:9},
+ {tp_reg:7,dt_movto:'10',vl_totvend:'20.50',nr_qtvend:2},
+ {tp_reg:7,dt_movto:'08',vl_totvend:'100',nr_qtvend:7},
+ {tp_reg:9,dt_movto:'9',vl_vndhj:20.50,vl_vndmes:32},
+ {tp_reg:11,vl_vndmes:'34.56'},
+ {tp_reg:4,vc_usr:'TAXA DE SERVICO - KG',vl_totvend:5,nr_qtvend:1},
+ {tp_reg:4,vc_usr:'TORTA - KG',vl_totvend:30,nr_qtvend:1}
+].map(r=>({...r,cd_erro:'0'}));
+reply={Status:0,ResultSet:JSON.stringify({ResultSet:sample})};
+const lookup=checks.storeKey('A','LOJA',testDay);
+await checks.loadStore('A','LOJA',[testDay]);
+const month=qxMonths.get(lookup);
+assert.equal(month.amount,120.5);
+assert.equal(month.cost,34.56);
+assert.equal(month.daily[7],100);
+assert.equal(month.daily[8],null);
+assert.equal(month.dailyClients[9],2);
+assert.equal(month.rank.prodM.length,1);
+assert.equal(stores.get(lookup).data[0].v,20.5);
+await checks.loadStore('A','LOJA',[testDay],true);
+assert.equal(calls.length,1);
+assert.throws(()=>checks.readCharts(sample,testDay,'OUTRA'));
+assert.equal(checks.readCharts([...sample,sample[3]],testDay,'LOJA').month.daily,null);
+assert.equal(checks.monthEstimate('LOJA',new Map(),new Date(2026,3,10),false,50,month).estimate,null);
+let resolve;
+reply=new Promise(done=>resolve=done);
+const late=checks.loadStore('A','OUTRA',[testDay]);
+assert.equal(calls.at(-1).CONSO,'5');
+assert.equal(calls.at(-1).DT_MOVTO,20260410);
+for(const job of jobs.values())job.stop();
+resolve({Status:0,ResultSet:{ResultSet:sample}});
+await late;
+assert.equal(qxMonths.size,1);
+assert.equal(stores.size,1);
+console.log('Dashboard, datas ausentes, cache e troca de filial OK');

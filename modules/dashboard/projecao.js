@@ -201,61 +201,6 @@ listen(document,'click',e=>{
  }
 },true);
 const storeKey=(scope,name,date)=>JSON.stringify([scope,name,date]);
-function loadStore(scope,name,dates,monthly=false){
- if(signal.aborted||!onHome())return;
- const cache=monthly?qxMonths:stores;
- const id=JSON.stringify([scope,name]);
- if(jobs.has(id)||jobs.size>=1||!dates.length)return;
- const frame=document.createElement('iframe');
- frame.style.cssText='position:fixed;left:0;top:0;opacity:0.001;z-index:1;width:1350px;height:1000px;border:0;pointer-events:none';
- frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');frame.src=location.href;
- let ticks=0,hold=0,dirty=false,last='',same=0,requested='',initial='',opened=false;
- const stop=()=>{clearInterval(timer);frame.remove();jobs.delete(id)};
- const timer=setInterval(()=>{
- if(!document.querySelector('#qm-forecast'))return stop();
- if(++ticks>165){cache.set(storeKey(scope,name,dates[0]),{failed:true,at:Date.now()});return stop()}
- try{
- const doc=frame.contentDocument;
- const input=[...doc.querySelectorAll('#page_content input')].find(e=>/^\d\d\/\d\d\/\d{4}$/.test(e.value));
- const title=[...doc.querySelectorAll('#page_content .md-card-toolbar-heading-text')].find(t=>/Vendas por hora/i.test(t.textContent));
- const chart=title?.closest('.md-card')?.querySelector('svg:has(.c3-chart-bars)');
- if(!input||!chart||ticks<hold)return;
- if(!opened){const btn=[...doc.querySelectorAll('#page_content button')].find(b=>/filiais/i.test(b.textContent));if(btn){btn.click();opened=true;return}}
- const {options,apply,names}=choicesQ(doc);
- const wanted=options.find(a=>cleanName(a)===name);
- if(!wanted||!apply)return;
- if(names.length!==1||names[0]!==name){
- if(requested)return;
- const toggle=!names.includes(name)?wanted:options.find(a=>cleanName(a)!==name&&names.includes(cleanName(a)));
- if(toggle){(toggle.querySelector('.iCheck-helper,ins,input[type=checkbox],label,.icheckbox_md')||toggle.querySelector("span,div,i")||toggle).click();dirty=true;hold=ticks+2}
- return;
- }
- if(dirty){dirty=false;apply.click();hold=ticks+7;return}
- const bars=[...chart.querySelectorAll('path.c3-bar')].map(p=>p.__data__).filter(Boolean);
- const hours=[...new Set([...chart.querySelectorAll('.c3-axis-x .tick text')].map(t=>parseInt(t.textContent,10)))];
- const v=bars.filter(d=>/vendas? no dia/i.test(d.id)),m=bars.filter(d=>/vendas? no ano/i.test(d.id));
- if(!v.length||v.length!==hours.length||m.length!==v.length)return;
- const data=hours.map((h,i)=>({h,v:v[i].value,m:m[i].value}));
- if(data.some(r=>![r.h,r.v,r.m].every(Number.isFinite)))return;
- const target=dates[0],month=qxReadMonth(doc,input.value,data.reduce((s,r)=>s+r.v,0));
- const sig=JSON.stringify(data);
- if(input.value!==target){
- if(requested===target)return;
- initial=sig;requested=target;input.value=target;
- input.dispatchEvent(new frame.contentWindow.Event('change',{bubbles:true}));
- input.dispatchEvent(new frame.contentWindow.Event('blur'));hold=ticks+4;return;
- }
- if(sig===initial||monthly&&!month?.daily)return;
- const stable=JSON.stringify([sig,month?.amount]);if(last!==stable){last=stable;same=0;return}
- if(++same<(monthly?5:3))return;
- if(month?.daily)qxMonths.set(storeKey(scope,name,target),{...month,at:Date.now()});
- if(!monthly||!stores.get(storeKey(scope,name,target))?.data)stores.set(storeKey(scope,name,target),{data,at:Date.now()});
- dates.shift();if(!dates.length)return stop();
- same=0;last='';requested='';ticks=0;
- }catch{}
- },400);
- jobs.set(id,{stop});document.body.append(frame);
-}
 function projectStore(rows,history,cut,past){
  const map=new Map((history||[]).map(r=>[r.h,r.v]));
  const paired=rows.some(r=>map.get(r.h)>0),w=paired?qWeight(cut):0;
@@ -336,11 +281,12 @@ function qForecast(){
  const branch=document.querySelector('[data-qk-welcome] ul:nth-of-type(2)')?.textContent.replace(/\s/g,'')||[...document.querySelectorAll('[data-qk-welcome] ul')][1]?.textContent.replace(/\s/g,'')||'';
  const scope=identity()+'|'+branch+'|'+(document.querySelector('#header_main [title="Empresa"]')?.textContent||'');
  const list=choicesQ(document);
- const names=committed?.length?committed:list.names.length?list.names:['Unidade atual'];
+ if(!committed&&list.names.length)committed=list.names;
+ const names=committed?.length?committed:['Unidade atual'];
  const weight=qWeight(cut),money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const snapshot=JSON.stringify([scope,revision,names,date[0],rows]);
  const pending=msg=>{if(box.dataset.key!==msg){box.dataset.key=msg;box.removeAttribute('data-day');box.textContent=msg}};
- if(box._snapshot!==snapshot){root.querySelectorAll('#qx-month-plan,#qx-quarter,.qe-head').forEach(e=>e.remove());box._dash=null;box._snapshot=snapshot;box._since=Date.now();pending('Conferindo vendas por filial…');return}
+ if(box._snapshot!==snapshot){for(const j of [...jobs.values()])j.stop();root.querySelectorAll('#qx-month-plan,#qx-quarter,.qe-head').forEach(e=>e.remove());box._dash=null;box._snapshot=snapshot;box._since=Date.now();pending('Conferindo vendas por filial…');return}
  if(Date.now()-box._since<1300)return;
  const sumRows=rows.reduce((n,r)=>n+r.v,0);
  const shown=root.querySelector('[data-qk-card="sales"]')?.textContent.match(/R\$\s*([\d.]+,\d{2})/);
@@ -352,21 +298,26 @@ function qForecast(){
 
  if(names.length===1){
  stores.set(own,{data:rows,at:Date.now()});
- if(!qxMonths.has(own)||qxMonths.get(own)?.sales!==sumRows){
+ if(!qxMonths.get(own)?.failed&&Math.abs((qxMonths.get(own)?.sales??Infinity)-sumRows)>.05){
+ qxMonths.delete(own);
  const m=qxReadMonth(document,date[0],sumRows);if(m?.daily)qxMonths.set(own,{...m,at:Date.now()})
  }
  }
  const need=[];
- for(const d of [date[0],...(weight?[target]:[])]){
+ for(const d of [date[0],target]){
  const k=storeKey(scope,name,d),entry=stores.get(k);
  if(entry?.failed&&Date.now()-entry.at>120000)stores.delete(k);
  if(!stores.has(k))need.push(d);
  }
- if(need.length&&list.options.length)loadStore(scope,name,need);
+ if(need.length)loadStore(scope,name,need);
  const item=stores.get(own),hist=stores.get(wk);
- if(!item?.data){if(item?.failed)return pending('Sem dados individuais de '+name+'. Abra essa filial em “Só esta” e depois selecione as lojas novamente.');continue}
+ if(!item?.data){if(item?.failed){
+   pending('Não foi possível confirmar as vendas de '+name+'. ');
+   if(!box.querySelector('button'))control(box,'Tentar novamente',()=>{branchLists.delete(scope);stores.delete(own);qxMonths.delete(own)});
+   return;
+ }continue}
  const p=projectStore(item.data,hist?.data,cut,past);
- parts.push({...p,name,source:item.data,loading:!!weight&&!hist});
+ parts.push({...p,name,source:item.data,loading:!hist});
  }
  if(parts.length!==names.length)return pending('Consultando vendas por filial · '+parts.length+' de '+names.length);
 if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>s+r.v,0),0)-sumRows)>.05&&box._lag!==snapshot){box._lag=snapshot;for(const name of names){const k=storeKey(scope,name,date[0]);if(Date.now()-(stores.get(k)?.at||0)>90000){stores.delete(k);qxMonths.delete(k)}}if(names.some(n=>!stores.has(storeKey(scope,n,date[0]))))return pending('Sincronizando horários das filiais…')}
@@ -382,7 +333,7 @@ if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>
  const total= Math.round(sum(p=>Math.round(p.total*100)))/100,actual=sum(p=>p.actual),base=sum(p=>p.base),factor=base>0?actual/base:null;
  const paired=parts.every(p=>p.paired),map=new Map(rows.map(r=>[r.h,sum(p=>p.map.get(r.h)||0)]));
  const note='Modelo dinâmico · '+parts.map(p=>p.name+' '+money(p.total)+' ('+(p.loading?'consultando histórico, provisório':p.paired&&weight?(1-weight)*100+'% anual + '+weight*100+'% de '+target:'100% anual')+')').join(' + ')+(parts.length>1?' · Projeções calculadas separadamente e somadas.':'');
- const key=JSON.stringify([day,cut,rows,past,note,values,adjusted,parts.map(p=>[p.actual,p.base,[...p.map]])]);if(box.dataset.key===key)return;
+ const key=JSON.stringify([day,cut,rows,past,parts.map(p=>p.loading),note,values,adjusted,parts.map(p=>[p.actual,p.base,[...p.map]])]);if(box.dataset.key===key)return;
  box.dataset.key=key;box.dataset.day=day;
  const hour=n=>String(n).padStart(2,'0')+'h';
  const peak=Math.max(...values,...adjusted.map(r=>r.m),1);

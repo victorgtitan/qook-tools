@@ -2,7 +2,7 @@ const home=()=>location.pathname==='/site/' && /^#\/?(?:\?.*)?$/.test(location.h
 const all=(q,r=document)=>Array.from(r.querySelectorAll(q));
 const cardSelector='.md-card,.uk-card,.uk-panel-box';
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
-const fee=s=>/^taxa (?:de )?(?:servicos?|entregas?)(?:\s*[-–—/]\s*(?:und?|unid\.?|unidade)|\s*\((?:und?|unidade)\))?$/.test(norm(s));
+const fee=s=>/^taxa (?:de )?(?:servicos?|entregas?)(?:\s*[-–—/]\s*(?:und?|unid\.?|unidade|kg|g|lt|l)|\s*\((?:und?|unidade|kg|g|lt|l)\))?$/.test(norm(s));
 function products(h,card,target){
  const table=target||card.querySelector('table');
  if(!table)return;

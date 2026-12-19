@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Dashboard [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      0.1.0
+// @version      0.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -123,7 +123,7 @@ const home=()=>location.pathname==='/site/' && /^#\/?(?:\?.*)?$/.test(location.h
 const all=(q,r=document)=>Array.from(r.querySelectorAll(q));
 const cardSelector='.md-card,.uk-card,.uk-panel-box';
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
-const fee=s=>/^taxa (?:de )?(?:servicos?|entregas?)(?:\s*[-–—/]\s*(?:und?|unid\.?|unidade)|\s*\((?:und?|unidade)\))?$/.test(norm(s));
+const fee=s=>/^taxa (?:de )?(?:servicos?|entregas?)(?:\s*[-–—/]\s*(?:und?|unid\.?|unidade|kg|g|lt|l)|\s*\((?:und?|unidade|kg|g|lt|l)\))?$/.test(norm(s));
 function products(h,card,target){
  const table=target||card.querySelector('table');
  if(!table)return;
@@ -303,6 +303,105 @@ listen(window,'pageshow',render);
 onExit(()=>{observer.disconnect();clearTimeout(timer);document.body.classList.remove('qk-clean')});
 render();
 })();
+// Formato de Home/QueryGetChartsInfo. As datas sem linha não são vendas zero.
+function chartRows(response){
+ if(Number(response?.Status)!==0)throw Error('Consulta recusada');
+ const raw=typeof response.ResultSet==='string'?JSON.parse(response.ResultSet):response.ResultSet;
+ if(!Array.isArray(raw?.ResultSet))throw Error('Resposta inválida');
+ return raw.ResultSet.map(row=>{
+   const r=Object.fromEntries(Object.entries(row).map(([k,v])=>[k.toLowerCase(),v]));
+   if(Number(r.cd_erro)!==0)throw Error('Falha na consulta');
+   return r;
+ });
+}
+const branchName=s=>String(s||'').trim().replace(/\s+/g,' ').toUpperCase();
+const chartNumber=x=>x==null||String(x).trim()===''||!Number.isFinite(Number(x))?null:Number(x);
+function chartBranch(rows,name){
+ const list=rows.filter(r=>Number(r.tp_reg)===12&&branchName(r.dt_ultatu)===name);
+ return list.length===1&&/^\d+$/.test(list[0].it_camera)?String(list[0].it_camera):null;
+}
+function readCharts(rows,date,name){
+ const group=n=>rows.filter(r=>Number(r.tp_reg)===n);
+ const selected=group(12).filter(r=>Number(r.nr_qtvend)===1);
+ if(name!=='Unidade atual'&&(selected.length!==1||branchName(selected[0].dt_ultatu)!==name))throw Error('Filial diferente');
+ const summary=group(8)[0];
+ if(!summary||group(8).length!==1)throw Error('Resumo indisponível');
+ const num=chartNumber,amount=num(summary.vl_vndmes),sales=num(summary.vl_vndhj),clients=num(summary.it_climes);
+ if(amount==null||sales==null)throw Error('Totais indisponíveis');
+ const hours=group(9).map(r=>({h:num(r.dt_movto),v:num(r.vl_vndhj),m:num(r.vl_vndmes)})).sort((a,b)=>a.h-b.h);
+ const hourly=hours.length&&hours.every((r,i)=>Number.isInteger(r.h)&&r.h>=0&&r.h<24&&(!i||r.h!==hours[i-1].h)&&r.v!=null&&r.m!=null)&&Math.abs(hours.reduce((s,r)=>s+r.v,0)-sales)<.05;
+ const end=Number(date.slice(0,2)),daily=Array(end).fill(null),counts=Array(end).fill(null);
+ let valid=true;
+ for(const r of group(7)){
+   const day=num(r.dt_movto),value=num(r.vl_totvend);
+   if(!Number.isInteger(day)||day<1||day>end||daily[day-1]!=null||value==null){valid=false;break}
+   daily[day-1]=value;counts[day-1]=num(r.nr_qtvend);
+ }
+ const known=daily.filter(Number.isFinite);
+ valid=valid&&known.length>0&&Math.abs(known.reduce((a,b)=>a+b,0)-amount)<.05&&Math.abs((daily.at(-1)??0)-sales)<.05;
+ const hasCounts=valid&&clients!=null&&counts.filter(Number.isFinite).length===known.length&&counts.reduce((s,v)=>s+(v??0),0)===clients;
+ const yearData=Array(12).fill(null);
+ for(const r of group(2))if(Number(r.dt_movto)>=1&&Number(r.dt_movto)<=12)yearData[Number(r.dt_movto)-1]=num(r.vl_totvend);
+ const pay={},payments=group(5).filter(r=>r.vc_usr&&num(r.vl_totvend)!=null)
+   .map(r=>({data:{id:r.vc_usr},value:num(r.vl_totvend)}));
+ if(payments.length){
+   for(const d of paymentGroups(payments))pay[d.data.id]=d.value;
+   pay.total=payments.reduce((s,d)=>s+d.value,0);
+ }
+ const rank={};
+ for(const [key,id] of Object.entries({prodM:4,prodD:14,sellerM:3,sellerD:13})){
+   rank[key]=group(id).map(r=>({n:String(r.vc_usr||'').trim(),v:num(r.vl_totvend),qty:num(r.nr_qtvend)}))
+    .filter(r=>r.n&&r.v>0&&(!key.startsWith('prod')||r.qty!=null&&!/^taxas? (?:de )?(servi[cç]o|entrega|operacion)/i.test(r.n)));
+ }
+ return {data:hourly?hours:null,month:{amount,sales,clients,ticket:num(summary.vl_tmedmes),cost:num(group(11)[0]?.vl_vndmes),
+   daily:valid?daily:null,dailyClients:hasCounts?counts:null,rank,pay,yearData,fromApi:true}};
+}
+const branchLists=new Map();
+async function loadStore(scope,name,dates,monthly=false){
+ if(signal.aborted||!onHome()||jobs.size||!dates.length)return;
+ const account=identity(),id=storeKey(scope,name,dates[0]);
+ let cancelled=false;
+ const job={stop(){cancelled=true;jobs.delete(id)}};
+ jobs.set(id,job);
+ const current=()=>!cancelled&&!signal.aborted&&onHome()&&account===identity()&&document.querySelector('#qm-forecast');
+ try{
+   for(const date of dates){
+     if(!current())break;
+     const key=storeKey(scope,name,date),cache=monthly?qxMonths:stores;
+     if(cache.has(key))continue;
+     try{
+       const api=window.angular.element(document.querySelector('main')||document.body).injector().get('FacNodeHttp');
+       const query=async CONSO=>chartRows(await api.Post('QueryApi',{Query:'site/Home/QueryGetChartsInfo',
+         QueryParameter:{DT_MOVTO:Number(date.split('/').reverse().join('')),CONSO}},false,undefined,20000));
+       let rows,code=null;
+       if(name!=='Unidade atual'){
+         if(!branchLists.has(scope)){
+           rows=await query(null);
+           if(!current())break;
+           branchLists.set(scope,rows.filter(r=>Number(r.tp_reg)===12));
+         }
+         code=chartBranch(branchLists.get(scope),name);
+         if(!code)throw Error('Filial ambígua');
+         const selected=rows?.filter(r=>Number(r.tp_reg)===12&&Number(r.nr_qtvend)===1);
+         if(selected?.length!==1||String(selected[0].it_camera)!==code)rows=null;
+       }
+       rows??=await query(code);
+       if(!current())break;
+       const {data,month}=readCharts(rows,date,name),at=Date.now();
+       if(data)stores.set(key,{data,at});
+       else if(!stores.has(key))stores.set(key,{failed:true,at});
+       qxMonths.set(key,{...month,at});
+     }catch{
+       if(current()){
+         cache.set(key,{failed:true,at:Date.now()});
+         if(!monthly&&!qxMonths.has(key))qxMonths.set(key,{failed:true,at:Date.now()});
+       }
+       break;
+     }
+     if(dates.length>1)await new Promise(resolve=>setTimeout(resolve,150));
+   }
+ }finally{if(jobs.get(id)===job)jobs.delete(id)}
+}
 function details(item,origin){
  const dlg=document.createElement('dialog');dlg.className='qm-pay-detail';
  const add=(parent,tag,t)=>{const el=document.createElement(tag);el.textContent=t;parent.append(el);return el};
@@ -506,61 +605,6 @@ listen(document,'click',e=>{
  }
 },true);
 const storeKey=(scope,name,date)=>JSON.stringify([scope,name,date]);
-function loadStore(scope,name,dates,monthly=false){
- if(signal.aborted||!onHome())return;
- const cache=monthly?qxMonths:stores;
- const id=JSON.stringify([scope,name]);
- if(jobs.has(id)||jobs.size>=1||!dates.length)return;
- const frame=document.createElement('iframe');
- frame.style.cssText='position:fixed;left:0;top:0;opacity:0.001;z-index:1;width:1350px;height:1000px;border:0;pointer-events:none';
- frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');frame.src=location.href;
- let ticks=0,hold=0,dirty=false,last='',same=0,requested='',initial='',opened=false;
- const stop=()=>{clearInterval(timer);frame.remove();jobs.delete(id)};
- const timer=setInterval(()=>{
- if(!document.querySelector('#qm-forecast'))return stop();
- if(++ticks>165){cache.set(storeKey(scope,name,dates[0]),{failed:true,at:Date.now()});return stop()}
- try{
- const doc=frame.contentDocument;
- const input=[...doc.querySelectorAll('#page_content input')].find(e=>/^\d\d\/\d\d\/\d{4}$/.test(e.value));
- const title=[...doc.querySelectorAll('#page_content .md-card-toolbar-heading-text')].find(t=>/Vendas por hora/i.test(t.textContent));
- const chart=title?.closest('.md-card')?.querySelector('svg:has(.c3-chart-bars)');
- if(!input||!chart||ticks<hold)return;
- if(!opened){const btn=[...doc.querySelectorAll('#page_content button')].find(b=>/filiais/i.test(b.textContent));if(btn){btn.click();opened=true;return}}
- const {options,apply,names}=choicesQ(doc);
- const wanted=options.find(a=>cleanName(a)===name);
- if(!wanted||!apply)return;
- if(names.length!==1||names[0]!==name){
- if(requested)return;
- const toggle=!names.includes(name)?wanted:options.find(a=>cleanName(a)!==name&&names.includes(cleanName(a)));
- if(toggle){(toggle.querySelector('.iCheck-helper,ins,input[type=checkbox],label,.icheckbox_md')||toggle.querySelector("span,div,i")||toggle).click();dirty=true;hold=ticks+2}
- return;
- }
- if(dirty){dirty=false;apply.click();hold=ticks+7;return}
- const bars=[...chart.querySelectorAll('path.c3-bar')].map(p=>p.__data__).filter(Boolean);
- const hours=[...new Set([...chart.querySelectorAll('.c3-axis-x .tick text')].map(t=>parseInt(t.textContent,10)))];
- const v=bars.filter(d=>/vendas? no dia/i.test(d.id)),m=bars.filter(d=>/vendas? no ano/i.test(d.id));
- if(!v.length||v.length!==hours.length||m.length!==v.length)return;
- const data=hours.map((h,i)=>({h,v:v[i].value,m:m[i].value}));
- if(data.some(r=>![r.h,r.v,r.m].every(Number.isFinite)))return;
- const target=dates[0],month=qxReadMonth(doc,input.value,data.reduce((s,r)=>s+r.v,0));
- const sig=JSON.stringify(data);
- if(input.value!==target){
- if(requested===target)return;
- initial=sig;requested=target;input.value=target;
- input.dispatchEvent(new frame.contentWindow.Event('change',{bubbles:true}));
- input.dispatchEvent(new frame.contentWindow.Event('blur'));hold=ticks+4;return;
- }
- if(sig===initial||monthly&&!month?.daily)return;
- const stable=JSON.stringify([sig,month?.amount]);if(last!==stable){last=stable;same=0;return}
- if(++same<(monthly?5:3))return;
- if(month?.daily)qxMonths.set(storeKey(scope,name,target),{...month,at:Date.now()});
- if(!monthly||!stores.get(storeKey(scope,name,target))?.data)stores.set(storeKey(scope,name,target),{data,at:Date.now()});
- dates.shift();if(!dates.length)return stop();
- same=0;last='';requested='';ticks=0;
- }catch{}
- },400);
- jobs.set(id,{stop});document.body.append(frame);
-}
 function projectStore(rows,history,cut,past){
  const map=new Map((history||[]).map(r=>[r.h,r.v]));
  const paired=rows.some(r=>map.get(r.h)>0),w=paired?qWeight(cut):0;
@@ -641,11 +685,12 @@ function qForecast(){
  const branch=document.querySelector('[data-qk-welcome] ul:nth-of-type(2)')?.textContent.replace(/\s/g,'')||[...document.querySelectorAll('[data-qk-welcome] ul')][1]?.textContent.replace(/\s/g,'')||'';
  const scope=identity()+'|'+branch+'|'+(document.querySelector('#header_main [title="Empresa"]')?.textContent||'');
  const list=choicesQ(document);
- const names=committed?.length?committed:list.names.length?list.names:['Unidade atual'];
+ if(!committed&&list.names.length)committed=list.names;
+ const names=committed?.length?committed:['Unidade atual'];
  const weight=qWeight(cut),money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const snapshot=JSON.stringify([scope,revision,names,date[0],rows]);
  const pending=msg=>{if(box.dataset.key!==msg){box.dataset.key=msg;box.removeAttribute('data-day');box.textContent=msg}};
- if(box._snapshot!==snapshot){root.querySelectorAll('#qx-month-plan,#qx-quarter,.qe-head').forEach(e=>e.remove());box._dash=null;box._snapshot=snapshot;box._since=Date.now();pending('Conferindo vendas por filial…');return}
+ if(box._snapshot!==snapshot){for(const j of [...jobs.values()])j.stop();root.querySelectorAll('#qx-month-plan,#qx-quarter,.qe-head').forEach(e=>e.remove());box._dash=null;box._snapshot=snapshot;box._since=Date.now();pending('Conferindo vendas por filial…');return}
  if(Date.now()-box._since<1300)return;
  const sumRows=rows.reduce((n,r)=>n+r.v,0);
  const shown=root.querySelector('[data-qk-card="sales"]')?.textContent.match(/R\$\s*([\d.]+,\d{2})/);
@@ -657,21 +702,26 @@ function qForecast(){
 
  if(names.length===1){
  stores.set(own,{data:rows,at:Date.now()});
- if(!qxMonths.has(own)||qxMonths.get(own)?.sales!==sumRows){
+ if(!qxMonths.get(own)?.failed&&Math.abs((qxMonths.get(own)?.sales??Infinity)-sumRows)>.05){
+ qxMonths.delete(own);
  const m=qxReadMonth(document,date[0],sumRows);if(m?.daily)qxMonths.set(own,{...m,at:Date.now()})
  }
  }
  const need=[];
- for(const d of [date[0],...(weight?[target]:[])]){
+ for(const d of [date[0],target]){
  const k=storeKey(scope,name,d),entry=stores.get(k);
  if(entry?.failed&&Date.now()-entry.at>120000)stores.delete(k);
  if(!stores.has(k))need.push(d);
  }
- if(need.length&&list.options.length)loadStore(scope,name,need);
+ if(need.length)loadStore(scope,name,need);
  const item=stores.get(own),hist=stores.get(wk);
- if(!item?.data){if(item?.failed)return pending('Sem dados individuais de '+name+'. Abra essa filial em “Só esta” e depois selecione as lojas novamente.');continue}
+ if(!item?.data){if(item?.failed){
+   pending('Não foi possível confirmar as vendas de '+name+'. ');
+   if(!box.querySelector('button'))control(box,'Tentar novamente',()=>{branchLists.delete(scope);stores.delete(own);qxMonths.delete(own)});
+   return;
+ }continue}
  const p=projectStore(item.data,hist?.data,cut,past);
- parts.push({...p,name,source:item.data,loading:!!weight&&!hist});
+ parts.push({...p,name,source:item.data,loading:!hist});
  }
  if(parts.length!==names.length)return pending('Consultando vendas por filial · '+parts.length+' de '+names.length);
 if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>s+r.v,0),0)-sumRows)>.05&&box._lag!==snapshot){box._lag=snapshot;for(const name of names){const k=storeKey(scope,name,date[0]);if(Date.now()-(stores.get(k)?.at||0)>90000){stores.delete(k);qxMonths.delete(k)}}if(names.some(n=>!stores.has(storeKey(scope,n,date[0]))))return pending('Sincronizando horários das filiais…')}
@@ -687,7 +737,7 @@ if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>
  const total= Math.round(sum(p=>Math.round(p.total*100)))/100,actual=sum(p=>p.actual),base=sum(p=>p.base),factor=base>0?actual/base:null;
  const paired=parts.every(p=>p.paired),map=new Map(rows.map(r=>[r.h,sum(p=>p.map.get(r.h)||0)]));
  const note='Modelo dinâmico · '+parts.map(p=>p.name+' '+money(p.total)+' ('+(p.loading?'consultando histórico, provisório':p.paired&&weight?(1-weight)*100+'% anual + '+weight*100+'% de '+target:'100% anual')+')').join(' + ')+(parts.length>1?' · Projeções calculadas separadamente e somadas.':'');
- const key=JSON.stringify([day,cut,rows,past,note,values,adjusted,parts.map(p=>[p.actual,p.base,[...p.map]])]);if(box.dataset.key===key)return;
+ const key=JSON.stringify([day,cut,rows,past,parts.map(p=>p.loading),note,values,adjusted,parts.map(p=>[p.actual,p.base,[...p.map]])]);if(box.dataset.key===key)return;
  box.dataset.key=key;box.dataset.day=day;
  const hour=n=>String(n).padStart(2,'0')+'h';
  const peak=Math.max(...values,...adjusted.map(r=>r.m),1);
@@ -879,7 +929,7 @@ function cleanDay(map,name,d){
 
  return map.get(pt(d))
 }
-function monthEstimate(name,map,ref,past,today){
+function monthEstimate(name,map,ref,past,today,month){
  const last=new Date(ref.getFullYear(),ref.getMonth()+1,0,12).getDate();
  const remain=weekNames.map(()=>0),samples=weekNames.map(()=>[]);
  for(let i=1;i<=last-ref.getDate();i++)remain[wd(plus(ref,i))]++;
@@ -887,11 +937,11 @@ function monthEstimate(name,map,ref,past,today){
  const d=plus(ref,-i),k=wd(d),v=map.get(pt(d));
  if(samples[k].length<4&&Number.isFinite(v))samples[k].push(v)
  }
- const means=samples.map(a=>a.length===4?avgAll(a):null);
+ const means=samples.map(a=>avgAll(a));
  const future=sumAll(remain.map((n,k)=>!n?0:means[k]==null?null:cents(n*means[k])));
  const closed=Array.from({length:ref.getDate()-(past?0:1)},(_,i)=>cleanDay(map,name,plus(ref,1+i-ref.getDate())));
- const done=closed.length?sumAll(closed):0;
- return {remain,means,future,estimate:sumAll([done,past?0:today,future])}
+ const done=Number.isFinite(month?.amount)&&Number.isFinite(month?.sales)?cents(month.amount-(past?0:month.sales)):(closed.length?sumAll(closed):0);
+ return {remain,means,future,limited:samples.some((a,i)=>remain[i]&&a.length<4),estimate:sumAll([done,past?0:today,future])}
 }
 function monthGroups(date,daily,live){
  const ref=qxDate(date,0);
@@ -934,7 +984,7 @@ function qxMonthly(root,date,ledger,past){
  };
  const section=panel(month,'qx-month-plan');
  const now=ledger.map(l=>l.months[0]?.amount);
- const projections=ledger.map(l=>monthEstimate(l.name,l.map,ref,past,l.p.loading?null:Math.max(l.p.total,l.p.source.reduce((s,r)=>s+r.v,0))));
+ const projections=ledger.map(l=>monthEstimate(l.name,l.map,ref,past,l.p.loading?null:Math.max(l.p.total,l.p.source.reduce((s,r)=>s+r.v,0)),l.months[0]));
  const amounts=projections.map(v=>v.estimate),rem=projections[0].remain;
  const top=qxNode(section,'div',null,'qx-mhead');qxNode(top,'b','Projeção de fechamento do mês');qxNode(top,'strong',fmtCash(sumAll(amounts)));
  qxNode(section,'p','Após '+date+' · '+weekNames.map((t,k)=>t.slice(0,3)+' '+rem[k]).join('   ·   '));
@@ -942,7 +992,7 @@ function qxMonthly(root,date,ledger,past){
  qxGrid(section,['Filial','Acumulado real','Dias após a data','Projeção do mês'],ledger.map((l,i)=>[l.name,fmtCash(now[i]),fmtCash(left[i]),fmtCash(amounts[i])]),['Total',fmtCash(sumAll(now)),fmtCash(sumAll(left)),fmtCash(sumAll(amounts))]);
  const detail=qxNode(section,'details');qxNode(detail,'summary','Médias utilizadas por dia da semana');
  qxGrid(detail,['Dia','Restantes',...ledger.map(l=>l.name),'Média somada'],weekNames.map((day,k)=>{const av=projections.map(p=>p.means[k]);return [day,rem[k],...av.map(fmtCash),fmtCash(sumAll(av))]}));
- qxNode(section,'small',(past?'Acumulado até a data':'Dias encerrados + projeção de hoje')+' + dias restantes pela média das quatro últimas ocorrências válidas de cada dia da semana.'+(amounts.some(v=>v==null)?' Aguardando histórico suficiente.':''));
+ qxNode(section,'small',(past?'Acumulado até a data':'Dias encerrados + projeção de hoje')+' + dias restantes pela média de até quatro ocorrências registradas por dia da semana.'+(amounts.some(v=>v==null)?' Aguardando histórico suficiente.':''));
 
  const card=[...root.querySelectorAll('.md-card-toolbar-heading-text')].find(e=>/^Vendas mensais/i.test(e.textContent.trim()))?.closest('[data-qk-card]');
  if(!card)return {section,amounts};
@@ -1038,7 +1088,7 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  }
  box.querySelector('details').before(area);
  const nameKey=JSON.stringify([scope,date,parts.map(p=>p.name)]);
- if(box._nameKey!==nameKey){box._nameKey=nameKey;box._view='28'}
+ if(box._nameKey!==nameKey){box._nameKey=nameKey;box._extended=false;box._view='28'}
  const title=qxNode(area,'div',null,'qf-top');
  qxNode(title,'b','Desempenho por filial');
  const actions=qxNode(title,'div',null,'qx-actions');
@@ -1047,7 +1097,7 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  const data=(p,d)=>{
  const found=qxMonths.get(storeKey(scope,p.name,d));
  const i=periods.findIndex(m=>m.date===d);
- if(i<1||found?.daily)return found;
+ if(i<1||found?.amount!=null)return found;
  const dt=qxDate(d,0),year=dt.getFullYear();
  for(const m of periods.slice(0,i)){
  if(qxDate(m.date,0).getFullYear()!==year)continue;
@@ -1079,7 +1129,9 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(box._view===modes[i][0])));
  const ledger=parts.map(p=>({name:p.name,months:periods.map(m=>data(p,m.date)),p}));
  for(const l of ledger)l.map=monthSeries(qxDate(date,0),l.months);
-const refDate=qxDate(date,0),rawDay=sumAll(rows.map(r=>r.v)),read=qxReadMonth(document,date,rawDay);
+const refDate=qxDate(date,0),rawDay=sumAll(rows.map(r=>r.v)),native=qxReadMonth(document,date,rawDay);
+const single=ledger.length===1?ledger[0].months[0]:null;
+const read=single?.fromApi&&Math.abs(single.sales-rawDay)<.05?{...native,...single}:native;
 
 
 const ctx=box._dash={date,ledger,names:ledger.map(l=>l.name).join(' + '),amount:read?.amount,read,scope,past};
@@ -1120,7 +1172,7 @@ if(monthly){
  const count=full?finish.getDate():refDate.getDate()-(past?0:1);
  const dates=Array.from({length:count},(_,i)=>plus(focusMonth,i));
  info.textContent=pt(focusMonth)+' a '+pt(finish)+' · '+(full?'Mês encerrado · valores do ERP':'Projeção até o fim do mês · '+count+' dias fechados até a referência');
- const closedRows=ledger.map(l=>{const m=l.months[idx];return full?m?.amount:count?sumAll(dates.map(d=>cleanDay(l.map,l.name,d))):0});
+ const closedRows=ledger.map(l=>{const m=l.months[idx];return full||past?m?.amount:m?.amount!=null&&m.sales!=null?cents(m.amount-m.sales):null});
  const final=full?closedRows:amounts,all=sumAll(final),done=sumAll(closedRows);
  const make=(name,v,f,clients,cost)=>full?[name,fmt(v),fmt(v==null?null:v/count),clients==null?'—':clients.toLocaleString('pt-BR'),fmt(clients>0&&v!=null?v/clients:null),cost!=null&&v>0?qxPercent(cost,v):'—',f!=null&&all>0?qxPercent(f,all):'—']:[name,fmt(v),fmt(count&&v!=null?v/count:null),fmt(f!=null&&v!=null?f-v:null),fmt(f),f!=null&&all>0?qxPercent(f,all):'—'];
  const labels=full?['Filial','Vendas','Média diária','Clientes','Ticket médio','CMC','Participação']:['Filial','Dias fechados','Média diária','A faturar¹','Projeção do mês','Participação prevista'];
@@ -1130,10 +1182,18 @@ if(monthly){
  const hist=qxNode(panel,'details');qxNode(hist,'summary','Vendas por dia · '+periods[idx].label);
  table(['Data',...ledger.map(l=>l.name),'Consolidado'],dates.map(d=>{const vs=ledger.map(l=>full?l.map.get(pt(d)):cleanDay(l.map,l.name,d));return [weekNames[wd(d)].slice(0,3)+' '+pt(d).slice(0,5),...vs.map(fmt),fmt(sumAll(vs))]}),['Total',...closedRows.map(fmt),fmt(done)],hist);
 }else{
- const range=completeWindows(date,past,n),vs=ledger.map(l=>range.slice(0,2).map(w=>sumAll(w.map(d=>cleanDay(l.map,l.name,d))))),sums=[0,1].map(i=>sumAll(vs.map(v=>v[i])));
+ const range=completeWindows(date,past,n);
+ const covered=ledger.map(l=>range.slice(0,2).map(w=>w.map(d=>cleanDay(l.map,l.name,d)).filter(Number.isFinite)));
+ const vs=covered.map(pair=>pair.map(sumAll));
+ const sums=[0,1].map(i=>sumAll(vs.map(v=>v[i])));
  const label=w=>pt(w[0]).slice(0,5)+' – '+pt(w.at(-1)).slice(0,5);
- const make=(name,[v,prev])=>[name,fmt(v),fmt(prev),fmt(v==null||prev==null?null:v-prev),diff(v,prev),fmt(v==null?null:v/n),v!=null&&sums[0]>0?qxPercent(v,sums[0]):'—'];
- table(['Filial',label(range[0]),label(range[1]),'Diferença','Variação','Média diária','Participação'],ledger.map((l,i)=>make(l.name,vs[i])),make('Consolidado',sums),panel);
+ const make=(name,[v,prev],counts)=>{
+   const display=(x,i)=>x!=null&&counts[i]<n?fmt(x)+(counts[i]<0?' · parcial':' · '+counts[i]+'/'+n+' dias'):fmt(x);
+   const complete=counts.every(c=>c===n);
+   return [name,display(v,0),display(prev,1),fmt(!complete||v==null||prev==null?null:v-prev),complete?diff(v,prev):'—',fmt(v==null||counts[0]!==n?null:v/n),counts[0]===n&&covered.every(p=>p[0].length===n)&&sums[0]>0?qxPercent(v,sums[0]):'—'];
+ };
+ table(['Filial',label(range[0]),label(range[1]),'Diferença','Variação','Média diária','Participação'],ledger.map((l,i)=>make(l.name,vs[i],covered[i].map(a=>a.length))),make('Consolidado',sums,[0,1].map(i=>covered.every(p=>p[i].length===n)?n:-1)),panel);
+ if(covered.some(p=>p.some(a=>a.length<n)))qxNode(panel,'small','Totais parciais somam apenas datas disponíveis. A comparação exige os dois períodos completos.');
 
 }
 const todayPanel=qxNode(content,'details',null,'bp-today');
@@ -1164,7 +1224,7 @@ const detail=qxNode(comp,'details');qxNode(detail,'summary','Horas encerradas e 
  table(['Filial',...periods.slice(1,4).map(m=>m.label)],ledger.map(l=>[l.name,...l.months.slice(1,4).map(m=>fmt(m?.amount))]),['Consolidado',...[1,2,3].map(i=>fmt(sum(ledger.map(l=>l.months[i]?.amount))))],closedMonths);
  const main=0;
  const ranked=ledger.map((l,i)=>({name:l.name,n:values[i][main],prev:values[i][main+1],ticket:l.months[main]?.ticket})).sort((a,b)=>b.n-a.n);
- if(ranked.every(l=>Number.isFinite(l.n))&&totals[main]>0){
+ if(ranked.length>1&&ranked.every(l=>Number.isFinite(l.n))&&totals[main]>0){
  const first=ranked[0],second=ranked[1];
  const gap=first.n-second.n;
  qxNode(content,'p',gap<.005?'Liderança empatada em '+dates[main]:first.name+' supera '+second.name+' em '+fmt(gap)+(second.n>0?' ('+diff(first.n,second.n)+')':'')+' · '+dates[main],'qx-highlight');
@@ -1179,28 +1239,31 @@ const detail=qxNode(comp,'details');qxNode(detail,'summary','Horas encerradas e 
 while(comp.nextSibling)comp.append(comp.nextSibling);
 if(values.every(v=>v[1]>0&&v[0]!=null))comp.firstChild.textContent='Histórico · '+n+' dias  /  '+ledger.map((l,i)=>l.name+' '+diff(values[i][0],values[i][1])).join('   ·   ');
  }
- let last='';
+ const expand=control(area,'Carregar histórico completo',()=>{box._extended=true;expand.hidden=true;if(!busy&&!parts.some(p=>p.loading))pump()});
+ expand.hidden=!!box._extended;
+ let last='',busy=false;
  function pump(){
- if(!area.isConnected||box._nameKey!==nameKey||!document.body.classList.contains("qk-clean"))return;
+ if(signal.aborted||!area.isConnected||box._nameKey!==nameKey||!document.body.classList.contains("qk-clean"))return;
  let pending=0,failed=0;
  for(const p of parts){
  const need=[];
- for(const m of periods){
+ for(const m of periods.slice(0,box._extended?periods.length:4)){
  const key=storeKey(scope,p.name,m.date),entry=periods.indexOf(m)<7?qxMonths.get(key):data(p,m.date);
- if(!entry&&p.name!=='Unidade atual')need.push(m.date);
- else if(!entry||entry.failed)failed++;
+ if(!entry)need.push(m.date);
+ else if(entry.failed)failed++;
  }
  pending+=need.length;
  if(need.length)loadStore(scope,p.name,need.slice(0,4),true)
  }
+ busy=!!pending;
  const key=JSON.stringify([pending,failed,parts.map(p=>periods.map(m=>[data(p,m.date)?.amount,data(p,m.date)?.match?.value]))]);
-if(key!==last){if(box.querySelector('dialog[open]')||document.activeElement?.closest?.('.dv-cost')){later(pump,1800);return}last=key;draw()}
- status.textContent=pending?'Atualizando o comparativo · '+pending+' consultas pendentes.':failed?'Alguns períodos não puderam ser conferidos. Valores ausentes aparecem como traço.':'Fonte · Cloudfy. Variações com base zero aparecem como traço.';
+if(key!==last){if(last&&(box.querySelector('dialog[open]')||document.activeElement?.closest?.('.dv-cost'))){later(pump,1800);return}last=key;draw()}
+ status.textContent=pending?'Consultando histórico · '+pending+' períodos restantes':failed?'Alguns períodos não puderam ser conferidos.':'Fonte · Cloudfy. Dias sem registro não entram nas médias. Traços indicam dados insuficientes ou base zero.';
  retry.hidden=!!pending||!failed;
  if(pending)later(pump,1600)
  }
  retry.onclick=()=>{for(const p of parts)for(const m of periods){const k=storeKey(scope,p.name,m.date);if(qxMonths.get(k)?.failed)qxMonths.delete(k)}last='';pump()};
- draw();if(parts.some(p=>p.loading))status.textContent='Carregando referências das filiais…';else pump()
+ if(parts.some(p=>p.loading)){draw();status.textContent='Carregando referências das filiais…'}else pump()
 }
 
 function qxExecutive(box,parts,scope,date,cut,total,actual,base,rows,values,adjusted,map,paired,past){
@@ -1255,8 +1318,8 @@ function executiveView(box,ledger,date,past,total,rows,cut,amounts,section,scope
  ['Vendas do dia'+(past?'':' · em andamento'),fmtCash(live),grow(closed,last(cut))+' · horas fechadas vs. 7 dias atrás'],
  [past?'Simulação do dia':'Projeção do dia',fmtCash(total),grow(total,last(24))+' vs. 7 dias atrás'],
  ['Vendas do mês'+(closedIndex(ref,past)?' · parcial':''),fmtCash(sales),grow(totals(0),totals(1))+' · 28 dias vs. 28 anteriores'],
- ['Projeção mensal',fmtCash(forecast),goal?rate(forecast,goal)+' da meta':'Até '+duration+'/'+date.slice(3,5)],
- ['CMC · '+pt(new Date(ref.getFullYear(),ref.getMonth()-closedIndex(ref,past),1,12)).slice(3),rate(sumAll(settled.map(m=>m?.cost)),sumAll(settled.map(m=>m?.amount))),fmtCash(sumAll(settled.map(m=>m?.cost)))+' em compras'],
+ ['Projeção mensal',forecast==null?'Sem base suficiente':fmtCash(forecast),forecast==null?'Consulte o histórico por filial':ledger.some(l=>monthEstimate(l.name,l.map,ref,past,l.p.total,l.months[0]).limited)?'Estimativa com histórico curto':'Até '+duration+'/'+date.slice(3,5)],
+ ['CMC · '+pt(new Date(ref.getFullYear(),ref.getMonth()-closedIndex(ref,past),1,12)).slice(3),rate(sumAll(settled.map(m=>m?.cost)),sumAll(settled.map(m=>m?.amount))),settled.every(m=>m?.cost!=null)?fmtCash(sumAll(settled.map(m=>m.cost)))+' em compras':'Compras não disponíveis'],
 ['Desempenho até '+cut+'h',grow(closed,sumAll(ledger.map(l=>l.p.base))),'Sobre a base horária']];
  for(const [label,v,sub] of cards){const e=qxNode(header,'div',label);qxNode(e,'strong',v);qxNode(e,'small',sub)}
 header.children[5].style.order='-1';header.children[0].style.order='-3';header.children[1].style.order='-2';
@@ -1273,7 +1336,7 @@ for(const s of [header.children[5].querySelector('strong').textContent+' sobre a
  const keep=(e,id)=>{const token=key+id;e.open=!!box[token];e.ontoggle=()=>{if(e.isConnected)box[token]=e.open};return e};
  const goals=keep(qxNode(section,'details'),'goal'),summary=qxNode(goals,'summary');
  const update=()=>{summary.textContent=goal?'Meta '+fmtCash(goal)+' · '+rate(sales,goal)+' atingidos'+(sales!=null&&duration>ref.getDate()?' · '+fmtCash(Math.max(0,goal-(past?sales:sales-live+total))/(duration-ref.getDate()))+'/dia após a data, considerando o fechamento':''):'Definir meta mensal · '+ledger.map(l=>l.name).join(' + ');
- header.children[3].querySelector("small").textContent=goal&&forecast!=null?rate(forecast,goal)+' da meta · saldo projetado '+fmtCash(forecast==null?null:forecast-goal):'Até '+duration+'/'+date.slice(3,5)};
+ header.children[3].querySelector("small").textContent=goal&&forecast!=null?rate(forecast,goal)+' da meta · saldo projetado '+fmtCash(forecast-goal)+(cards[3][2].includes('curto')?' · histórico curto':''):cards[3][2]};
  update();const field=qxNode(goals,'input');field.setAttribute('aria-label','Meta mensal em reais');field.placeholder='Meta em reais';field.value=box._draft?.key===key?box._draft.value:goal||'';field.oninput=()=>box._draft={key,value:field.value};if(box._draft?.key===key)goals.open=true;field.inputMode='decimal';
  const save=qxNode(goals,'button','Salvar meta');save.type='button';
  const err=qxNode(goals,'small','Meta local para o mês e a seleção de filiais. Deixe vazio para remover.');
@@ -1304,9 +1367,9 @@ const bars=qxNode(more,'section');grid.parentElement.before(bars);
 const renderBars=i=>{bars.replaceChildren();const vs=fields[i][1],nums=vs.map(v=>typeof v==='number'?v:brNum(v));if(vs.some(v=>!/[0-9]/.test(v)))return;const peak=Math.max(1,...nums.map(Math.abs));ledger.forEach((l,j)=>{const el=qxNode(bars,'div',l.name+'  '+vs[j],'dv-diff');const bar=qxNode(el,'i');bar.style.width=55*Math.abs(nums[j])/peak+'%';if(nums[j]<0)bar.style.background='#ab743a'})};
 for(const [label,ids] of [['Todos',[]],['Crescimento',[0,3]],['Clientes',[1]],['Ticket',[2,3]],['CMC',[4,5]]])control(strip,label,()=>{renderBars(ids[0]??0);for(const [i,r] of [...grid.tBodies[0].rows].entries())r.hidden=ids.length&&!ids.includes(i);for(const b of strip.children)b.classList.toggle('on',b.textContent===label)});
  }
- if(forecast!=null&&sales!=null){
+ if(forecast!=null&&sales!=null&&ledger.every(l=>l.months[0]?.daily?.every(Number.isFinite))){
  const actual=[],projected=[],hist=[];let a=0,h=0,f=0;
- const estimates=ledger.map(l=>monthEstimate(l.name,l.map,ref,past,l.p.total));
+ const estimates=ledger.map(l=>monthEstimate(l.name,l.map,ref,past,l.p.total,l.months[0]));
  for(let i=1;i<=duration;i++){
  const d=plus(ref,i-ref.getDate()),v=sumAll(ledger.map(l=>l.months[0].daily?.[i-1]));
  if(i<=ref.getDate()){a+=v;actual.push(a)}
@@ -1567,7 +1630,7 @@ values.forEach((v,i)=>{if(i===2){qxNode(qxNode(grid,'div','Ticket em aberto'),'s
  const date=[...row.querySelectorAll('input')].find(e=>/^\d\d\/\d\d\/\d{4}$/.test(e.value))?.value;
  const sold=Number(row.querySelector('[data-qk-card="sales"]')?.textContent.match(/R\$\s*([\d.]+,\d\d)/)?.[1].replaceAll('.','').replace(',','.'));
  if(!date||!Number.isFinite(sold)){run.hidden=true;return}
-const ctx=box?._dash?.date===date?box._dash:null, key=[date,sold,revision,ctx?.names,ctx?.read?.clients,month?.querySelectorAll("h1,h2,h3,h4,h5,h6").length].join('|');
+const ctx=box?._dash?.date===date?box._dash:null, key=[date,sold,revision,ctx?.read?.daily?.length,ctx?.names,ctx?.read?.clients,month?.querySelectorAll("h1,h2,h3,h4,h5,h6").length].join('|');
  const annualCard=find(/^Vendas mensais/i);
  if(annualCard&&!annualCard.querySelector('#qx-quarter')&&typeof qxReadMonth==='function'){
  const checked=qxReadMonth(document,date,sold);
@@ -1580,8 +1643,8 @@ const ctx=box?._dash?.date===date?box._dash:null, key=[date,sold,revision,ctx?.n
  }
  }
  if(run._key===key&&!run.hidden)return;
- const data=qxReadMonth(document,date,sold);
- run.hidden=!data?.daily?.length;if(run.hidden)return;
+ const data=ctx?.read||qxReadMonth(document,date,sold);
+ run.hidden=!data?.daily?.length||data.daily.includes(null);if(run.hidden)return;
  run._key=key;run.replaceChildren();
  const head=qxNode(run,'div',null,'qx-mhead');
  qxNode(head,'b','Vendas acumuladas do mês');qxNode(head,'strong',qxMoney(data.amount));
@@ -1623,7 +1686,7 @@ qxNode(column,'strong',fmtCash(g.mean));qxNode(column,'small','Total '+fmtCash(g
 function branchLook(trigger,box,pin){
  const selection=choicesQ(document);if(!trigger._bpApplied||committed)trigger._bpApplied=committed||selection.names;const current=box?._dash?.ledger?.map(l=>l.name)||committed||(trigger._bpApplied?.length?trigger._bpApplied:selection.names);
  const friendly=s=>s.toLocaleLowerCase('pt-BR').replace(/(^|[ -])([a-zÀ-ÿ])/gi,(_,space,c)=>space+c.toUpperCase());
- const names=current.map(friendly),all=names.join(' + '),label=names.length>2?names.length+' filiais · '+names[0]+' + '+(names.length-1):all||'Selecionar filiais';
+ const names=current.map(friendly),all=names.join(' + '),label=names.length>1?names.length+' filiais selecionadas':all||'Selecionar filiais';
  const desc=names.length>1?'Consolidado de '+names.length+' filiais · '+names.join(', '):'Filial · '+label;
  if(trigger.dataset.dvLabel!==label)trigger.dataset.dvLabel=label;
  if(trigger.title!==desc){trigger.title=desc;trigger.setAttribute('aria-label',desc+' · Alterar seleção')}
@@ -1718,7 +1781,7 @@ function dvWeeks(root,dash,parent){
 
 function dvLayout(root,box){
  const ctx=box?._dash,month=root.querySelector('[data-qk-month]'),old=root.querySelector('#dv-extra');
- if(!ctx||!month||!ctx.read?.daily){root.querySelector('.dv-cost')?.remove();old?.remove();root.querySelectorAll('.dv-replaced').forEach(e=>e.classList.remove('dv-replaced'));return}
+ if(!ctx||!month||!ctx.read?.daily||ctx.read.daily.includes(null)){root.querySelector('.dv-cost')?.remove();old?.remove();root.querySelectorAll('.dv-replaced').forEach(e=>e.classList.remove('dv-replaced'));return}
  if(old?._ctx===ctx)return;
  old?.remove();root.querySelectorAll('.dv-replaced').forEach(e=>e.classList.remove('dv-replaced'));
  const host=qxNode(root,'section',null,'dv-card');host.id='dv-extra';host._ctx=ctx;month.after(host);

@@ -65,7 +65,7 @@ Na migração, desative os antigos avulsos e os dois scripts externos no Tamperm
 
 ### Qook Dashboard (Beta)
 
-O painel inicial combina a apresentação do Painel Clean e os indicadores antes distribuídos no script de menu. O histórico usa a referência escolhida na Cloudfy, sem exceções fixas por loja ou data. As projeções são estimativas. Quando precisa de histórico, o painel abre uma página auxiliar invisível da própria Cloudfy para ler gráficos e selecionar datas e filiais, uma consulta por vez. Sair do painel interrompe esse carregamento. As metas são locais ao navegador.
+O painel inicial combina a apresentação do Painel Clean e os indicadores antes distribuídos no script de menu. O histórico usa a referência escolhida na Cloudfy, sem exceções fixas por loja ou data. As projeções são estimativas. O Dashboard consulta a rotina nativa de gráficos da Cloudfy, uma requisição por vez. Começa no mês de referência e nos três anteriores. Use **Carregar histórico completo** para os demais meses. O comparativo mostra a cobertura parcial e reserva as variações para períodos completos. A projeção mensal usa até quatro datas por dia da semana e informa quando a base é curta. Dias sem registro ficam fora das médias. Ao trocar a seleção ou sair do painel, o Dashboard descarta respostas pendentes. As metas são locais ao navegador.
 
 ### Pesquisa de Cupons (Qook Auditoria Beta)
 

@@ -183,7 +183,7 @@ values.forEach((v,i)=>{if(i===2){qxNode(qxNode(grid,'div','Ticket em aberto'),'s
  const date=[...row.querySelectorAll('input')].find(e=>/^\d\d\/\d\d\/\d{4}$/.test(e.value))?.value;
  const sold=Number(row.querySelector('[data-qk-card="sales"]')?.textContent.match(/R\$\s*([\d.]+,\d\d)/)?.[1].replaceAll('.','').replace(',','.'));
  if(!date||!Number.isFinite(sold)){run.hidden=true;return}
-const ctx=box?._dash?.date===date?box._dash:null, key=[date,sold,revision,ctx?.names,ctx?.read?.clients,month?.querySelectorAll("h1,h2,h3,h4,h5,h6").length].join('|');
+const ctx=box?._dash?.date===date?box._dash:null, key=[date,sold,revision,ctx?.read?.daily?.length,ctx?.names,ctx?.read?.clients,month?.querySelectorAll("h1,h2,h3,h4,h5,h6").length].join('|');
  const annualCard=find(/^Vendas mensais/i);
  if(annualCard&&!annualCard.querySelector('#qx-quarter')&&typeof qxReadMonth==='function'){
  const checked=qxReadMonth(document,date,sold);
@@ -196,8 +196,8 @@ const ctx=box?._dash?.date===date?box._dash:null, key=[date,sold,revision,ctx?.n
  }
  }
  if(run._key===key&&!run.hidden)return;
- const data=qxReadMonth(document,date,sold);
- run.hidden=!data?.daily?.length;if(run.hidden)return;
+ const data=ctx?.read||qxReadMonth(document,date,sold);
+ run.hidden=!data?.daily?.length||data.daily.includes(null);if(run.hidden)return;
  run._key=key;run.replaceChildren();
  const head=qxNode(run,'div',null,'qx-mhead');
  qxNode(head,'b','Vendas acumuladas do mês');qxNode(head,'strong',qxMoney(data.amount));
@@ -239,7 +239,7 @@ qxNode(column,'strong',fmtCash(g.mean));qxNode(column,'small','Total '+fmtCash(g
 function branchLook(trigger,box,pin){
  const selection=choicesQ(document);if(!trigger._bpApplied||committed)trigger._bpApplied=committed||selection.names;const current=box?._dash?.ledger?.map(l=>l.name)||committed||(trigger._bpApplied?.length?trigger._bpApplied:selection.names);
  const friendly=s=>s.toLocaleLowerCase('pt-BR').replace(/(^|[ -])([a-zÀ-ÿ])/gi,(_,space,c)=>space+c.toUpperCase());
- const names=current.map(friendly),all=names.join(' + '),label=names.length>2?names.length+' filiais · '+names[0]+' + '+(names.length-1):all||'Selecionar filiais';
+ const names=current.map(friendly),all=names.join(' + '),label=names.length>1?names.length+' filiais selecionadas':all||'Selecionar filiais';
  const desc=names.length>1?'Consolidado de '+names.length+' filiais · '+names.join(', '):'Filial · '+label;
  if(trigger.dataset.dvLabel!==label)trigger.dataset.dvLabel=label;
  if(trigger.title!==desc){trigger.title=desc;trigger.setAttribute('aria-label',desc+' · Alterar seleção')}
@@ -334,7 +334,7 @@ function dvWeeks(root,dash,parent){
 
 function dvLayout(root,box){
  const ctx=box?._dash,month=root.querySelector('[data-qk-month]'),old=root.querySelector('#dv-extra');
- if(!ctx||!month||!ctx.read?.daily){root.querySelector('.dv-cost')?.remove();old?.remove();root.querySelectorAll('.dv-replaced').forEach(e=>e.classList.remove('dv-replaced'));return}
+ if(!ctx||!month||!ctx.read?.daily||ctx.read.daily.includes(null)){root.querySelector('.dv-cost')?.remove();old?.remove();root.querySelectorAll('.dv-replaced').forEach(e=>e.classList.remove('dv-replaced'));return}
  if(old?._ctx===ctx)return;
  old?.remove();root.querySelectorAll('.dv-replaced').forEach(e=>e.classList.remove('dv-replaced'));
  const host=qxNode(root,'section',null,'dv-card');host.id='dv-extra';host._ctx=ctx;month.after(host);

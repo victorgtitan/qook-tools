@@ -21,7 +21,7 @@ function cleanDay(map,name,d){
 
  return map.get(pt(d))
 }
-function monthEstimate(name,map,ref,past,today){
+function monthEstimate(name,map,ref,past,today,month){
  const last=new Date(ref.getFullYear(),ref.getMonth()+1,0,12).getDate();
  const remain=weekNames.map(()=>0),samples=weekNames.map(()=>[]);
  for(let i=1;i<=last-ref.getDate();i++)remain[wd(plus(ref,i))]++;
@@ -29,11 +29,11 @@ function monthEstimate(name,map,ref,past,today){
  const d=plus(ref,-i),k=wd(d),v=map.get(pt(d));
  if(samples[k].length<4&&Number.isFinite(v))samples[k].push(v)
  }
- const means=samples.map(a=>a.length===4?avgAll(a):null);
+ const means=samples.map(a=>avgAll(a));
  const future=sumAll(remain.map((n,k)=>!n?0:means[k]==null?null:cents(n*means[k])));
  const closed=Array.from({length:ref.getDate()-(past?0:1)},(_,i)=>cleanDay(map,name,plus(ref,1+i-ref.getDate())));
- const done=closed.length?sumAll(closed):0;
- return {remain,means,future,estimate:sumAll([done,past?0:today,future])}
+ const done=Number.isFinite(month?.amount)&&Number.isFinite(month?.sales)?cents(month.amount-(past?0:month.sales)):(closed.length?sumAll(closed):0);
+ return {remain,means,future,limited:samples.some((a,i)=>remain[i]&&a.length<4),estimate:sumAll([done,past?0:today,future])}
 }
 function monthGroups(date,daily,live){
  const ref=qxDate(date,0);
@@ -76,7 +76,7 @@ function qxMonthly(root,date,ledger,past){
  };
  const section=panel(month,'qx-month-plan');
  const now=ledger.map(l=>l.months[0]?.amount);
- const projections=ledger.map(l=>monthEstimate(l.name,l.map,ref,past,l.p.loading?null:Math.max(l.p.total,l.p.source.reduce((s,r)=>s+r.v,0))));
+ const projections=ledger.map(l=>monthEstimate(l.name,l.map,ref,past,l.p.loading?null:Math.max(l.p.total,l.p.source.reduce((s,r)=>s+r.v,0)),l.months[0]));
  const amounts=projections.map(v=>v.estimate),rem=projections[0].remain;
  const top=qxNode(section,'div',null,'qx-mhead');qxNode(top,'b','Projeção de fechamento do mês');qxNode(top,'strong',fmtCash(sumAll(amounts)));
  qxNode(section,'p','Após '+date+' · '+weekNames.map((t,k)=>t.slice(0,3)+' '+rem[k]).join('   ·   '));
@@ -84,7 +84,7 @@ function qxMonthly(root,date,ledger,past){
  qxGrid(section,['Filial','Acumulado real','Dias após a data','Projeção do mês'],ledger.map((l,i)=>[l.name,fmtCash(now[i]),fmtCash(left[i]),fmtCash(amounts[i])]),['Total',fmtCash(sumAll(now)),fmtCash(sumAll(left)),fmtCash(sumAll(amounts))]);
  const detail=qxNode(section,'details');qxNode(detail,'summary','Médias utilizadas por dia da semana');
  qxGrid(detail,['Dia','Restantes',...ledger.map(l=>l.name),'Média somada'],weekNames.map((day,k)=>{const av=projections.map(p=>p.means[k]);return [day,rem[k],...av.map(fmtCash),fmtCash(sumAll(av))]}));
- qxNode(section,'small',(past?'Acumulado até a data':'Dias encerrados + projeção de hoje')+' + dias restantes pela média das quatro últimas ocorrências válidas de cada dia da semana.'+(amounts.some(v=>v==null)?' Aguardando histórico suficiente.':''));
+ qxNode(section,'small',(past?'Acumulado até a data':'Dias encerrados + projeção de hoje')+' + dias restantes pela média de até quatro ocorrências registradas por dia da semana.'+(amounts.some(v=>v==null)?' Aguardando histórico suficiente.':''));
 
  const card=[...root.querySelectorAll('.md-card-toolbar-heading-text')].find(e=>/^Vendas mensais/i.test(e.textContent.trim()))?.closest('[data-qk-card]');
  if(!card)return {section,amounts};
@@ -180,7 +180,7 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  }
  box.querySelector('details').before(area);
  const nameKey=JSON.stringify([scope,date,parts.map(p=>p.name)]);
- if(box._nameKey!==nameKey){box._nameKey=nameKey;box._view='28'}
+ if(box._nameKey!==nameKey){box._nameKey=nameKey;box._extended=false;box._view='28'}
  const title=qxNode(area,'div',null,'qf-top');
  qxNode(title,'b','Desempenho por filial');
  const actions=qxNode(title,'div',null,'qx-actions');
@@ -189,7 +189,7 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  const data=(p,d)=>{
  const found=qxMonths.get(storeKey(scope,p.name,d));
  const i=periods.findIndex(m=>m.date===d);
- if(i<1||found?.daily)return found;
+ if(i<1||found?.amount!=null)return found;
  const dt=qxDate(d,0),year=dt.getFullYear();
  for(const m of periods.slice(0,i)){
  if(qxDate(m.date,0).getFullYear()!==year)continue;
@@ -221,7 +221,9 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(box._view===modes[i][0])));
  const ledger=parts.map(p=>({name:p.name,months:periods.map(m=>data(p,m.date)),p}));
  for(const l of ledger)l.map=monthSeries(qxDate(date,0),l.months);
-const refDate=qxDate(date,0),rawDay=sumAll(rows.map(r=>r.v)),read=qxReadMonth(document,date,rawDay);
+const refDate=qxDate(date,0),rawDay=sumAll(rows.map(r=>r.v)),native=qxReadMonth(document,date,rawDay);
+const single=ledger.length===1?ledger[0].months[0]:null;
+const read=single?.fromApi&&Math.abs(single.sales-rawDay)<.05?{...native,...single}:native;
 
 
 const ctx=box._dash={date,ledger,names:ledger.map(l=>l.name).join(' + '),amount:read?.amount,read,scope,past};
@@ -262,7 +264,7 @@ if(monthly){
  const count=full?finish.getDate():refDate.getDate()-(past?0:1);
  const dates=Array.from({length:count},(_,i)=>plus(focusMonth,i));
  info.textContent=pt(focusMonth)+' a '+pt(finish)+' · '+(full?'Mês encerrado · valores do ERP':'Projeção até o fim do mês · '+count+' dias fechados até a referência');
- const closedRows=ledger.map(l=>{const m=l.months[idx];return full?m?.amount:count?sumAll(dates.map(d=>cleanDay(l.map,l.name,d))):0});
+ const closedRows=ledger.map(l=>{const m=l.months[idx];return full||past?m?.amount:m?.amount!=null&&m.sales!=null?cents(m.amount-m.sales):null});
  const final=full?closedRows:amounts,all=sumAll(final),done=sumAll(closedRows);
  const make=(name,v,f,clients,cost)=>full?[name,fmt(v),fmt(v==null?null:v/count),clients==null?'—':clients.toLocaleString('pt-BR'),fmt(clients>0&&v!=null?v/clients:null),cost!=null&&v>0?qxPercent(cost,v):'—',f!=null&&all>0?qxPercent(f,all):'—']:[name,fmt(v),fmt(count&&v!=null?v/count:null),fmt(f!=null&&v!=null?f-v:null),fmt(f),f!=null&&all>0?qxPercent(f,all):'—'];
  const labels=full?['Filial','Vendas','Média diária','Clientes','Ticket médio','CMC','Participação']:['Filial','Dias fechados','Média diária','A faturar¹','Projeção do mês','Participação prevista'];
@@ -272,10 +274,18 @@ if(monthly){
  const hist=qxNode(panel,'details');qxNode(hist,'summary','Vendas por dia · '+periods[idx].label);
  table(['Data',...ledger.map(l=>l.name),'Consolidado'],dates.map(d=>{const vs=ledger.map(l=>full?l.map.get(pt(d)):cleanDay(l.map,l.name,d));return [weekNames[wd(d)].slice(0,3)+' '+pt(d).slice(0,5),...vs.map(fmt),fmt(sumAll(vs))]}),['Total',...closedRows.map(fmt),fmt(done)],hist);
 }else{
- const range=completeWindows(date,past,n),vs=ledger.map(l=>range.slice(0,2).map(w=>sumAll(w.map(d=>cleanDay(l.map,l.name,d))))),sums=[0,1].map(i=>sumAll(vs.map(v=>v[i])));
+ const range=completeWindows(date,past,n);
+ const covered=ledger.map(l=>range.slice(0,2).map(w=>w.map(d=>cleanDay(l.map,l.name,d)).filter(Number.isFinite)));
+ const vs=covered.map(pair=>pair.map(sumAll));
+ const sums=[0,1].map(i=>sumAll(vs.map(v=>v[i])));
  const label=w=>pt(w[0]).slice(0,5)+' – '+pt(w.at(-1)).slice(0,5);
- const make=(name,[v,prev])=>[name,fmt(v),fmt(prev),fmt(v==null||prev==null?null:v-prev),diff(v,prev),fmt(v==null?null:v/n),v!=null&&sums[0]>0?qxPercent(v,sums[0]):'—'];
- table(['Filial',label(range[0]),label(range[1]),'Diferença','Variação','Média diária','Participação'],ledger.map((l,i)=>make(l.name,vs[i])),make('Consolidado',sums),panel);
+ const make=(name,[v,prev],counts)=>{
+   const display=(x,i)=>x!=null&&counts[i]<n?fmt(x)+(counts[i]<0?' · parcial':' · '+counts[i]+'/'+n+' dias'):fmt(x);
+   const complete=counts.every(c=>c===n);
+   return [name,display(v,0),display(prev,1),fmt(!complete||v==null||prev==null?null:v-prev),complete?diff(v,prev):'—',fmt(v==null||counts[0]!==n?null:v/n),counts[0]===n&&covered.every(p=>p[0].length===n)&&sums[0]>0?qxPercent(v,sums[0]):'—'];
+ };
+ table(['Filial',label(range[0]),label(range[1]),'Diferença','Variação','Média diária','Participação'],ledger.map((l,i)=>make(l.name,vs[i],covered[i].map(a=>a.length))),make('Consolidado',sums,[0,1].map(i=>covered.every(p=>p[i].length===n)?n:-1)),panel);
+ if(covered.some(p=>p.some(a=>a.length<n)))qxNode(panel,'small','Totais parciais somam apenas datas disponíveis. A comparação exige os dois períodos completos.');
 
 }
 const todayPanel=qxNode(content,'details',null,'bp-today');
@@ -306,7 +316,7 @@ const detail=qxNode(comp,'details');qxNode(detail,'summary','Horas encerradas e 
  table(['Filial',...periods.slice(1,4).map(m=>m.label)],ledger.map(l=>[l.name,...l.months.slice(1,4).map(m=>fmt(m?.amount))]),['Consolidado',...[1,2,3].map(i=>fmt(sum(ledger.map(l=>l.months[i]?.amount))))],closedMonths);
  const main=0;
  const ranked=ledger.map((l,i)=>({name:l.name,n:values[i][main],prev:values[i][main+1],ticket:l.months[main]?.ticket})).sort((a,b)=>b.n-a.n);
- if(ranked.every(l=>Number.isFinite(l.n))&&totals[main]>0){
+ if(ranked.length>1&&ranked.every(l=>Number.isFinite(l.n))&&totals[main]>0){
  const first=ranked[0],second=ranked[1];
  const gap=first.n-second.n;
  qxNode(content,'p',gap<.005?'Liderança empatada em '+dates[main]:first.name+' supera '+second.name+' em '+fmt(gap)+(second.n>0?' ('+diff(first.n,second.n)+')':'')+' · '+dates[main],'qx-highlight');
@@ -321,28 +331,31 @@ const detail=qxNode(comp,'details');qxNode(detail,'summary','Horas encerradas e 
 while(comp.nextSibling)comp.append(comp.nextSibling);
 if(values.every(v=>v[1]>0&&v[0]!=null))comp.firstChild.textContent='Histórico · '+n+' dias  /  '+ledger.map((l,i)=>l.name+' '+diff(values[i][0],values[i][1])).join('   ·   ');
  }
- let last='';
+ const expand=control(area,'Carregar histórico completo',()=>{box._extended=true;expand.hidden=true;if(!busy&&!parts.some(p=>p.loading))pump()});
+ expand.hidden=!!box._extended;
+ let last='',busy=false;
  function pump(){
- if(!area.isConnected||box._nameKey!==nameKey||!document.body.classList.contains("qk-clean"))return;
+ if(signal.aborted||!area.isConnected||box._nameKey!==nameKey||!document.body.classList.contains("qk-clean"))return;
  let pending=0,failed=0;
  for(const p of parts){
  const need=[];
- for(const m of periods){
+ for(const m of periods.slice(0,box._extended?periods.length:4)){
  const key=storeKey(scope,p.name,m.date),entry=periods.indexOf(m)<7?qxMonths.get(key):data(p,m.date);
- if(!entry&&p.name!=='Unidade atual')need.push(m.date);
- else if(!entry||entry.failed)failed++;
+ if(!entry)need.push(m.date);
+ else if(entry.failed)failed++;
  }
  pending+=need.length;
  if(need.length)loadStore(scope,p.name,need.slice(0,4),true)
  }
+ busy=!!pending;
  const key=JSON.stringify([pending,failed,parts.map(p=>periods.map(m=>[data(p,m.date)?.amount,data(p,m.date)?.match?.value]))]);
-if(key!==last){if(box.querySelector('dialog[open]')||document.activeElement?.closest?.('.dv-cost')){later(pump,1800);return}last=key;draw()}
- status.textContent=pending?'Atualizando o comparativo · '+pending+' consultas pendentes.':failed?'Alguns períodos não puderam ser conferidos. Valores ausentes aparecem como traço.':'Fonte · Cloudfy. Variações com base zero aparecem como traço.';
+if(key!==last){if(last&&(box.querySelector('dialog[open]')||document.activeElement?.closest?.('.dv-cost'))){later(pump,1800);return}last=key;draw()}
+ status.textContent=pending?'Consultando histórico · '+pending+' períodos restantes':failed?'Alguns períodos não puderam ser conferidos.':'Fonte · Cloudfy. Dias sem registro não entram nas médias. Traços indicam dados insuficientes ou base zero.';
  retry.hidden=!!pending||!failed;
  if(pending)later(pump,1600)
  }
  retry.onclick=()=>{for(const p of parts)for(const m of periods){const k=storeKey(scope,p.name,m.date);if(qxMonths.get(k)?.failed)qxMonths.delete(k)}last='';pump()};
- draw();if(parts.some(p=>p.loading))status.textContent='Carregando referências das filiais…';else pump()
+ if(parts.some(p=>p.loading)){draw();status.textContent='Carregando referências das filiais…'}else pump()
 }
 
 function qxExecutive(box,parts,scope,date,cut,total,actual,base,rows,values,adjusted,map,paired,past){
@@ -397,8 +410,8 @@ function executiveView(box,ledger,date,past,total,rows,cut,amounts,section,scope
  ['Vendas do dia'+(past?'':' · em andamento'),fmtCash(live),grow(closed,last(cut))+' · horas fechadas vs. 7 dias atrás'],
  [past?'Simulação do dia':'Projeção do dia',fmtCash(total),grow(total,last(24))+' vs. 7 dias atrás'],
  ['Vendas do mês'+(closedIndex(ref,past)?' · parcial':''),fmtCash(sales),grow(totals(0),totals(1))+' · 28 dias vs. 28 anteriores'],
- ['Projeção mensal',fmtCash(forecast),goal?rate(forecast,goal)+' da meta':'Até '+duration+'/'+date.slice(3,5)],
- ['CMC · '+pt(new Date(ref.getFullYear(),ref.getMonth()-closedIndex(ref,past),1,12)).slice(3),rate(sumAll(settled.map(m=>m?.cost)),sumAll(settled.map(m=>m?.amount))),fmtCash(sumAll(settled.map(m=>m?.cost)))+' em compras'],
+ ['Projeção mensal',forecast==null?'Sem base suficiente':fmtCash(forecast),forecast==null?'Consulte o histórico por filial':ledger.some(l=>monthEstimate(l.name,l.map,ref,past,l.p.total,l.months[0]).limited)?'Estimativa com histórico curto':'Até '+duration+'/'+date.slice(3,5)],
+ ['CMC · '+pt(new Date(ref.getFullYear(),ref.getMonth()-closedIndex(ref,past),1,12)).slice(3),rate(sumAll(settled.map(m=>m?.cost)),sumAll(settled.map(m=>m?.amount))),settled.every(m=>m?.cost!=null)?fmtCash(sumAll(settled.map(m=>m.cost)))+' em compras':'Compras não disponíveis'],
 ['Desempenho até '+cut+'h',grow(closed,sumAll(ledger.map(l=>l.p.base))),'Sobre a base horária']];
  for(const [label,v,sub] of cards){const e=qxNode(header,'div',label);qxNode(e,'strong',v);qxNode(e,'small',sub)}
 header.children[5].style.order='-1';header.children[0].style.order='-3';header.children[1].style.order='-2';
@@ -415,7 +428,7 @@ for(const s of [header.children[5].querySelector('strong').textContent+' sobre a
  const keep=(e,id)=>{const token=key+id;e.open=!!box[token];e.ontoggle=()=>{if(e.isConnected)box[token]=e.open};return e};
  const goals=keep(qxNode(section,'details'),'goal'),summary=qxNode(goals,'summary');
  const update=()=>{summary.textContent=goal?'Meta '+fmtCash(goal)+' · '+rate(sales,goal)+' atingidos'+(sales!=null&&duration>ref.getDate()?' · '+fmtCash(Math.max(0,goal-(past?sales:sales-live+total))/(duration-ref.getDate()))+'/dia após a data, considerando o fechamento':''):'Definir meta mensal · '+ledger.map(l=>l.name).join(' + ');
- header.children[3].querySelector("small").textContent=goal&&forecast!=null?rate(forecast,goal)+' da meta · saldo projetado '+fmtCash(forecast==null?null:forecast-goal):'Até '+duration+'/'+date.slice(3,5)};
+ header.children[3].querySelector("small").textContent=goal&&forecast!=null?rate(forecast,goal)+' da meta · saldo projetado '+fmtCash(forecast-goal)+(cards[3][2].includes('curto')?' · histórico curto':''):cards[3][2]};
  update();const field=qxNode(goals,'input');field.setAttribute('aria-label','Meta mensal em reais');field.placeholder='Meta em reais';field.value=box._draft?.key===key?box._draft.value:goal||'';field.oninput=()=>box._draft={key,value:field.value};if(box._draft?.key===key)goals.open=true;field.inputMode='decimal';
  const save=qxNode(goals,'button','Salvar meta');save.type='button';
  const err=qxNode(goals,'small','Meta local para o mês e a seleção de filiais. Deixe vazio para remover.');
@@ -446,9 +459,9 @@ const bars=qxNode(more,'section');grid.parentElement.before(bars);
 const renderBars=i=>{bars.replaceChildren();const vs=fields[i][1],nums=vs.map(v=>typeof v==='number'?v:brNum(v));if(vs.some(v=>!/[0-9]/.test(v)))return;const peak=Math.max(1,...nums.map(Math.abs));ledger.forEach((l,j)=>{const el=qxNode(bars,'div',l.name+'  '+vs[j],'dv-diff');const bar=qxNode(el,'i');bar.style.width=55*Math.abs(nums[j])/peak+'%';if(nums[j]<0)bar.style.background='#ab743a'})};
 for(const [label,ids] of [['Todos',[]],['Crescimento',[0,3]],['Clientes',[1]],['Ticket',[2,3]],['CMC',[4,5]]])control(strip,label,()=>{renderBars(ids[0]??0);for(const [i,r] of [...grid.tBodies[0].rows].entries())r.hidden=ids.length&&!ids.includes(i);for(const b of strip.children)b.classList.toggle('on',b.textContent===label)});
  }
- if(forecast!=null&&sales!=null){
+ if(forecast!=null&&sales!=null&&ledger.every(l=>l.months[0]?.daily?.every(Number.isFinite))){
  const actual=[],projected=[],hist=[];let a=0,h=0,f=0;
- const estimates=ledger.map(l=>monthEstimate(l.name,l.map,ref,past,l.p.total));
+ const estimates=ledger.map(l=>monthEstimate(l.name,l.map,ref,past,l.p.total,l.months[0]));
  for(let i=1;i<=duration;i++){
  const d=plus(ref,i-ref.getDate()),v=sumAll(ledger.map(l=>l.months[0].daily?.[i-1]));
  if(i<=ref.getDate()){a+=v;actual.push(a)}
