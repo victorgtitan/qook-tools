@@ -126,3 +126,31 @@ await late;
 assert.equal(qxMonths.size,1);
 assert.equal(stores.size,1);
 console.log('Dashboard, datas ausentes, cache e troca de filial OK');
+
+// Cor padrão e nove temas da engrenagem. Os pacotes compartilham um observador.
+const themeSource=read('core/theme.js');
+let backgroundColor='rgb(96, 125, 139)',scheduleTheme,paintTheme;
+const properties=new Map(),header={};
+const palette=vm.runInNewContext(themeSource+'\nsyncQookTheme();syncQookTheme();qookPalette',{
+  window:{addEventListener(){}},
+  document:{documentElement:{style:{setProperty:(k,v)=>properties.set(k,v)}},getElementById:()=>header,addEventListener(){}},
+  MutationObserver:class{constructor(fn){scheduleTheme=fn}observe(){}disconnect(){}},
+  requestAnimationFrame(fn){paintTheme=fn;return 1},
+  getComputedStyle:()=>({backgroundColor})
+});
+const lum=c=>c.reduce((v,x,i)=>v+[.2126,.7152,.0722][i]*(x<=10?x/3294.6:((x/255+.055)/1.055)**2.4),0);
+for(const hex of ['1976d2','3f51b5','673ab7','5d4037','00acc1','607d8b','424242','8e24aa','d32f2f','fbc02d']){
+  const rgb=hex.match(/../g).map(x=>parseInt(x,16));
+  backgroundColor='rgb('+rgb.join(',')+')';
+  scheduleTheme();paintTheme();
+  assert.equal(properties.get('--qook-theme'),backgroundColor);
+  const colors=palette(rgb);
+  for(const [a,b] of [['light','selected'],['bright','panel'],['tint','selected'],['tint','accent'],['soft','text']])
+    assert.ok((lum(colors[a])+.05)/(lum(colors[b])+.05)>=4.5,hex+' '+a+' / '+b);
+}
+for(const pkg of ['interface','dashboard']){
+  const js=read('beta/qook-'+pkg+'.user.js');
+  assert.doesNotMatch(js,/#header_main\s*\{background(?:-color)?:/);
+  for(const [,key] of js.matchAll(/var\((--qook-[a-z-]+)\)/g))assert.ok(properties.has(key),key);
+}
+console.log('Sincronização e contraste em dez paletas OK');

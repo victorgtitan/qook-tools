@@ -2,8 +2,8 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 const read=file=>readFileSync(file,'utf8').trimEnd();
 export const packages=[
-  ['interface','Interface','2.0.1',['menu','linhas-por-pagina','grupos-abertos']],
-  ['dashboard','Dashboard','0.1.1',['painel']],
+  ['interface','Interface','2.0.2',['menu','linhas-por-pagina','grupos-abertos']],
+  ['dashboard','Dashboard','0.1.2',['painel']],
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
@@ -16,14 +16,14 @@ function content(group,name){
   const get=file=>read('modules/'+group+'/'+file);
   const style=file=>JSON.stringify(get(file));
   if(group==='dashboard')return [
-    get('inicio.js'),
+    'syncQookTheme();',get('inicio.js'),
     'css('+style('clean.css')+');',
     'css('+style('financeiro.css')+');',
     '(()=>{',get('clean.js'), '})();',
     get('consultas.js'),get('projecao.js'),get('comparativos.js'),get('paineis.js'),get('fim.js')
   ].join('\n');
   if(name==='menu')return [
-    'if(!HTMLElement.prototype.showPopover)return;',
+    'if(!HTMLElement.prototype.showPopover)return;', 'syncQookTheme();',
     "const sheet=document.createElement('style');",
     'sheet.textContent='+style('menu.css')+';',
     'document.head.append(sheet);',get('menu.js')
@@ -57,7 +57,7 @@ export function buildInterface(){
 if(window.top!==window.self)return;
 ${read('core/runtime.js')}
 ${read('core/loader.js')}
-${['dashboard','interface'].includes(group)?read('core/dom.js'):''}
+${['dashboard','interface'].includes(group)?read('core/dom.js')+'\n'+read('core/theme.js'):''}
 install('${id}','${channel}',mount=>{
 ${parts.join('\n')}
 });

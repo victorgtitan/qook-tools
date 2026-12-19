@@ -43,7 +43,7 @@ function cmc(){
  v.textContent=sales?(n/sales).toLocaleString('pt-BR',{style:'percent',minimumFractionDigits:2}):'—';
  el.append(name,v);box.append(el);
  }
- if(sales>0&&cost>=0&&profit>=0){const rail=qxNode(box,"div");rail.style.cssText="height:8px;flex-basis:100%;border-radius:8px;background:linear-gradient(to right,#b38b55 "+cost/sales*100+"%,#176653 "+cost/sales*100+"%)";rail.title="Compras e diferença sobre as vendas";}
+ if(sales>0&&cost>=0&&profit>=0){const rail=qxNode(box,"div");rail.style.cssText="height:8px;flex-basis:100%;border-radius:8px;background:linear-gradient(to right,#b38b55 "+cost/sales*100+"%,var(--qook-accent) "+cost/sales*100+"%)";rail.title="Compras e diferença sobre as vendas";}
  qxNode(box,"small","Lucro bruto estimado = vendas − compras, sem ajuste de estoque. CMC = compras ÷ vendas.");
  for(const label of chart.querySelectorAll(".c3-legend-item text,.c3-axis-x text"))if(/^lucro$/i.test(label.textContent.trim()))label.textContent="Diferença";
  }
@@ -131,7 +131,7 @@ every(calendar,250);
 function palette(){
  for(const icon of document.querySelectorAll('#page_content canvas,#page_content .peity,#page_content .md-card-content img,#page_content svg:not(.c3 svg)')){
  if(icon.clientWidth>100||icon.clientHeight>85||!icon.closest('[data-qk-card]')||! /clientes registrados/i.test(icon.closest('[data-qk-card]').textContent))continue;
- icon.style.setProperty('filter','brightness(0) saturate(100%) invert(38%) sepia(34%) saturate(920%) hue-rotate(118deg) brightness(94%)','important');
+ icon.style.setProperty('filter','grayscale(1) opacity(.72)','important');
  }
  for(const h of document.querySelectorAll('#page_content .md-card-toolbar-heading-text')){
  const card=h.closest('[data-qk-card]');
@@ -140,7 +140,7 @@ function palette(){
  card.setAttribute('data-qm-door','');
  for(const icon of card.querySelectorAll('canvas,img,svg,.peity,.uk-float-right,.md-card-icon')){
  if(icon.clientWidth>110||icon.clientHeight>100||icon.closest('.md-card-toolbar'))continue;
- icon.style.setProperty('filter','brightness(0) saturate(100%) invert(38%) sepia(34%) saturate(920%) hue-rotate(118deg) brightness(94%)','important');
+ icon.style.setProperty('filter','grayscale(1) opacity(.72)','important');
  }
  continue;
 }
@@ -151,9 +151,9 @@ function palette(){
  const color=id=>{const i=labels.indexOf(id),name=String(id);
  if(/compra/i.test(name))return '#b38b55';
  if(/lucro|diferen/i.test(name))return '#24292b';
- if(/cliente|quantidade/i.test(name))return '#191e21';
- if(/vendas? no dia/i.test(name))return '#243431';
- return ['#328e78','#353b3c','#9a7961','#618c84'][Math.max(i,0)%4]};
+ if(/cliente|quantidade/i.test(name))return 'var(--qook-panel)';
+ if(/vendas? no dia/i.test(name))return 'var(--qook-ink)';
+ return ['var(--qook-chart)','#353b3c','#9a7961','var(--qook-chart)'][Math.max(i,0)%4]};
  const paint=(el,col,fill,stroke)=>{
  if(!el)return;
  if(fill)el.style.setProperty('fill',col,'important');
@@ -347,7 +347,7 @@ if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>
  '<div class="qf-kpis">'+[['Estimativa do dia',money(total)],['Horas encerradas',money(actual)],['Base nas mesmas horas',money(base)],['Variação sobre a base',change]].map(([l,v])=>'<div>'+l+'<strong>'+v+'</strong></div>').join('')+'</div>'+
  '<div class="qf-scroll"><div class="qf-plot" style="min-width:'+rows.length*42+'px">'+
  [0,1,2,3,4].map(i=>'<div class="qf-rule" style="bottom:'+i*25+'%"><span>'+Math.round(max*i/4).toLocaleString('pt-BR')+'</span></div>').join('')+
- rows.map((r,i)=>'<div class="qf-slot" tabindex="0" data-i="'+i+'" aria-label="'+hour(r.h)+' '+money(values[i])+'"><i style="height:'+pct(values[i])+';background:'+(r.h<cut?'#24292b':'#328e78')+'"></i><em style="bottom:'+pct(adjusted[i].m)+'"></em><span>'+hour(r.h)+'</span></div>').join('')+'</div></div>'+
+ rows.map((r,i)=>'<div class="qf-slot" tabindex="0" data-i="'+i+'" aria-label="'+hour(r.h)+' '+money(values[i])+'"><i style="height:'+pct(values[i])+';background:'+(r.h<cut?'#24292b':'var(--qook-chart)')+'"></i><em style="bottom:'+pct(adjusted[i].m)+'"></em><span>'+hour(r.h)+'</span></div>').join('')+'</div></div>'+
  '<div class="qf-key"><span>Realizado</span><span>Estimativa</span><span>Base horária</span><output></output></div>'+
  '<div class="qf-note">'+note.replaceAll('&','&amp;').replaceAll('<','&lt;')+' · '+(cut<14?'Até 13h59, soma as vendas encerradas à previsão das horas restantes sem extrapolar a manhã.':factor===null?'Sem base encerrada para ajustar o ritmo.':'As horas restantes seguem a proporção entre vendas e base das horas encerradas.')+'</div>';
  qxExecutive(box,parts,scope,date[0],cut,total,actual,base,rows,values,adjusted,map,paired,past);
@@ -390,7 +390,7 @@ if(!n)return;
  if(end&&end<n)line([1000*end/n+',0',1000*end/n+',240'],'#839b93','3 5',1);
  if(paired)line(pts('w'),'#788b86','5 5',2);
  line(pts('b'),'#a47739','3 5',2);
- if(acc){line(pts('v').slice(0,end),'#243431','',3.5);line(pts('v').slice(Math.max(0,end-1)),'#328e78','8 4',3.5)}
+ if(acc){line(pts('v').slice(0,end),'var(--qook-ink)','',3.5);line(pts('v').slice(Math.max(0,end-1)),'var(--qook-chart)','8 4',3.5)}
  plot.querySelectorAll('.qf-slot').forEach((el,i)=>{
 const r=series.find(x=>x.h===rows[i].h);el.style.display=r?'':'none';if(!r)return;const bar=el.querySelector('i');
  bar.style.display=acc?'none':'';bar.style.height=100*r.v/max+'%';
@@ -460,7 +460,7 @@ const rates=[14,16,18,20,22].map(h=>{const sample=qxHistory(parts,scope,date,h).
  const tr=tbody.insertRow(),label=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][i];qxNode(tr,'th',label);
  row.forEach((v,j)=>{
  const cell=tr.insertCell();if(v===null)return;
- cell.style.setProperty('background','color-mix(in srgb,#176653 '+Math.round(100*v/highest)+'%,#edf4f1)','important');
+ cell.style.setProperty('background','color-mix(in srgb,var(--qook-accent) '+Math.round(100*v/highest)+'%,var(--qook-soft))','important');
  cell.tabIndex=0;cell.title=label+' · '+hours[j]+'h · '+qxMoney(v);cell.setAttribute('aria-label',cell.title);
  cell.onfocus=cell.onmouseenter=cell.onclick=()=>tip.textContent=cell.title
  })

@@ -63,6 +63,8 @@ Na migração, desative os antigos avulsos e os dois scripts externos no Tamperm
 - Mostra as versões em uso e disponíveis por canal. Ao expandir uma ferramenta, você pode consultar o histórico ou reinstalá-la.
 - Compartilha a consulta entre abas por 15 minutos. Em sessões contínuas, verifica novamente após 120 minutos. **Verificar atualizações** faz uma consulta imediata.
 
+O menu lateral e o Dashboard acompanham a cor definida na engrenagem da Cloudfy. A barra superior mantém o acabamento escuro.
+
 ### Qook Dashboard (Beta)
 
 O painel inicial combina a apresentação do Painel Clean e os indicadores antes distribuídos no script de menu. O histórico usa a referência escolhida na Cloudfy, sem exceções fixas por loja ou data. As projeções são estimativas. O Dashboard consulta a rotina nativa de gráficos da Cloudfy, uma requisição por vez. Começa no mês de referência e nos três anteriores. Use **Carregar histórico completo** para os demais meses. O comparativo mostra a cobertura parcial e reserva as variações para períodos completos. A projeção mensal usa até quatro datas por dia da semana e informa quando a base é curta. Dias sem registro ficam fora das médias. Ao trocar a seleção ou sair do painel, o Dashboard descarta respostas pendentes. As metas são locais ao navegador.

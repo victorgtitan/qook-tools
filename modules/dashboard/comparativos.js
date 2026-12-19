@@ -212,7 +212,7 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  const body=t.createTBody();
  for(const r of [...records,foot]){
  const tr=(r===foot?t.createTFoot():body).insertRow();
- for(const val of r){const td=tr.insertCell();td.textContent=val;if(/^[-+−].*%$/.test(val))td.style.color=val.startsWith('+')?'#176653':'#945333'}
+ for(const val of r){const td=tr.insertCell();td.textContent=val;if(/^[-+−].*%$/.test(val))td.style.color=val.startsWith('+')?'var(--qook-accent)':'#945333'}
  }
  return body
  }
@@ -480,7 +480,7 @@ linkPlan(header.children[3],section);
 }
 function trend(parent,title,sets,n){
  const chart=qxNode(parent,'div',null,'qe-trend'),legend=qxNode(chart,'div');
- const colors=['#203531','#20856d','#a47739'];
+ const colors=['var(--qook-selected)','var(--qook-chart)','#a47739'];
  const max=Math.max(1,...sets.flat().filter(Number.isFinite));
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 900 132');svg.setAttribute('preserveAspectRatio','none');chart.append(svg);
  const labels=title.split(' · ');qxNode(legend,'b',labels[0]);

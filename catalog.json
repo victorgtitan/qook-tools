@@ -14,11 +14,11 @@
     "name": "Qook Interface",
     "channels": {
       "scripts": "1.0.0",
-      "beta": "2.0.1"
+      "beta": "2.0.2"
     },
     "updated": {
       "scripts": "2026-12-19T15:09:38.000Z",
-      "beta": "2026-12-19T18:29:52.000Z"
+      "beta": "2026-12-19T18:48:19.420Z"
     }
   },
   "qook-clientes": {
@@ -33,10 +33,10 @@
   "qook-dashboard": {
     "name": "Qook Dashboard",
     "channels": {
-      "beta": "0.1.1"
+      "beta": "0.1.2"
     },
     "updated": {
-      "beta": "2026-12-19T18:41:20.000Z"
+      "beta": "2026-12-19T18:48:19.239Z"
     }
   },
   "qook-estoque": {
