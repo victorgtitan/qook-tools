@@ -2,7 +2,7 @@ name: Atualizar catálogo Qook
 on:
   push:
     branches: [main]
-    paths: ['scripts/*.user.js', 'beta/*.user.js', 'manager/*.user.js', '.github/catalog.mjs', '.github/workflows/catalog.yml']
+    paths: ['scripts/*.user.js', 'beta/*.user.js', 'manager/*.user.js', '.github/catalog.mjs', '.github/interface.mjs', '.github/workflows/catalog.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -19,7 +19,7 @@ jobs:
       - run: node .github/catalog.mjs
       - name: Publicar versões
         run: |
-          git add catalog.json
+          git add catalog.json beta/qook-interface.user.js scripts/qook-interface.user.js
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

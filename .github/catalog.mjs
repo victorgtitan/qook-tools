@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
+import { buildInterface, retired } from './interface.mjs';
+buildInterface();
 const catalog = {};
 // O checkout do Actions é raso. Consulte o histórico para datar cada arquivo.
 const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim();
@@ -13,6 +15,7 @@ for (const channel of ['scripts', 'beta', 'manager']) {
   for (const file of readdirSync(channel).sort()) {
     if (!file.endsWith('.user.js')) continue;
     const id = file.slice(0, -8);
+    if (retired.has(id)) continue;
     const path = channel + '/' + file;
     const url = 'https://raw.githubusercontent.com/victorgtitan/qook-tools/main/' + path;
     execFileSync('node', ['--check', path]);
@@ -30,7 +33,7 @@ for (const channel of ['scripts', 'beta', 'manager']) {
     const changed = git('status','--porcelain','--',path);
     const published = changed ? previous[id]?.channels[channel] === version && previous[id]?.updated?.[channel]
       : git('log','-1','--format=%cI','--',path);
-    if (published) entry.updated[channel] = new Date(published).toISOString();
+    if (published || changed) entry.updated[channel] = new Date(published || Date.now()).toISOString();
 
   }
 }

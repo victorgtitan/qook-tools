@@ -41,10 +41,9 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 
 | Ferramenta | Produção | Beta |
 | --- | --- | --- |
-| Qook Tools Manager | 1.2.4 | — |
+| Qook Tools Manager | 1.3.0 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
-| Menu lateral | — | 0.3.1 |
-| Linhas por página | 1.1.1 | 1.2.0 |
+| Qook Interface | 1.0.0 | 1.0.0 |
 | Clientes em lote | — | 2.0.1 |
 | Insumos vs. Produtos | — | 0.1.4 |
 | Entrada de mercadorias | — | 0.1.0 |
@@ -63,11 +62,38 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Mostra as versões em uso e disponíveis por canal. Ao expandir uma ferramenta, você pode consultar o histórico ou reinstalá-la.
 - Compartilha a consulta entre abas por 15 minutos. Em sessões contínuas, verifica novamente após 120 minutos. **Verificar atualizações** faz uma consulta imediata.
 
-### Menu lateral
+### Qook Interface
+
+Escolha um canal para o pacote inteiro no Manager. Os dois canais têm versões independentes.
+
+| Função | Produção | Beta |
+| --- | --- | --- |
+| Linhas por página | Paginação estável (1.1.1) | Paginação ampliada (1.2.0) |
+| Menu lateral por clique | Original da Cloudfy | Menu lateral 0.3.1 |
+| Grupos de produtos | Original da Cloudfy | Expansão automática 0.1.0 |
+
+**Migração de quem usa os scripts avulsos**
+
+1. Atualize o Qook Tools Manager e pressione F5. Clique em **Verificar atualizações** e localize **Qook Interface**.
+2. Para manter as três funções, selecione **Beta**, clique em **Instalar** e confirme no Tampermonkey.
+3. Pressione F5 e confira a versão em uso no Manager. Durante a transição, a primeira cópia de cada função que iniciar assume a execução.
+4. Desative no Tampermonkey as instalações avulsas de **Menu lateral**, **Linhas por página** e **Grupos de produtos expandidos**, inclusive cópias em outros canais. Mantenha o Manager e o Qook Interface ativos. Pressione F5 novamente.
+5. Confira o menu, a paginação e os grupos. Você pode manter os avulsos desativados para voltar atrás ou removê-los após conferir.
+
+#### Linhas por página
+
+- Inicia em 50 registros por página e permite escolher 75, 100, 200, 500, 1.000 ou 10.000 nas grades compatíveis.
+- O Beta amplia a cobertura para produtos, caixas, alteração de produtos em lote e grades do Auditor de Praça.
+
+#### Grupos de produtos expandidos (Beta)
+
+- Ao abrir a tela de grupos (H02SF0102A), expande grupos e subgrupos automaticamente. Depois você pode recolher os que quiser.
+
+#### Menu lateral (Beta)
 
 - Clique em uma categoria para abrir o painel à direita. Clique novamente ou fora do menu para fechar. O cabeçalho do painel e a categoria aberta seguem a cor escolhida na engrenagem da Cloudfy. Os grupos permanecem juntos. Em telas estreitas ou com a barra compacta, a navegação original continua ativa.
 - A partir de oito opções, a busca aceita partes do nome da tela e do grupo, com ou sem acentos. Enter na busca abre o primeiro resultado.
-- Use Enter ou Espaço na categoria para abrir, ↑ e ↓ para percorrer opções e Esc para limpar a busca ou fechar. O painel também fecha ao sair com o mouse.
+- Use Enter ou Espaço na categoria para abrir, ↑ e ↓ para percorrer opções e Esc para limpar a busca ou fechar.
 
 ### Auditor de Praça
 
@@ -77,11 +103,6 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 - Aceita listas de referências coladas em texto. Exibe uma prévia e sinaliza códigos repetidos, ambíguos ou ausentes.
 - Move grupos inteiros ou produtos selecionados entre grupos. Ordena por nome, preço ou palavras-chave na sequência escolhida.
 - Aplica uma sequência de cores em lote. Use **Salvar** na tela da praça para gravar as alterações.
-
-### Linhas por página
-
-- Inicia as tabelas compatíveis com 50 registros por página e permite escolher 75, 100, 200, 500, 1.000 ou 10.000.
-- Inclui a tabela de auditoria e a seleção personalizada do Auditor de Praça e as grades configuradas de produtos, clientes, caixas, correção e emissão de NFC-e e entrada de mercadorias.
 
 ### Clientes em lote
 

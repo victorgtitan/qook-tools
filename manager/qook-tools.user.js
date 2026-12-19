@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      1.2.4
+// @version      1.3.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -16,13 +16,16 @@
 (() => {
   'use strict';
   const base = 'https://raw.githubusercontent.com/victorgtitan/qook-tools/main/';
-  const cacheKey = 'qook.catalog.v2';
+  const cacheKey = 'qook.catalog.v3';
   const minute = 60000;
   const labels = { scripts: 'Produção', beta: 'Beta', manager: 'Produção' };
+  const legacyInterface = {
+    'cloudfy-menu-lateral': 'Menu lateral',
+    'cloudfy-linhas-por-pagina': 'Linhas por página',
+    'cloudfy-grupos-abertos': 'Grupos de produtos expandidos'
+  };
   const tools = {
-    'cloudfy-menu-lateral': ['Interface e navegação', 'Abre os submenus à direita ao passar o mouse.'],
-    'cloudfy-linhas-por-pagina': ['Interface e navegação', 'Define quantos registros aparecem por página.'],
-    'cloudfy-grupos-abertos': ['Interface e navegação', 'Abre grupos e subgrupos de produtos automaticamente.'],
+    'qook-interface': ['Interface e navegação', 'Produção inclui paginação. Beta inclui paginação ampliada, menu lateral e grupos expandidos.'],
     'cloudfy-copia-produto': ['Cadastros e preços', 'Ajusta preço, referência, unidade e grupo ao copiar um produto.'],
     'cloudfy-precos-multiloja': ['Cadastros e preços', 'Altera preços e venda no PDV por filial.'],
     'cloudfy-clientes-lote': ['Cadastros e preços', 'Altera o tipo de cliente e as condições de venda a prazo.'],
@@ -203,6 +206,16 @@
       details.open = expanded.has(id);
       node(details, 'summary', tool.name);
       node(details.parentElement, 'small', subtitle, 'subtitle');
+      if (id === 'qook-interface') {
+        const legacy = Object.keys(legacyInterface).filter(key => installed.has(key));
+        if (legacy.length) {
+          const message = current
+            ? 'Desative os avulsos no Tampermonkey e pressione F5 para usar apenas o canal escolhido.'
+            : 'Instale o pacote antes de desativar os avulsos. Para manter as três funções, escolha Beta.';
+          node(details.parentElement, 'small', 'Avulsos detectados — ' +
+            legacy.map(key => legacyInterface[key]).join(', ') + '. ' + message, 'warn');
+        }
+      }
       for (const channel of channels) {
         const path = channel + '/' + id + '.user.js';
         const line = node(details, 'div', labels[channel] + ' ' + tool.channels[channel] + ' · ' + updated(tool, channel) +
