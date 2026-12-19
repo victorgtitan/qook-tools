@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Interface [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.2.0
+// @version      1.2.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @run-at       document-idle
@@ -147,6 +147,20 @@
 
     mount('cloudfy-menu-lateral', () => {
       'use strict';
+      // O Menu lateral externo 1.9.8 anexa a folha completa antes de registrar
+      // seus eventos. O Painel Clean sozinho não usa estes dois seletores.
+      function externalMenu(node) {
+        if (node.nodeName !== 'STYLE') return false;
+        const style=node.textContent;
+        return style.includes('#sidebar_main ul.qm-fly:popover-open') &&
+          style.includes('#sidebar_main ul.qm-park:not(:popover-open)');
+      }
+      if ([...document.head.querySelectorAll('style')].some(externalMenu)) return;
+
+      const controller=new AbortController();
+      const {signal}=controller;
+      const capture={capture:true,signal};
+      const originals=new WeakMap();
       const selector = '#sidebar_main .menu_section > ul > li';
       const direct = (n, tag) => n.querySelector(':scope > '+tag);
       const css = document.createElement('style');
@@ -384,11 +398,11 @@
         if(current===li) close();
         else if(!open(li,e.detail===0)) return;
         e.preventDefault(); e.stopImmediatePropagation();
-      },true);
+      },capture);
       document.addEventListener('pointerdown',e=>{
         if(current&&!panel.contains(e.target)&&!triggerFor(e)) close();
-      },true);
-      window.addEventListener('blur',()=>close());
+      },capture);
+      window.addEventListener('blur',()=>close(),{signal});
       document.addEventListener('keydown',e=>{
         const li=triggerFor(e);
         if(li && e.key===' ') {
@@ -418,10 +432,10 @@
           const up=e.key==='ArrowUp';
           links[i<0?(up?links.length-1:0):(i+links.length+(up?-1:1))%links.length].focus();
         }
-      },true);
+      },capture);
       document.addEventListener('focusin',e=>{
         if(current&&!current.contains(e.target)&&!panel.contains(e.target)) close();
-      });
+      },{signal});
       function sync() {
         syncTheme();
         const nodes=document.querySelectorAll(selector);
@@ -433,9 +447,11 @@
           const active=Boolean(enabled&&ul?.querySelector('a')&&a?.getAttribute('ng-click')?.includes('submenuToggle'));
           li.classList.toggle('qm-fly',active);
           li.classList.toggle('qm-active',enabled&&[...li.querySelectorAll('a')].some(isActive));
-          if(active) a.setAttribute('aria-expanded',String(current===li));
-          else if(a?.hasAttribute('data-qt-trigger')) a.removeAttribute('aria-expanded');
-          a?.toggleAttribute('data-qt-trigger',active);
+          if(active) {
+            if(!originals.has(a)) originals.set(a,a.getAttribute('aria-expanded'));
+            a.setAttribute('data-qt-trigger','');
+            a.setAttribute('aria-expanded',String(current===li));
+          } else restoreTrigger(a);
         }
         if(current&&!current.matches('.qm-fly')) close();
         if(current) position();
@@ -455,9 +471,38 @@
       for(const node of [document.body,document.documentElement]) {
         themeObserver.observe(node,{attributes:true,attributeFilter:['class']});
       }
-      window.addEventListener('resize',()=>{close();schedule();});
-      window.addEventListener('hashchange',()=>{close();schedule();});
-      document.addEventListener('scroll',e=>{if(current&&!panel.contains(e.target)) position();},true);
+      window.addEventListener('resize',()=>{close();schedule();},{signal});
+      window.addEventListener('hashchange',()=>{close();schedule();},{signal});
+      document.addEventListener('scroll',e=>{if(current&&!panel.contains(e.target)) position();},capture);
+      function restoreTrigger(a) {
+        if(!a || !originals.has(a)) return;
+        const before=originals.get(a);
+        originals.delete(a);
+        a.removeAttribute('data-qt-trigger');
+        if(a.classList.contains('qm-open')) return;
+        if(before===null) a.removeAttribute('aria-expanded');
+        else a.setAttribute('aria-expanded',before);
+      }
+      // A ordem de execução dos dois userscripts pode variar. A troca vale até
+      // recarregar, pois remover apenas o CSS externo não desliga seus eventos.
+      const watchMenu=new MutationObserver(changes=>{
+        if(!changes.some(c=>[...c.addedNodes].some(externalMenu))) return;
+        watchMenu.disconnect();
+        controller.abort();
+        observer.disconnect();
+        themeObserver.disconnect();
+        cancelAnimationFrame(frame);
+        close();
+        css.remove();
+        document.querySelectorAll('#sidebar_main .menu_section.qm-ready').forEach(s=>s.classList.remove('qm-ready'));
+        for(const li of document.querySelectorAll(selector)) {
+          li.classList.remove('qm-fly','qm-active','qm-open');
+          restoreTrigger(direct(li,'a'));
+        }
+        document.body.style.removeProperty('--qm-theme');
+        document.body.style.removeProperty('--qm-text');
+      });
+      watchMenu.observe(document.head,{childList:true});
       sync();
     });
 
