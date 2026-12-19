@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 // Cada canal tem versão própria. Atualize-a quando mudar suas fontes.
 export const releases = {
   scripts: { version: '1.0.0', modules: ['linhas-por-pagina'] },
-  beta: { version: '1.2.0', modules: ['linhas-por-pagina','menu-lateral','grupos-abertos','pesquisa-cupons'] }
+  beta: { version: '1.2.1', modules: ['linhas-por-pagina','menu-lateral','grupos-abertos','pesquisa-cupons'] }
 };
 export const retired = new Set(Object.values(releases).flatMap(r=>r.modules.map(m=>'cloudfy-'+m)));
 

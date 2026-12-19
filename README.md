@@ -43,7 +43,7 @@ Use o perfil do Chrome em que você acessa o sistema. Para instalar as ferrament
 | --- | --- | --- |
 | Qook Tools Manager | 1.3.0 | — |
 | Auditor de Praça | 1.5.1 | 1.6.2 |
-| Qook Interface | 1.0.0 | 1.2.0 |
+| Qook Interface | 1.0.0 | 1.2.1 |
 | Clientes em lote | — | 2.0.1 |
 | Insumos vs. Produtos | — | 0.1.4 |
 | Entrada de mercadorias | — | 0.1.0 |
@@ -69,9 +69,11 @@ Escolha um canal para o pacote inteiro no Manager. Os dois canais têm versões 
 | Função | Produção | Beta |
 | --- | --- | --- |
 | Linhas por página | Paginação estável (1.1.1) | Paginação ampliada (1.2.0) |
-| Menu lateral por clique | Original da Cloudfy | Menu lateral 0.3.1 |
+| Menu lateral por clique | Original da Cloudfy | Menu lateral 0.3.2 com prioridade para o menu externo |
 | Grupos de produtos | Original da Cloudfy | Expansão automática 0.1.0 |
 | Pesquisa de cupons | Original da Cloudfy | Mesa, pedido, clientes atendidos, hora, filial atual, pagamentos e intervalos maiores |
+
+**Compatibilidade com os scripts externos.** A beta reconhece a folha de estilos do Qook | Menu lateral 1.9.8 e deixa a navegação por conta dele, independentemente da ordem de carregamento. Abaixo de 960 px vale o comportamento do script externo e da Cloudfy. O Qook | Painel Clean 2.2.3 sozinho mantém o menu interno por clique. Após ativar ou desativar um script externo no Tampermonkey, recarregue a página. Mantenha desativada a antiga instalação avulsa do menu do repositório.
 
 Na **Pesquisa de cupons** (H02SF0108C), intervalos maiores que sete dias são consultados em blocos sequenciais de até sete dias. Os filtros são enviados em cada bloco. Se a consulta falhar ou for cancelada, a lista anterior é mantida. A coluna Filial identifica a sessão atual. A pesquisa continua restrita a essa filial.
 
