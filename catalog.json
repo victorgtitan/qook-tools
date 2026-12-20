@@ -33,10 +33,10 @@
   "qook-dashboard": {
     "name": "Qook Dashboard",
     "channels": {
-      "beta": "0.2.2"
+      "beta": "0.2.3"
     },
     "updated": {
-      "beta": "2026-12-20T14:25:32.000Z"
+      "beta": "2026-12-20T14:44:15.901Z"
     }
   },
   "qook-estoque": {

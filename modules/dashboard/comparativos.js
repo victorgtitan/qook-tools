@@ -435,7 +435,7 @@ function executiveView(box,ledger,date,past,total,rows,cut,amounts,section,scope
    const progress=qxNode(hero,'div',rate(live,total)+' da projeção diária','qe-progress');
    progress.style.setProperty('--done',Math.max(0,Math.min(100,100*live/total))+'%');
  }
- const stamp=qxNode(hero,'time',new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
+ const stamp=qxNode(hero.querySelector('.qe-label'),'time',new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
  stamp.title='Horário de atualização do resumo neste navegador';
  if(previousDay>0)variation(projection,grow(total,previousDay)+' vs. '+pt(plus(ref,-7)).slice(0,5));
  if(monthChange!=='—')variation(month,monthChange+' em 28 dias vs. 28 anteriores');

@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 const read=file=>readFileSync(file,'utf8').trimEnd();
 export const packages=[
   ['interface','Interface','2.0.4',['menu','linhas-por-pagina','grupos-abertos']],
-  ['dashboard','Dashboard','0.2.2',['painel']],
+  ['dashboard','Dashboard','0.2.3',['painel']],
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
