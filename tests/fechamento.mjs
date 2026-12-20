@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -102,3 +102,17 @@ consolidated.cards.push({...consolidated.cards[0]});
 assert.throws(()=>mergeMovement(consolidated,first));
 assert.equal(consolidated.find(10).value,9950);
 console.log('Pendências, alternância, reversão e vínculo ambíguo OK');
+const amex=(origin,n,day='20261219',manual=false,network=8)=>({
+  id:21,base:100,group:'credit',manual,src:{CC078_NR_ADQUI:network,CC078_NR_PRDCAR:26,
+    CC078_DT_VENC:day,CC078_IT_FPAGAME:origin,CC078_IT_QTPAGAME:n}
+});
+const lines=[amex(8,'3'),amex(11,'4'),amex(11,'1','20261220'),amex(3,'2','20261219',true),amex(11,'2','20261219',false,9)];
+const grouped=brandRows(lines);
+assert.equal(grouped.length,4);
+assert.equal(quantity(grouped[0]),7);
+assert.equal(quantity(lines),12);
+assert.equal(quantity([amex(8,null)]),null);
+assert.equal(brandRows([amex(8,3,''),amex(11,4,'')]).length,2);
+assert.equal(quantity([{calc:100,count:2},{calc:250,count:3}]),5);
+assert.equal(quantity([{calc:100},{calc:250,count:3}]),null);
+console.log('Bandeiras, datas, adquirentes, manual e quantidades OK');
