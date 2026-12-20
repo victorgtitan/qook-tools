@@ -37,3 +37,31 @@ assert.equal(card.CC078_VL_VNDPOS,'45,00');
 assert.equal(s.RS_GUID[0].NR_NUM03,195);
 assert.ok(workbook([['Cupom','Valor'],['001',7.5]]).size>1000);
 console.log('Fechamento, virada de dia, troco, PIX, delivery, revisão e reversão OK');
+// Campos fixos podem vir com CONCI zero mesmo quando já há valor no caixa.
+const fixed=[69,50].map((id,i)=>({CC077_IT_TPPAG:id,CC077_VL_CALC:[2162.65,116][i],CC077_VL_INF:[2162.65,116][i],CC077_VL_CONCI:'0.00'}));
+const manual={CC077_IT_TPPAG:30,CC077_VL_CALC:'357.59',CC077_VL_INF:'375.59',CC077_VL_CONCI:'0.00'};
+const batch=build({...s,RS_FECHAMENTO:{},RS_FORMASPAGTO:[...forms,...fixed,manual]},defaults);
+assert.equal(batch.find(69).value,216265);
+assert.equal(batch.find(50).value,11600);
+assert.equal(batch.find(30).value+batch.find(69).value,253824);
+assert.equal(fixed[0].CC077_VL_CONCI,'0.00');
+assert.equal(batch.find(69).value-batch.find(69).calc,0);
+assert.equal(batch.find(30).value-batch.find(30).calc,1800);
+console.log('PIX integrado, manual e venda a prazo OK');
+const native=source.slice(source.indexOf('  function nativeGrid('),source.indexOf('  function report('));
+let destroyed=0,removed=0,template='';
+const scope={$new:()=>({$evalAsync(){},$destroy(){destroyed++}})};
+const grid=vm.runInNewContext(native+';nativeGrid',{
+  s:scope,document:{createElement:()=>({})},
+  angular:{element:()=>({remove(){removed++;}})},
+  injector:{get(key){assert.equal(key,'$compile');return el=>child=>{template=el.innerHTML;assert.equal(child.QfcLoad().length,1);};}}
+});
+const record={CUPOM:'001',CLIENTE:'<não compilar>'};
+const instance=grid({append(){}},'Cupons',[record],[['CUPOM','Cupom'],['CLIENTE','Cliente','',true]],()=>{});
+assert.match(template,/<com-data-grid /);
+assert.match(template,/skn-btn-click="QfcOpen\(Data\)"/);
+assert.ok(!template.includes(record.CLIENTE));
+assert.equal(instance.state.Visible.CLIENTE,false);
+instance.dispose();
+assert.equal(destroyed,1);assert.equal(removed,1);
+console.log('Contrato da grade e descarte do escopo OK');
