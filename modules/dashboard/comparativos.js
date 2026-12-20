@@ -174,6 +174,7 @@ function qxReadMonth(doc,date,sales){
 function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  const {periods}=qxPeriods(date,!past);
  const area=qxNode(box,'section',null,'qx-compare');
+ const requestRevision=revision;
  if(!past)for(const p of parts){
  const id=storeKey(scope,p.name,date),m=qxMonths.get(id);
  if(m&&Date.now()-m.at>120000)qxMonths.delete(id)
@@ -217,6 +218,8 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  return body
  }
  function draw(){
+ const selectedDate=document.querySelector(".qm-day input")?.value;
+ if(requestRevision!==revision||!area.isConnected||(selectedDate&&selectedDate!==date))return;
  content.replaceChildren();
  tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(box._view===modes[i][0])));
  const ledger=parts.map(p=>({name:p.name,months:periods.map(m=>data(p,m.date)),p}));
@@ -230,7 +233,7 @@ const ctx=box._dash={date,ledger,names:ledger.map(l=>l.name).join(' + '),amount:
  box.querySelector('#qx-month-plan')?.remove();
  const {section,amounts}=qxMonthly(document.querySelector('#page_content'),date,ledger,past);
  if(typeof executiveView==='function'){
- document.querySelector('#page_content').querySelectorAll('.qe-head,.qe-shift').forEach(e=>e.remove());
+ document.querySelector('#page_content').querySelectorAll('.qe-shift').forEach(e=>e.remove());
  executiveView(box,ledger,date,past,total,rows,cut,amounts,section,scope)
  }
  area.hidden=false;
@@ -390,7 +393,8 @@ function executiveView(box,ledger,date,past,total,rows,cut,amounts,section,scope
  const previous=ledger.map(l=>stores.get(storeKey(scope,l.name,pt(plus(ref,-7))))?.data);
  const last=before=>sumAll(previous.map((s,i)=>s?s.filter(r=>r.h<before).reduce((a,r)=>a+r.v,0):null));
  const closed=rows.filter(r=>r.h<cut).reduce((a,r)=>a+r.v,0);
- const header=document.createElement('section');header.className='qe-head';day.after(header);
+ const header=day.nextElementSibling;
+ if(!box.isConnected||!header?.matches('.qe-head'))return;
  const ticket=day.lastElementChild?.textContent.match(/R\$\s*[\d.]+,\d\d/)?.[0];
  const key='qook.goal.'+JSON.stringify([scope,ledger.map(l=>l.name).sort(),date.slice(3)]);
  let goal=0;try{goal=Number(localStorage.getItem(key))||0}catch{}
@@ -413,8 +417,9 @@ function executiveView(box,ledger,date,past,total,rows,cut,amounts,section,scope
  ['Projeção mensal',forecast==null?'Sem base suficiente':fmtCash(forecast),forecast==null?'Consulte o histórico por filial':ledger.some(l=>monthEstimate(l.name,l.map,ref,past,l.p.total,l.months[0]).limited)?'Estimativa com histórico curto':'Até '+duration+'/'+date.slice(3,5)],
  ['CMC · '+pt(new Date(ref.getFullYear(),ref.getMonth()-closedIndex(ref,past),1,12)).slice(3),rate(sumAll(settled.map(m=>m?.cost)),sumAll(settled.map(m=>m?.amount))),settled.every(m=>m?.cost!=null)?fmtCash(sumAll(settled.map(m=>m.cost)))+' em compras':'Compras não disponíveis'],
 ['Desempenho até '+cut+'h',grow(closed,sumAll(ledger.map(l=>l.p.base))),'Sobre a base horária']];
+ delete header.dataset.wait;
+ header.replaceChildren();
  for(const [label,v,sub] of cards){const e=qxNode(header,'div',label);qxNode(e,'strong',v);qxNode(e,'small',sub)}
-header.children[5].style.order='-1';header.children[0].style.order='-3';header.children[1].style.order='-2';
 const briefing=qxNode(header,'aside',null,'dv-brief'),qq=quarterRows(ref,past,ledger);
 for(const s of [header.children[5].querySelector('strong').textContent+' sobre a base até '+cut+'h',...ledger.map(l=>l.name+' '+grow(period(l,0),period(l,1))+' em 28 dias'),qq[0]?.mean!=null&&qq[1]?.mean>0?'Média mensal do trimestre '+grow(qq[0].mean,qq[1].mean)+' vs. anterior':''])if(s&&!s.startsWith("—")&&!s.includes('—')&&!s.includes('- '))qxNode(briefing,'span',s);
  const turn=qxNode(box,'div',null,'qe-shift');

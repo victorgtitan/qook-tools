@@ -153,6 +153,7 @@ function render(){
  if(!welcome&&!sales){body.classList.remove('qk-clean');return}
  body.classList.add('qk-clean');
  for(const card of cards)card.dataset.qkCard=card===sales?'sales':'panel';
+ summarySlot(sales);
  polish(cards,welcome);
  // Apenas o carrossel acima da saudação, nunca os gráficos ou o cabeçalho.
  if(!welcome)return;
@@ -176,7 +177,16 @@ function schedule(){
  if(timer)return;
  timer=setTimeout(()=>{timer=0;render()},160);
 }
-const observer=new MutationObserver(()=>{if(home()||document.body.classList.contains('qk-clean'))schedule()});
+const observer=new MutationObserver(()=>{
+ if(!home()&&!document.body.classList.contains('qk-clean'))return;
+ // Monte a linha antes da pintura inicial. Mantenha a atualização pesada agrupada.
+ if(home()&&!document.querySelector('#page_content .qm-day + .qe-head')){
+   const root=document.querySelector('#page_content');
+   const sale=root&&all(cardSelector,root).find(e=>e.textContent.length<250&&/Vendas de hoje/i.test(e.textContent)&&!e.closest('.uk-modal,[role=dialog]'));
+   if(summarySlot(sale))document.body.classList.add('qk-clean');
+ }
+ schedule();
+});
 observer.observe(document.body,{childList:true,subtree:true,characterData:true});
 listen(window,'pageshow',render);
 onExit(()=>{observer.disconnect();clearTimeout(timer);document.body.classList.remove('qk-clean')});

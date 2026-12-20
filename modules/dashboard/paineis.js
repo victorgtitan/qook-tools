@@ -27,13 +27,13 @@ dvLayout(root,box);
 
 
 function refine(){
- if(!document.body.classList.contains('qk-clean'))return;cmc();palette();qForecast();
+ if(!document.body.classList.contains('qk-clean'))return;
+ summarySlot(document.querySelector('#page_content [data-qk-card="sales"]'));
+ cmc();palette();qForecast();
  const btn=document.querySelector('[data-qk-trigger]');
  const count=document.querySelectorAll('[data-qk-option="yes"]:has(.qk-only)').length;
  if(btn){if(count)btn.dataset.count=count;else delete btn.dataset.count}
- const sale=document.querySelector('[data-qk-card="sales"]');
- const row=sale?.closest('.uk-grid');
- if(row?.children.length===5&&row.children[1].contains(sale)&&row.children[0].querySelector('input'))row.classList.add('qm-day');qxLayout();
+ qxLayout();
  for(const h of document.querySelectorAll('#page_content h1,#page_content h2,#page_content h3,#page_content h4,#page_content h5,#page_content h6,#page_content .md-card-toolbar-heading-text')){
  const name=h.textContent.trim();
  if(!/top\s*10\s+atendente/i.test(name))continue;

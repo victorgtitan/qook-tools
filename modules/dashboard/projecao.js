@@ -197,6 +197,7 @@ let committed=null,revision=0;
 listen(document,'click',e=>{
  if(e.target.closest?.('[data-qk-apply]')){
  committed=choicesQ(document).names;revision++;
+ pendingSummary(document.querySelector('#page_content .qe-head'),'Conferindo vendas por filial…');
  for(const j of [...jobs.values()])j.stop();
  }
 },true);
@@ -266,13 +267,13 @@ function qForecast(){
  const card=h?.closest('[data-qk-card]'),svg=card?.querySelector('svg:has(.c3-chart-bars)');
  let box=root?.querySelector('#qm-forecast');
  const date=[...document.querySelectorAll('#page_content input')].find(el=>/^\d{2}\/\d{2}\/\d{4}$/.test(el.value))?.value?.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
- if(!svg||!date){root?.querySelector('.qe-head')?.remove();box?.remove();root?.querySelector('.qhr-totals')?.remove();return}
+ if(!svg||!date){pendingSummary(root?.querySelector('.qe-head'),'Aguardando os dados de vendas por hora.');box?.remove();root?.querySelector('.qhr-totals')?.remove();return}
  const day=+date[3]*10000+ +date[2]*100+ +date[1],now=new Date(),today=now.getFullYear()*10000+(now.getMonth()+1)*100+now.getDate();
  const bars=[...svg.querySelectorAll('path.c3-bar')].map(p=>p.__data__).filter(Boolean);
  const slots=[...new Set([...svg.querySelectorAll('.c3-axis-x .tick text')].map(t=>parseInt(t.textContent,10)))];
  const avg=bars.filter(d=>/vendas? no ano/i.test(d.id)),sales=bars.filter(d=>/vendas? no dia/i.test(d.id));
  const rows=avg.map((d,i)=>({h:slots[i],m:d.value,v:sales[i]?.value??0}));
- if(!rows.length||rows.length!==slots.length||sales.length!==rows.length||rows.some((r,i)=>!Number.isFinite(r.m)||!Number.isFinite(r.v)||!(r.h>=0&&r.h<24)||i&&r.h<=rows[i-1].h)||day>today){box?.remove();card.querySelector('.qhr-totals')?.remove();return}
+ if(!rows.length||rows.length!==slots.length||sales.length!==rows.length||rows.some((r,i)=>!Number.isFinite(r.m)||!Number.isFinite(r.v)||!(r.h>=0&&r.h<24)||i&&r.h<=rows[i-1].h)||day>today){pendingSummary(root.querySelector('.qe-head'),day>today?'Data futura sem projeção.':'Aguardando o gráfico de vendas.');box?.remove();card.querySelector('.qhr-totals')?.remove();return}
  qRunning(card,svg,rows,day,today,now.getHours());
  if(!box){box=document.createElement('section');box.id='qm-forecast';card.after(box)}
  const past=day<today;
@@ -285,8 +286,8 @@ function qForecast(){
  const names=committed?.length?committed:['Unidade atual'];
  const weight=qWeight(cut),money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const snapshot=JSON.stringify([scope,revision,names,date[0],rows]);
- const pending=msg=>{if(box.dataset.key!==msg){box.dataset.key=msg;box.removeAttribute('data-day');box.textContent=msg}};
- if(box._snapshot!==snapshot){for(const j of [...jobs.values()])j.stop();root.querySelectorAll('#qx-month-plan,#qx-quarter,.qe-head').forEach(e=>e.remove());box._dash=null;box._snapshot=snapshot;box._since=Date.now();pending('Conferindo vendas por filial…');return}
+ const pending=msg=>{pendingSummary(root.querySelector(".qe-head"),msg);if(box.dataset.key!==msg){box.dataset.key=msg;box.removeAttribute('data-day');box.textContent=msg}};
+ if(box._snapshot!==snapshot){for(const j of [...jobs.values()])j.stop();root.querySelectorAll('#qx-month-plan,#qx-quarter').forEach(e=>e.remove());box._dash=null;box._snapshot=snapshot;box._since=Date.now();pending('Conferindo vendas por filial…');return}
  if(Date.now()-box._since<1300)return;
  const sumRows=rows.reduce((n,r)=>n+r.v,0);
  const shown=root.querySelector('[data-qk-card="sales"]')?.textContent.match(/R\$\s*([\d.]+,\d{2})/);
@@ -333,7 +334,7 @@ if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>
  const total= Math.round(sum(p=>Math.round(p.total*100)))/100,actual=sum(p=>p.actual),base=sum(p=>p.base),factor=base>0?actual/base:null;
  const paired=parts.every(p=>p.paired),map=new Map(rows.map(r=>[r.h,sum(p=>p.map.get(r.h)||0)]));
  const note='Modelo dinâmico · '+parts.map(p=>p.name+' '+money(p.total)+' ('+(p.loading?'consultando histórico, provisório':p.paired&&weight?(1-weight)*100+'% anual + '+weight*100+'% de '+target:'100% anual')+')').join(' + ')+(parts.length>1?' · Projeções calculadas separadamente e somadas.':'');
- const key=JSON.stringify([day,cut,rows,past,parts.map(p=>p.loading),note,values,adjusted,parts.map(p=>[p.actual,p.base,[...p.map]])]);if(box.dataset.key===key)return;
+ const key=JSON.stringify([day,cut,rows,past,parts.map(p=>p.loading),note,values,adjusted,parts.map(p=>[p.actual,p.base,[...p.map]])]);if(box.dataset.key===key&&!root.querySelector('.qe-head[data-wait]'))return;
  box.dataset.key=key;box.dataset.day=day;
  const hour=n=>String(n).padStart(2,'0')+'h';
  const peak=Math.max(...values,...adjusted.map(r=>r.m),1);
