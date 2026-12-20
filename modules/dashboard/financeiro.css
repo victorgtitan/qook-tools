@@ -581,7 +581,7 @@ html body.qk-clean #page_content .qe-head>.qe-stat:first-child{
  order:-3;grid-column:span 6;background:var(--qook-theme);color:var(--qook-contrast)!important;padding:19px 23px
 }
 html body.qk-clean #page_content .qe-head>.qe-stat:first-child>strong{color:inherit!important;font-size:clamp(32px,3.45cqi,42px);letter-spacing:-.8px}
-.qe-head .qe-stat time{position:absolute;right:20px;top:20px;font-size:12px}
+.qe-head .qe-stat time{position:absolute;right:20px;top:17px;font-size:12px}
 .qe-head .qe-stat time:before{content:'Atualizado às '}
 .qe-head .qe-label{display:flex;gap:7px;align-items:center;font:600 15px/1.35 var(--qm-type)}
 .qe-head .qe-info{position:relative;cursor:help;font:400 15px/1 sans-serif}
@@ -637,13 +637,13 @@ html body.qk-clean #page_content .qe-date[data-qk-card] label{
 html body.qk-clean #page_content .qe-date[data-qk-card] input{
  font:700 18px/1.4 var(--qm-type)!important;color:var(--qook-ink)!important;border:0!important
 }
-html body.qk-clean #page_content .qe-head{gap:16px}
+html body.qk-clean #page_content .qe-head{gap:12px}
 html body.qk-clean #page_content .qe-head>.qe-stat,
 html body.qk-clean #page_content #qx-orders{
  box-shadow:var(--qe-shadow)!important;border:1px solid #182c401a;border-radius:14px;
  font-family:var(--qm-type);font-variant-numeric:tabular-nums
 }
-html body.qk-clean #page_content .qe-head>.qe-stat{padding:19px 21px;gap:7px;color:#324254!important}
+html body.qk-clean #page_content .qe-head>.qe-stat{padding:14px 18px;gap:4px;color:#324254!important}
 html body.qk-clean #page_content .qe-head>.qe-stat .qe-label{
  font:700 17px/1.3 var(--qm-type);letter-spacing:-.25px;color:inherit
 }
@@ -652,7 +652,7 @@ html body.qk-clean #page_content .qe-head>.qe-stat>strong{
 }
 html body.qk-clean #page_content .qe-head>.qe-stat>small{font:500 14px/1.4 var(--qm-type)}
 html body.qk-clean #page_content .qe-head>.qe-stat:first-child{
- padding:20px 24px;color:var(--qook-contrast)!important;
+ padding:14px 20px;color:var(--qook-contrast)!important;
  background:linear-gradient(115deg,var(--qook-theme),color-mix(in srgb,var(--qook-theme) 85%,var(--qook-accent)));
  box-shadow:0 3px 6px #16263914,0 9px 20px color-mix(in srgb,var(--qook-theme) 23%,transparent)!important
 }
@@ -671,9 +671,32 @@ html body.qk-clean #page_content .qe-head>.qe-stat:nth-child(2):after{color:whit
 html body.qk-clean #page_content .qe-head>.qe-stat:nth-child(2)>small[data-direction=down]{color:#ffb9b3!important}
 html body.qk-clean #page_content .qe-head>.qe-stat:nth-child(2)>small[data-direction=up]{color:#82efbf!important}
 html body.qk-clean #page_content .qe-head>.qe-stat:nth-child(4){border-top:3px solid var(--qook-theme)}
-html body.qk-clean #page_content .qe-head>.qe-stat[role=button]:after{font:650 14px/1.3 var(--qm-type)}
+html body.qk-clean #page_content .qe-head>.qe-stat[role=button]:after{font:650 14px/1.3 var(--qm-type);margin-top:1px}
 html body.qk-clean #page_content .qe-head>.qe-stat:has(.qe-info:is(:hover,:focus)){z-index:4}
 @container(max-width:490px){
  .qe-head .qe-stat time{position:static;order:5}
  .qe-head .qe-stat time:before{content:'Atualizado às '}
+}
+
+
+/* Resumo diário: valor e comparação à esquerda, indicadores à direita. */
+html body.qk-clean #page_content .qe-head>.qe-stat:first-child{
+ container-type:inline-size;display:grid;align-content:center;
+ grid-template-columns:auto;grid-auto-columns:minmax(0,1fr);row-gap:4px;justify-content:stretch
+}
+.qe-head>.qe-stat:first-child>:is(.qe-label,.qe-progress,time){grid-column:1/-1}
+.qe-head>.qe-stat:first-child>.qe-facts{min-width:0;align-items:center}
+@container (min-width:565px){
+ .qe-head>.qe-stat:first-child>.qe-label{grid-column:1/3;padding-right:140px}
+ .qe-head>.qe-stat:first-child>strong{grid-area:2/1;align-self:center}
+ .qe-head>.qe-stat:first-child>small{grid-area:3/1;max-width:35cqi}
+ .qe-head>.qe-stat:first-child>.qe-facts{
+   grid-area:2/2/4/3;align-self:center;margin:0 0 0 2cqi;gap:8px 1.6cqi;
+   padding-left:2cqi;border-left:1px solid color-mix(in srgb,currentColor 30%,transparent);
+   font-size:clamp(13px,2cqi,15px)
+ }
+ .qe-head>.qe-stat:first-child>.qe-facts div{flex:1 1 auto;min-width:min-content}
+ .qe-head>.qe-stat:first-child>.qe-facts b{font-size:clamp(16px,2.6cqi,20px);white-space:nowrap}
+ .qe-head>.qe-stat:first-child>.qe-progress{grid-column:1/3}
+ html body.qk-clean #page_content .qe-head>.qe-stat:first-child>strong{font-size:clamp(30px,5.6cqi,44px)}
 }
