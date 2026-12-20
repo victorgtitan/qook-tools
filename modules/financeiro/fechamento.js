@@ -1,4 +1,4 @@
-// Conciliador de fechamento 0.1.5. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.1.6. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -194,6 +194,47 @@ function couponDay(m,c){
   const next=new Date(Date.UTC(+day.slice(0,4),+day.slice(4,6)-1,+day.slice(6)+1));
   const d=next.toISOString().slice(0,10).replaceAll('-','');
   return String(m.CC077_DT_FECHAM).startsWith(date(d).slice(0,5))?d:'';
+}
+// A data operacional não muda à meia-noite. Só desempatar quando a
+// numeração do mesmo caixa mostra uma única virada e horários coerentes.
+function indexShifts(moves,coupons){
+  const matches=new Map(),buckets=new Map(),resolved=new Set();
+  for(const c of coupons){
+    const key=JSON.stringify([String(c.CC072_NR_CAIXA),String(c.CC072_DT_MOVTO)]);
+    matches.set(c,moves.filter(m=>inShift(m,c)));
+    if(!buckets.has(key))buckets.set(key,[]);
+    buckets.get(key).push(c);
+  }
+  for(const rows of buckets.values()){
+    if(!rows.some(c=>matches.get(c).length>1))continue;
+    const ordered=rows.filter(c=>+c.CC072_IT_SITUAC===9&&matches.get(c).length)
+      .sort((a,b)=>Number(a.CC072_NR_CUPOM)-Number(b.CC072_NR_CUPOM));
+    let pivot=-1,previous='',last=-1,valid=true;
+    for(const [i,c] of ordered.entries()){
+      const n=Number(c.CC072_NR_CUPOM),time=clock(c.CC072_IT_HRFECHM);
+      if(!Number.isSafeInteger(n)||n<=last||!/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(time)){
+        valid=false;break;
+      }
+      if(time<previous){
+        if(pivot!==-1||previous<'18:00:00'||time>'06:00:00'){valid=false;break;}
+        pivot=i;
+      }
+      last=n;previous=time;
+    }
+    if(!valid||pivot<1)continue;
+    const choices=ordered.map((c,i)=>matches.get(c).filter(m=>{
+      const d=couponDay(m,c);
+      return d&&(d===String(c.CC072_DT_MOVTO))===(i<pivot);
+    }));
+    // Uma atribuição inequívoca que contradiga a sequência invalida a inferência.
+    if(choices.some(a=>!a.length))continue;
+    ordered.forEach((c,i)=>{
+      if(matches.get(c).length>1&&choices[i].length===1){
+        matches.set(c,choices[i]);resolved.add(c);
+      }
+    });
+  }
+  return {matches,resolved};
 }
 function countForm(form,cfg){
   const f=norm(form);
@@ -555,13 +596,13 @@ function start(pane,s,injector){
     try{
       if(String(branch.BranchNumber)!==filial)throw Error('Ative a filial do fechamento para consultar os cupons.');
       const coupons=await get('H02SF0108C/QueryGetCupons',{ENT_DT_INI:day,ENT_DT_FIM:day,ENT_IT_TIPO:'0',ENT_IT_TPCUP:'3'});
-      const seen=new Set();
+      const seen=new Set(),shifts=indexShifts(batch.moves,coupons);
       for(const c of coupons){
         if(!valid()||batch!==total)return;
         if(+c.CC072_IT_SITUAC!==9)continue;
         const form=c.CC074_VC_FPAGAME||'',key=JSON.stringify(params(c));
         if(!/CHEQUE|PIX|PRAZO/.test(norm(form))||seen.has(key))continue;
-        const shift=batch.moves.filter(m=>inShift(m,c));
+        const shift=shifts.matches.get(c);
         if(shift.length!==1||!model.moves.includes(shift[0]))continue;
         seen.add(key);
         try{
@@ -626,6 +667,7 @@ function start(pane,s,injector){
     let done=0;
     const exclude=(c,reason)=>exclusions.push('Cupom '+c.CC072_NR_CUPOM+' · '+c.CC003_VC_CAIXA+' · '+clock(c.CC072_IT_HRFECHM)+' · '+reason);
     if(token!==generation||!valid())return;
+    const shifts=indexShifts(total.moves,coupons);
     const eligible=coupons.filter(c=>b.moves.some(m=>String(m.CC077_NR_CAIXA)===String(c.CC072_NR_CAIXA)));
     let transactions=[],missingNSU=false;
     if(withNSU||chosen){
@@ -634,7 +676,7 @@ function start(pane,s,injector){
     }
     for(const c of eligible){
       if(token!==generation||!valid())return;
-      const shift=total.moves.filter(m=>inShift(m,c)),k=JSON.stringify(params(c));
+      const shift=shifts.matches.get(c),k=JSON.stringify(params(c));
       if(active>=0&&shift.length===1&&!b.moves.includes(shift[0]))continue;
       if(shift.length!==1||seen.has(k)||+c.CC072_IT_SITUAC!==9){exclude(c,+c.CC072_IT_SITUAC!==9?'Situação diferente de venda finalizada':seen.has(k)?'Registro repetido':shift.length?'Mais de um movimento possível':'Fora do horário selecionado');continue;}
       seen.add(k);
@@ -664,14 +706,15 @@ function start(pane,s,injector){
           if(!matched&&!fallback)continue;
         }else if(g!=='all'&&cat!==g)continue;
         if(target==='f30'&&(cfg.cheque?!manual||matches(brand,cfg.pix):!/CHEQUE/.test(f))||target==='f69'&&manual)continue;
-        list.push({c,mixed,manual,net:p.net,
+        list.push({c,mixed,manual,net:p.net,closingDay:couponDay(shift[0],c),
           values:[clock(c.CC072_IT_HRFECHM),c.CC003_VC_CAIXA,shift[0].CC077_NR_MOVTO,c.CC072_NR_CUPOM,c.AD010_VC_USR,p.form,brand,link?.CC074_VC_NSU||'',couponTotal/100,p.paid==null?'':p.paid/100,p.back==null?'':p.back/100,p.net/100,c.AD020_VC_PESSOA,c.CC072_NR_COMANDA,c.CC072_NR_PEDID]});
       }
     }
     if(token!==generation||!valid())return;
     const headers=['Hora','Caixa','Mov.','Cupom','Operador','Forma','Bandeira','NSU','Venda','Recebido','Troco','Pagamento','Cliente','Comanda','Pedido'];
     const alert=chosen&&sum(list,r=>r.net)!==sum(b.cards.filter(a=>sameBrand(a.src,chosen.src)&&saleDate(a.src)===saleDate(chosen.src)&&a.group===g&&a.manual===chosen.manual),a=>a.base);
-    $('#qstatus').innerHTML=(missingNSU?'NSU indisponível. ':'')+'Movimentos identificados pelo caixa e horário do cupom.'+(alert?' A soma difere da bandeira. Confira a cobertura da consulta.':'')+
+    const inferred=new Set(list.filter(x=>shifts.resolved.has(x.c)).map(x=>x.c)).size;
+    $('#qstatus').innerHTML=(missingNSU?'NSU indisponível. ':'')+'Movimentos identificados pelo caixa e horário do cupom.'+(inferred?' '+inferred+' cupom(ns) vinculados pela sequência na virada do dia.':'')+(alert?' A soma difere da bandeira. Confira a cobertura da consulta.':'')+
       (exclusions.length?'<details><summary class="warn">'+exclusions.length+' registro(s) fora da soma do dia · ver motivos</summary>'+exclusions.map(t=>'<div>'+esc(t)+'</div>').join('')+'</details>':'');
     if(alert)$('#qstatus').className='warn';
     const table=$('#qtable');
@@ -704,7 +747,7 @@ function start(pane,s,injector){
         if(!valid()||token!==generation||seq!==sequence)return;
         const fact=(k,v)=>'<span><small>'+k+'</small>'+esc(v||'—')+'</span>';
         d.innerHTML='<div class="row"><h3 class="grow">Cupom '+esc(c.CC072_NR_CUPOM)+' · R$ '+fmt(cents(c.CC072_VL_TOTAL))+'</h3>'+btn('close-detail','Voltar aos pagamentos')+'</div>'+
-          '<div class="facts">'+fact('Fechamento',date(day)+' · '+clock(c.CC072_IT_HRFECHM))+fact('Caixa',c.CC003_VC_CAIXA)+fact('Operador',c.AD010_VC_USR)+fact('Mesa / comanda',c.CC072_NR_COMANDA)+fact('Cliente',c.AD020_VC_PESSOA)+fact('Pedido',c.CC072_NR_PEDID)+'</div>'+
+          '<div class="facts">'+fact('Fechamento',date(x.closingDay||day)+' · '+clock(c.CC072_IT_HRFECHM))+fact('Caixa',c.CC003_VC_CAIXA)+fact('Operador',c.AD010_VC_USR)+fact('Mesa / comanda',c.CC072_NR_COMANDA)+fact('Cliente',c.AD020_VC_PESSOA)+fact('Pedido',c.CC072_NR_PEDID)+'</div>'+
           '<div class="row"><div class="bar">'+btn('pay-tab','Pagamentos ('+pays.length+')','active')+btn('item-tab','Itens ('+items.length+')')+'</div><small role="status"></small></div><div class="pay-view"></div><div class="item-view" hidden></div>';
         const [close,payTab,itemTab]=d.querySelectorAll('button');
         const targets=[d.querySelector('.pay-view'),d.querySelector('.item-view')],message=d.querySelector('[role=status]');

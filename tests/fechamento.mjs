@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,indexShifts}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,indexShifts})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -124,3 +124,17 @@ assert.equal(countForm('PIX ADQUIRENTE',defaults),69);
 assert.equal(countForm('PIX CHAVE - MANUAL',defaults),30);
 assert.equal(countForm('Venda a prazo',defaults),50);
 console.log('Ordem das bandeiras, dia do cupom e classificação PIX/prazo OK');
+const morning={...m,CC077_DT_ABERT:'01:43',CC077_DT_FECHAM:'19/12 19:00'};
+const night={...m,CC077_DT_ABERT:'19:12',CC077_DT_FECHAM:'20/12 02:18'};
+const coupon=(n,t)=>({...c,CC072_NR_CUPOM:n,CC072_IT_HRFECHM:t,CC072_IT_SITUAC:9});
+const early=coupon(1,'015458'),late=coupon(5,'015458');
+const series=[late,coupon(2,'123505'),coupon(4,'51'),early,coupon(3,'234931')];
+const mapped=indexShifts([morning,night],series);
+assert.equal(mapped.matches.get(early)[0],morning);
+assert.equal(mapped.matches.get(late)[0],night);
+assert.equal(mapped.resolved.size,2);
+assert.equal(indexShifts([morning,night],[late]).matches.get(late).length,2);
+assert.equal(indexShifts([morning,night],[...series,coupon(6,'001501')]).resolved.size,0);
+assert.equal(indexShifts([morning,night],[...series,{...late}]).resolved.size,0);
+assert.equal(indexShifts([morning,night,{...night}],series).matches.get(late).length,3);
+console.log('Madrugadas sobrepostas, ordem, duplicidade e ambiguidade OK');
