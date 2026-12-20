@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -116,3 +116,11 @@ assert.equal(brandRows([amex(8,3,''),amex(11,4,'')]).length,2);
 assert.equal(quantity([{calc:100,count:2},{calc:250,count:3}]),5);
 assert.equal(quantity([{calc:100},{calc:250,count:3}]),null);
 console.log('Bandeiras, datas, adquirentes, manual e quantidades OK');
+const dated=(name,d)=>{const a=amex(11,2,d);a.src.CC063_VC_PRDCAR=name;a.src.CC078_NR_PRDCAR=name;return a;};
+assert.deepEqual(Array.from(brandRows([dated('Visa','20261220'),dated('Maestro','20261219'),dated('Elo','20261219')]),r=>r[0].src.CC063_VC_PRDCAR),['Elo','Maestro','Visa']);
+assert.equal(couponDay(m,c),'20261220');
+assert.equal(couponDay(m,{...c,CC072_IT_HRFECHM:'202200'}),'20261219');
+assert.equal(countForm('PIX ADQUIRENTE',defaults),69);
+assert.equal(countForm('PIX CHAVE - MANUAL',defaults),30);
+assert.equal(countForm('Venda a prazo',defaults),50);
+console.log('Ordem das bandeiras, dia do cupom e classificação PIX/prazo OK');
