@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,workbook}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -65,3 +65,14 @@ assert.equal(instance.state.Visible.CLIENTE,false);
 instance.dispose();
 assert.equal(destroyed,1);assert.equal(removed,1);
 console.log('Contrato da grade e descarte do escopo OK');
+assert.equal(signedInput({id:0},15000),-15000);
+assert.equal(signedInput({id:73},200),-200);
+assert.equal(signedInput({id:70},200),200);
+const cup={...c,CC072_NR_CUPOM:1083,CC003_VC_CAIXA:'CX 1'};
+const pay={CC074_VC_FPAGAME:'CARTÃO DE DÉBITO',CC074_VC_PRDCAR:'Mastercard',CC074_VL_PAGAME:'75.00'};
+const txn={...pay,CC074_NR_CUPOM:1083,CC074_DT_MOVTO:c.CC072_DT_MOVTO,CC074_VC_CAIXA:'CX 1',CC074_VC_PRDCARI:'MASTERCARD',CC074_VL_TOTAL:75,CC074_VC_NSU:'0012'};
+assert.equal(receiptNSU(cup,pay,[pay],[txn]),'0012');
+assert.equal(receiptNSU(cup,pay,[pay,pay],[txn]),'');
+assert.equal(receiptNSU(cup,pay,[pay],[txn,txn]),'');
+assert.equal(receiptNSU(cup,pay,[pay],[{...txn,CC074_VC_CAIXA:'CX 2'}]),'');
+console.log('Sinais da composição e vínculo único do NSU OK');
