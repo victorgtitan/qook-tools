@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Auditoria [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.0.0
+// @version      1.0.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -1579,11 +1579,15 @@ mount('cloudfy-pesquisa-cupons',()=>{
     if (!/^-?\d+(?:[.,]\d{1,2}0*)?$/.test(String(v))) throw Error('Valor inválido');
     return Math.round(Number(String(v).replace(',','.'))*100);
   }
-  function difference(row,parts) {
+  function changeDue(row,parts) {
     if (!parts.length || parts.some(p=>!p.CC074_NR_PAGTO) ||
         new Set(parts.map(p=>String(p.CC074_NR_PAGTO))).size!==parts.length) throw Error('Pagamentos incompletos');
-    const diff=cents(row.CC072_VL_TOTAL)-parts.reduce((sum,p)=>sum+cents(p.CC074_VL_PAGAME),0);
-    return diff/100;
+    const paid=parts.reduce((sum,p)=>sum+cents(p.CC074_VL_PAGAME),0);
+    const change=paid-cents(row.CC072_VL_TOTAL);
+    const cash=parts.filter(p=>String(p.CC074_VC_FPAGAME).trim().toUpperCase()==='DINHEIRO');
+    if(change<0||change>0&&(cash.length!==1||change>cents(cash[0].CC074_VL_PAGAME)))
+      throw Error('Conferir composição');
+    return change/100;
   }
   function query(service,name,params) {
     return new Promise((resolve,reject)=>{
@@ -1604,11 +1608,11 @@ mount('cloudfy-pesquisa-cupons',()=>{
     const holder=angular.element('<div></div>');
     holder.data('$comDataGridController',{AddColumn(c) {
       c.getColumnText=()=>title;
-      c.sknVisible=true;
+      c.sknVisible=k!=='QK_FILIAL'&&k!=='QK_MISTO';
       c.sknReportTotalizar=false;
       c.GetLabelField=row=>{
         const v=typeof row==='object'?row?.[k]:row;
-        if(k!=='QK_DIFF') return v??'';
+        if(k!=='QK_TROCO') return v??'';
         return typeof v==='number'?format.format(v):v??'—';
       };
       c.sknCellFactoryReport=({Data})=>Data?.[k]===0?Object(0):Data?.[k];
@@ -1646,9 +1650,23 @@ mount('cloudfy-pesquisa-cupons',()=>{
       return true;
     }
     cancel.onclick=()=>{run++;state('','Operação cancelada. Nenhum resultado parcial foi aplicado.');};
-    const cols=[['QK_HORA','Hora do fechamento'],['QK_FILIAL','Filial'],['QK_MISTO','Pagamento misto'],['QK_DIFF','Divergência (R$)']];
+    const cols=[['QK_HORA','Hora do fechamento'],['QK_FILIAL','Filial'],['QK_MISTO','Pagamento misto'],['QK_TROCO','Troco (R$)']];
     for (const [k,label] of cols) column(grid,injector.get('$compile'),k,label);
-    for(const k of ['CC072_NR_PEDID','CC072_NR_COMANDA','CC072_IT_QTDCLI','CC073_NR_COMANDA','CC073_DT_COMANDA','CC073_VC_PROMO'])
+    scope.ColVisible.CC072_NR_PEDID=false;
+    // A grade usa track by $index e ng-disabled de avaliação única.
+    // Recria os filtros afetados após reposicionar as colunas.
+    const refresh=[];
+    for(const c of grid.Columns) {
+      if(c.sknField==='CC072_NR_PEDID')c.sknVisible=false;
+      if(!['CC072_DT_MOVTO','AD010_VC_USR','CC074_VC_FPAGAME','CC072_IT_SITUAC'].includes(c.sknField))continue;
+      c.sknSearchable=true;
+      c.IsSearchable=()=>c.sknSearchable!==false;
+      if(c.sknVisible!==false){refresh.push(c);c.sknVisible=false;}
+    }
+    scope.$evalAsync(()=>injector.get('$timeout')(()=>{
+      if(!grid.$$destroyed)for(const c of refresh)c.sknVisible=true;
+    },0));
+    for(const k of ['CC072_NR_COMANDA','CC072_IT_QTDCLI','CC073_NR_COMANDA','CC073_DT_COMANDA','CC073_VC_PROMO'])
       scope.ColVisible[k]=true;
     const dateCell=(field,hour)=>(row,index,provider)=>{
       const time=clock(provider?.[index]?.[hour]??row[hour]);
@@ -1656,14 +1674,14 @@ mount('cloudfy-pesquisa-cupons',()=>{
     };
     const oldItem=scope.CellFactoryDTComanda,oldMovement=scope.CellFactoryMovto;
     scope.CellFactoryDTComanda=dateCell('CC073_DT_COMANDA','CC073_IT_HRFECHM');
-    scope.CellFactoryMovto=dateCell('CC072_DT_MOVTO','CC072_IT_HRFECHM');
+    scope.CellFactoryMovto=row=>'<span>'+String(row.CC072_DT_MOVTO??'').split(/[ T]/)[0].replace(/[^0-9/.-]/g,'')+'</span>';
     function enrich(rows) {
       for(const row of rows) {
         row.QK_HORA=clock(row.CC072_IT_HRFECHM);
         row.QK_FILIAL=branch()?.BranchDescription||String(branch()?.BranchNumber??'');
         const forms=String(row.CC074_VC_FPAGAME||'').split(',').map(x=>x.trim()).filter(Boolean);
         row.QK_MISTO=forms.length?(new Set(forms).size>1?'Sim':'Não'):'—';
-        row.QK_DIFF=null;
+        row.QK_TROCO=null;
       }
     }
     const unwatch=scope.$watch('RS.DPCupons',rows=>{
@@ -1732,15 +1750,15 @@ mount('cloudfy-pesquisa-cupons',()=>{
         }
         try {
           const parts=await query(service,'QueryGetPagamentos',{ENT_NR_CAIXA,ENT_NR_CUPOM});
-          updates.set(row,difference(row,parts));
+          updates.set(row,changeDue(row,parts));
         } catch {missing++;updates.set(row,'Sem confirmação');}
         if(i%50===49)await new Promise(resolve=>setTimeout(resolve,30));
       }
       scope.$evalAsync(()=>{
         if(!valid(id))return;
-        for(const [row,v] of updates)row.QK_DIFF=v;
+        for(const [row,v] of updates)row.QK_TROCO=v;
         grid.setDataProvider(source);
-        state('',targets.length+' processados · '+missing+' sem confirmação. Diferença = total do cupom − pagamentos.');
+        state('',targets.length+' processados · '+missing+' sem confirmação. Troco = pagamentos − total do cupom.');
       });
     };
     grid.$on('$destroy',()=>{run++;unwatch?.();line.remove();scope.onClickPesquisar=original;scope.CellFactoryDTComanda=oldItem;scope.CellFactoryMovto=oldMovement;});
