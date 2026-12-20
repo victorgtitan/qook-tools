@@ -66,7 +66,7 @@ function calendar(){
  const picker=document.querySelector('.uk-datepicker');
  if(!picker?.offsetWidth||!document.body.classList.contains('qk-clean')){offset=0;return}
  if(busy)return;
- const input=document.querySelector('.qm-day input')||[...document.querySelectorAll('#page_content input')].find(el=>/^\d\d\/\d\d\/\d{4}$/.test(el.value));
+ const input=document.querySelector('.qe-date input,.qm-day input')||[...document.querySelectorAll('#page_content input')].find(el=>/^\d\d\/\d\d\/\d{4}$/.test(el.value));
  if(!input)return;
  const now=new Date(),format=date=>date.toLocaleDateString('pt-BR');
  const current=new Date(now.getFullYear(),now.getMonth()+offset,1,12);

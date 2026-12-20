@@ -263,7 +263,7 @@ const brNum=v=>Number(String(v).replace(/[^\d,.-]/g,'').replace(/\./g,'').replac
 function linkPlan(el,section){
  el.tabIndex=0;el.setAttribute('role','button');el.title='Abrir projeção, médias e meta';el.classList.add('dv-open');
  el.onclick=()=>section.querySelector('dialog')?.showModal();
- el.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();el.click()}}
+ el.onkeydown=e=>{if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();el.click()}}
 }
 function dvExtract(doc,titles){
  const rank={},pay={};

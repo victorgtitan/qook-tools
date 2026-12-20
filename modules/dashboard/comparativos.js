@@ -218,7 +218,7 @@ function qxComparison(box,parts,scope,date,past,actual,base,total,cut,rows){
  return body
  }
  function draw(){
- const selectedDate=document.querySelector(".qm-day input")?.value;
+ const selectedDate=document.querySelector(".qe-date input,.qm-day input")?.value;
  if(requestRevision!==revision||!area.isConnected||(selectedDate&&selectedDate!==date))return;
  content.replaceChildren();
  tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(box._view===modes[i][0])));
@@ -410,18 +410,41 @@ function executiveView(box,ledger,date,past,total,rows,cut,amounts,section,scope
  };
  const yesterday=plus(ref,-1),lastSales=sumAll(ledger.map(l=>l.map.get(pt(yesterday)))),lastClients=sumAll(ledger.map(l=>l.months[yesterday.getMonth()===ref.getMonth()?0:1]?.dailyClients?.[yesterday.getDate()-1]));
  const lastTicket=lastClients>0&&lastSales!=null?fmtCash(lastSales/lastClients):'—';
+ const base=sumAll(ledger.map(l=>l.p.base));
+ const previousDay=last(24);
+ const week=grow(closed,last(cut)),monthChange=grow(totals(0),totals(1));
+ const monthName=ref.toLocaleString('pt-BR',{month:'long'});
+ const gap=(goal,actual)=>Number.isFinite(goal)&&Number.isFinite(actual)?
+   goal>actual?'Faltam '+fmtCash(goal-actual):goal===actual?'Projeção atingida':fmtCash(actual-goal)+' acima da projeção':'';
  const cards=[
- ['Vendas do dia'+(past?'':' · em andamento'),fmtCash(live),grow(closed,last(cut))+' · horas fechadas vs. 7 dias atrás'],
- [past?'Simulação do dia':'Projeção do dia',fmtCash(total),grow(total,last(24))+' vs. 7 dias atrás'],
- ['Vendas do mês'+(closedIndex(ref,past)?' · parcial':''),fmtCash(sales),grow(totals(0),totals(1))+' · 28 dias vs. 28 anteriores'],
+ [past?'Vendas de '+date:'Vendas de hoje',fmtCash(live),week==='—'?'Sem comparação semanal':week+' até '+cut+'h vs. '+pt(plus(ref,-7)).slice(0,5)],
+ [past?'Simulação do dia':'Projeção de fechamento',fmtCash(total),past?'Simulação até '+cut+'h':gap(total,live)],
+ ['Vendas de '+monthName,fmtCash(sales),'Acumulado até '+date.slice(0,5)],
  ['Projeção mensal',forecast==null?'Sem base suficiente':fmtCash(forecast),forecast==null?'Consulte o histórico por filial':ledger.some(l=>monthEstimate(l.name,l.map,ref,past,l.p.total,l.months[0]).limited)?'Estimativa com histórico curto':'Até '+duration+'/'+date.slice(3,5)],
  ['CMC · '+pt(new Date(ref.getFullYear(),ref.getMonth()-closedIndex(ref,past),1,12)).slice(3),rate(sumAll(settled.map(m=>m?.cost)),sumAll(settled.map(m=>m?.amount))),settled.every(m=>m?.cost!=null)?fmtCash(sumAll(settled.map(m=>m.cost)))+' em compras':'Compras não disponíveis'],
-['Desempenho até '+cut+'h',grow(closed,sumAll(ledger.map(l=>l.p.base))),'Sobre a base horária']];
+ ['Desempenho até '+cut+'h',grow(closed,base),base>0?closed===base?'Dentro do esperado':fmtCash(Math.abs(closed-base))+(closed>base?' acima':' abaixo')+' do esperado':'Sem referência horária']
+ ];
  delete header.dataset.wait;
- header.replaceChildren();
- for(const [label,v,sub] of cards){const e=qxNode(header,'div',label);qxNode(e,'strong',v);qxNode(e,'small',sub)}
-const briefing=qxNode(header,'aside',null,'dv-brief'),qq=quarterRows(ref,past,ledger);
-for(const s of [header.children[5].querySelector('strong').textContent+' sobre a base até '+cut+'h',...ledger.map(l=>l.name+' '+grow(period(l,0),period(l,1))+' em 28 dias'),qq[0]?.mean!=null&&qq[1]?.mean>0?'Média mensal do trimestre '+grow(qq[0].mean,qq[1].mean)+' vs. anterior':''])if(s&&!s.startsWith("—")&&!s.includes('—')&&!s.includes('- '))qxNode(briefing,'span',s);
+ buildSummary(header,cards);
+ const [hero,projection,month,plan,cmc,performance]=header.children;
+ function variation(card,text){
+   const el=qxNode(card,'small',text);
+   if(/^[+−-]/.test(text))el.dataset.direction=text.startsWith('+')?'up':'down';
+ }
+ if(total>0&&!past){
+   const progress=qxNode(hero,'div',rate(live,total)+' da projeção diária','qe-progress');
+   progress.style.setProperty('--done',Math.max(0,Math.min(100,100*live/total))+'%');
+ }
+ const stamp=qxNode(hero,'time',new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
+ stamp.title='Horário de atualização do resumo neste navegador';
+ if(previousDay>0)variation(projection,grow(total,previousDay)+' vs. '+pt(plus(ref,-7)).slice(0,5));
+ if(monthChange!=='—')variation(month,monthChange+' em 28 dias vs. 28 anteriores');
+ if(forecast!=null)variation(plan,gap(forecast,sales));
+ variation(cmc,'Mês encerrado');
+ if(base>0){
+   variation(performance,'Esperado até '+cut+'h · '+fmtCash(base));
+   if(closed!==base)performance.querySelector('strong').dataset.direction=closed>base?'up':'down';
+ }
  const turn=qxNode(box,'div',null,'qe-shift');
  box.querySelector('.qf-key')?.after(turn);
  for(const [label,a,b] of [['Almoço',10,16],['Tarde',16,18],['Jantar',18,24],['Madrugada',0,10]]){
@@ -481,7 +504,11 @@ for(const [label,ids] of [['Todos',[]],['Crescimento',[0,3]],['Clientes',[1]],['
  }
 const modal=qxNode(section,'dialog',null,'dv-modal');modal.setAttribute('aria-label','Projeção do mês');control(modal,'Fechar ×',()=>modal.close());for(const child of [...section.children])if(child!==modal&&!child.classList.contains('dv-compare'))modal.append(child);
 
-linkPlan(header.children[3],section);
+linkPlan(plan,section);
+ projection.tabIndex=0;projection.setAttribute('role','button');
+ projection.onclick=()=>box.scrollIntoView({block:'center',behavior:'smooth'});
+ projection.onkeydown=e=>{if(e.target===projection&&['Enter',' '].includes(e.key)){e.preventDefault();projection.click()}};
+ for(const el of [projection,plan])el.querySelector('.qe-info').onclick=e=>e.stopPropagation();
 }
 function trend(parent,title,sets,n){
  const chart=qxNode(parent,'div',null,'qe-trend'),legend=qxNode(chart,'div');
@@ -503,13 +530,13 @@ function enhance(root,row,box){
  let pin=root.querySelector('.qe-pin');
  if(!pin){
  pin=qxNode(root,'div',null,'qe-pin');
- for(const [label,selector] of [['Filiais','[data-qk-trigger]'],['Data','.qm-day input']]){
+ for(const [label,selector] of [['Filiais','[data-qk-trigger]'],['Data','.qe-date input,.qm-day input']]){
  const b=qxNode(pin,'button',label);b.type='button';b.onclick=()=>{const e=root.querySelector(selector);if(e){e.scrollIntoView({block:'center',behavior:'instant'});e.focus();e.click()}}
  }
- const scroll=()=>{if(!pin.isConnected){window.removeEventListener('scroll',scroll,true);return}pin.hidden=row.getBoundingClientRect().bottom>60};
+ const scroll=()=>{if(!pin.isConnected){window.removeEventListener('scroll',scroll,true);return}pin.hidden=(row._date?.isConnected?row._date:row).getBoundingClientRect().bottom>60};
  listen(window,'scroll',scroll,true);scroll()
  }
-const input=row.querySelector('input');if(input){const label=(input.value===pt(new Date())?'':'Histórico · ')+input.value;if(pin.lastChild.textContent!==label)pin.lastChild.textContent=label}
+const input=(row._date||row).querySelector('input');if(input){const label=(input.value===pt(new Date())?'':'Histórico · ')+input.value;if(pin.lastChild.textContent!==label)pin.lastChild.textContent=label}
 const trigger=root.querySelector('[data-qk-trigger]');if(trigger)branchLook(trigger,box,pin);
  for(const h of root.querySelectorAll('.md-card-toolbar-heading-text')){
  const card=h.closest('[data-qk-card]');if(!card)continue;
