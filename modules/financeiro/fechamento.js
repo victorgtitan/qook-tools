@@ -1,4 +1,4 @@
-// Conciliador de fechamento 0.1.2. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.1.3. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -124,7 +124,8 @@ function build(s,cfg){
   if(!cards.length&&forms.some(f=>[20,21,40].includes(f.id)&&f.calc))throw Error('Aguardando cartões');
   if(!find(10)||!find(0)||new Set(forms.map(f=>f.id)).size!==forms.length)throw Error('Composição especial');
   const gaps=forms.filter(f=>[20,21,40].includes(f.id)).map(f=>({...f,gap:f.calc-sum(cards.filter(p=>p.id===f.id),p=>p.base)})).filter(f=>f.gap);
-  return {cards,forms,moves,again,find,gaps};
+  for(const p of [...forms,...cards])p.initial=p.value;
+  return {cards,forms,moves,again,find,gaps,checked:new Set()};
 }
 // Transfere apenas para a revisão nativa. TEF e identificadores ficam intactos.
 function transfer(s,b,note){
@@ -155,6 +156,39 @@ function transfer(s,b,note){
     [s.RS_GUID,s.TotalDebito,s.TotalCredito,s.TotalOutros,s.RS_FECHAMENTO.CC077_VC_OBS]=snapshot;
     throw e;
   }
+}
+function needsCheck(b,g,cfg){
+  if(g==='term')return false;
+  const forms=b.forms.filter(f=>f.group===g||g==='cash'&&[0,70,73].includes(f.id));
+  if(forms.some(f=>f.calc!==f.info||f.calc!==f.value||f.id===30&&cfg.cheque&&!!f.calc))return true;
+  const cards=b.cards.filter(p=>p.group===g);
+  return cards.some(p=>p.base!==p.value||g!=='online'&&p.manual&&!!p.base||
+    b.forms.some(f=>f.id===p.id&&(f.calc!==f.info||b.gaps.some(x=>x.id===f.id))));
+}
+function paymentKey(p){
+  if(p.base==null)return 'f'+p.id;
+  return [p.id,...['IT_FPAGAME','NR_ADQUI','NR_PRDCAR','DT_VENC'].map(k=>p.src['CC078_'+k])].join('/');
+}
+// Aplica apenas a variação desde a última troca de movimento, em centavos.
+function mergeMovement(total,part){
+  if(total===part)return;
+  const plan=new Map();
+  for(const p of [...part.forms,...part.cards]){
+    const delta=p.value-(p.applied??p.initial);
+    if(!delta)continue;
+    const matches=[...total.forms,...total.cards].filter(a=>paymentKey(a)===paymentKey(p));
+    if(matches.length!==1)throw Error('Sem correspondência única no lote. Revise o valor alterado.');
+    const dest=matches[0];
+    plan.set(dest,(plan.get(dest)??dest.value)+delta);
+  }
+  for(const [p,n] of plan){
+    if(p.base==null&&[0,73].includes(p.id)?n>0:n<(p.tef||0))throw Error('O ajuste conflita com o total do lote. Revise o valor.');
+  }
+  for(const [p,n] of plan){
+    p.value=n;
+    total.checked.delete(p.group||'cash');
+  }
+  for(const p of [...part.forms,...part.cards])p.applied=p.value;
 }
 const style=String.raw`
 .qfc-off{display:none!important}
@@ -223,11 +257,19 @@ const style=String.raw`
 .qfc .payline>.action{justify-self:center}
 .qfc .payhead{font-size:12px;min-height:34px;color:#536473;font-weight:500}
 .qfc .paygroup{background:var(--soft);font-weight:500;color:var(--a);min-height:46px}
-.qfc .paygroup .action:first-child{text-transform:none;background:transparent;text-align:left;box-shadow:none;font-size:15px;line-height:22px}
-.qfc .paygroup .action:first-child:before{content:'▸';display:inline-block;width:18px}
-.qfc .paygroup .action[aria-expanded=true]:before{content:'▾'}
-.qfc .paygroup .state{display:block;margin-left:18px;font-size:11px;line-height:16px;color:#955400}
-.qfc .state.done{color:#117452}
+.qfc .movement,.qfc .arrow,.qfc .auditlink{border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.qfc .groupname{display:flex;align-items:center;padding:0}
+.qfc .arrow{padding:12px 10px;font-size:18px}
+.qfc .auditlink{padding:8px 0;overflow-wrap:anywhere}
+.qfc .auditlink:hover{text-decoration:underline;color:var(--a)}
+.qfc .paygroup .state{display:block;font-size:11px;color:#955400}
+.qfc .movement{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px 8px;border-bottom:1px solid var(--line)}
+.qfc .movement:hover,.qfc .arrow:hover{background:var(--soft)}
+.qfc .movement[aria-pressed=true]{background:var(--soft);box-shadow:inset 3px 0 var(--brand);font-weight:500;color:var(--a)}
+.qfc .movement[aria-pressed=true]:before{content:'✓'}
+.qfc .movement>span:first-child{flex:1}
+.qfc [data-group] .actions:empty,.qfc .ledger .actions:empty{display:none}
+.qfc[aria-busy=true] .movement{opacity:.6}
 .qfc .payitem>:first-child{padding-left:28px;font-size:13px}
 .qfc .payitem small{display:block}
 .qfc .payitem .subtle{color:#85919b}
@@ -248,13 +290,42 @@ function start(pane,s,injector){
   const key='qook.fechamento.1/'+branch.CompanyNumber+'/'+filial;
   let cfg={...defaults};
   try{Object.assign(cfg,JSON.parse(localStorage.getItem(key)));}catch{}
-  let b=build(s,cfg);
+  let b=build(s,cfg),total=b,active=-1;
+  const drafts=new Map();
+  const movementName=m=>esc(m.CC003_VC_CAIXA)+' · Mov. '+esc(m.CC077_NR_MOVTO);
+  function movementFilter(){
+    const option=(i,label,diff)=>'<button type="button" class="movement" data-act="move/'+i+'" aria-pressed="'+(active===i)+'"><span>'+label+'</span>'+delta(diff)+'</button>';
+    const diff=m=>cents(m.CC077_VL_DIF||0);
+    return '<div class="box"><h3>Filtro de movimentos</h3><small>Diferença original do operador</small>'+
+      total.moves.map((m,i)=>option(i,movementName(m)+'<br><small>'+esc(m.CC077_VC_OPFECH)+' · '+esc(m.CC077_DT_ABERT)+' – '+esc(m.CC077_DT_FECHAM)+'</small>',diff(m))).join('')+
+      option(-1,'Todos',sum(total.moves,diff))+'</div>';
+  }
+  async function selectMovement(i){
+    if(i===active)return;
+    const m=total.moves[i];
+    root.inert=true;
+    root.setAttribute('aria-busy','true');
+    try{
+      let next=i===-1||total.moves.length===1?total:drafts.get(i);
+      if(!next){
+        if(String(m.CC077_NR_FILIAL)!==filial||String(m.CC077_DT_MOVTO)!==day)throw Error('Movimento de outra filial ou data.');
+        const params={ENT_NR_FILIAL:filial,ENT_NR_CAIXA:m.CC077_NR_CAIXA,ENT_DT_MOVTO:day,ENT_NR_MOVTO:m.CC077_NR_MOVTO};
+        const [values,payments]=await Promise.all(['PCC0108005_EXEC','QueryGetPagamentosFechamento'].map(q=>get('H02SF0108B/'+q,params)));
+        if(!valid())return;
+        if(!values.length||values.some(v=>['NR_FILIAL','NR_CAIXA','DT_MOVTO','NR_MOVTO'].some(k=>String(v['CC077_'+k])!==String(m['CC077_'+k]))))throw Error('Movimento incompatível com a seleção.');
+        next=build({RS_FECHAMENTO:m,RS_FORMASPAGTO:values,RS_PAGAMENTOS:payments},cfg);
+        drafts.set(i,next);
+      }
+      mergeMovement(total,b);
+      b=next;active=i;expanded.clear();draw();loadExtract(b);
+    }finally{root.inert=false;root.removeAttribute('aria-busy');}
+  }
   const root=document.createElement('div');
   root.className='qfc';
   const valid=()=>!s.$$destroyed&&s.RS_FECHAMENTO===head&&s.RS_FORMASPAGTO===forms&&s.RS_PAGAMENTOS===cards&&Qook.identity()===identity&&pane.isConnected&&+s.VARS.MODO_TELA===2;
   const $=q=>root.querySelector(q);
-  const confirmed=new Set(),expanded=new Set(),cache=new Map();
-  let note=head.CC077_VC_OBS||'',view='main',generation=0,detail,extractError=false,dirty=false;
+  const expanded=new Set(),cache=new Map();
+  let note=head.CC077_VC_OBS||'',view='main',generation=0,dirty=false;
   const fee=()=>cfg.keep?Math.abs(b.find(0).calc):0;
   const btn=(id,label,cls='')=>'<button type="button" data-act="'+id+'" class="action '+cls+'">'+label+'</button>';
   const lens=id=>btn('audit/'+id,'<span aria-label="Auditar" class="material-icons" style="font-size:16px;vertical-align:middle">search</span>');
@@ -264,19 +335,21 @@ function start(pane,s,injector){
   const field=(k,n,label="Valor conferido")=>'<input data-money="'+k+'" aria-label="'+esc(label)+'" inputmode="decimal" value="'+fmt(n)+'">';
   const groupRows=g=>[...b.forms.filter(f=>f.group===g&&(f.calc||f.info||f.value||g==='cash'||f.id===30)),...b.cards.filter(p=>p.group===g)];
   const groups=()=>Object.keys(names).filter(g=>groupRows(g).length);
-  const required=g=>g==='cash'&&b.forms.some(f=>[0,70,73].includes(f.id)&&(f.calc||f.value))||g!=='online'&&g!=='term'&&groupRows(g).some(p=>p.id!==69&&(p.value||p.calc||p.info||p.base));
-  const pending=()=>groups().filter(g=>required(g)&&!confirmed.has(g));
+  const required=g=>!b.checked.has(g)&&(needsCheck(b,g,cfg)||
+    b===total&&[...drafts.values()].some(d=>!d.checked.has(g)&&needsCheck(d,g,cfg)));
+  const pending=()=>groups().filter(required);
   const diff=p=>p.value-(p.base??p.calc);
   const cashDiff=()=>sum(b.forms.filter(f=>[0,10,70,73].includes(f.id)),diff);
-  const divergent=()=>cashDiff()+fee()!==0||b.forms.some(f=>[0,70,73].includes(f.id)&&diff(f))||b.gaps.length||b.moves.some(m=>cents(m.CC077_VL_DIF||0))||b.forms.some(f=>f.calc!==f.info||(f.group&&diff(f)))||b.cards.some(diff);
+  const divergent=()=>b===total&&[...drafts.values()].some(d=>[...d.forms,...d.cards].some(p=>diff(p)||p.calc!==p.info))||cashDiff()+fee()!==0||b.forms.some(f=>[0,70,73].includes(f.id)&&diff(f))||b.gaps.length||b.moves.some(m=>cents(m.CC077_VL_DIF||0))||b.forms.some(f=>f.calc!==f.info||(f.group&&diff(f)))||b.cards.some(diff);
   function confirm(g){
-    return required(g)?btn('check/'+g,confirmed.has(g)?'✓ Conferido':'Confirmar '+names[g].toLowerCase(),confirmed.has(g)?'active':''):'';
+    return required(g)?btn('check/'+g,'Confirmar '+names[g].toLowerCase()):'';
   }
   function cashLine(label,sign,content,id=''){
     return '<div class="row '+id+'"><span>'+(sign?'<b class="sign">'+sign+'</b>':'')+label+'</span><span class="cashbox">'+content+'</span></div>';
   }
   const readMoney=(n,label)=>'<input readonly aria-label="'+esc(label)+'" value="'+fmt(n)+'">';
   function composition(){
+    const {detail,extractError}=b;
     if(!detail)return '<small role="status">'+(extractError?'Composição indisponível. Consulte o extrato na tela original.':'Carregando composição…')+'</small>';
     return [['Vendas em dinheiro','+','CC078_VL_VENDAS'],['Recebimentos a prazo','+','CC078_VL_PAGAME'],['Pagamentos','−','VALUE_VL_FRNC']].map(([label,sign,k])=>cashLine(label,sign,readMoney(cents(detail[k]),label))).join('');
   }
@@ -301,8 +374,8 @@ function start(pane,s,injector){
     const whole=types.every(id=>b.cards.filter(p=>p.id===id).every(p=>p.group===g));
     const calc=whole?sum(types,id=>b.find(id).calc):base;
     const info=whole?fmt(sum(types,id=>b.find(id).info)):'—';
-    const status=required(g)?(confirmed.has(g)?'<small class="state done">✓ Conferido</small>':'<small class="state">Pendente</small>'):'';
-    let html='<div data-group="'+g+'"><div class="payline paygroup" data-calc="'+calc+'"><button type="button" class="action" data-act="toggle/'+g+'" aria-expanded="'+open+'">'+names[g]+status+'</button><span>'+fmt(calc)+'</span><span>'+info+'</span><span class="amount">'+fmt(total)+'</span><span class="difference">'+delta(total-calc)+'</span>'+lens(g)+'</div>';
+    const status=required(g)?'<small class="state">Pendente</small>':'';
+    let html='<div data-group="'+g+'"><div class="payline paygroup" data-calc="'+calc+'"><div class="groupname"><button type="button" class="arrow" aria-label="Expandir ou recolher '+names[g]+'" data-act="toggle/'+g+'" aria-expanded="'+open+'">'+(open?'▾':'▸')+'</button><button type="button" class="auditlink" data-act="audit/'+g+'">'+names[g]+status+'</button></div><span>'+fmt(calc)+'</span><span>'+info+'</span><span class="amount">'+fmt(total)+'</span><span class="difference">'+delta(total-calc)+'</span>'+lens(g)+'</div>';
     if(open){
       for(const p of rows){
         const card=p.base!=null,i=b.cards.indexOf(p),src=p.src;
@@ -310,9 +383,9 @@ function start(pane,s,injector){
         const title=card?src.CC063_VC_PRDCAR:p.id===69?'PIX integrado':manual?'PIX':src.CC077_VC_TPPAG;
         const label=esc(title)+(manual?'<span class="manual">(manual)</span>':'')+(card?'<small>'+esc(src.CC062_VC_ADQUI)+'</small>':'');
         const fixed=[50,69].includes(p.id);
-        html+='<div class="payline payitem"><span>'+label+'</span><span>'+fmt(p.base??p.calc)+'</span><span>'+(card?'<span class="subtle">—</span>':fmt(p.info))+'</span><span class="'+(fixed?'amount':'edit')+'">'+(fixed?fmt(p.value):field(card?'p'+i:'f'+p.id,p.value))+'</span><span class="difference">'+delta(diff(p))+'</span>'+lens(card?'p'+i:'f'+p.id)+'</div>';
+        html+='<div class="payline payitem"><button type="button" class="auditlink" data-act="audit/'+(card?'p'+i:'f'+p.id)+'">'+label+'</button><span>'+fmt(p.base??p.calc)+'</span><span>'+(card?'<span class="subtle">—</span>':fmt(p.info))+'</span><span class="'+(fixed?'amount':'edit')+'">'+(fixed?fmt(p.value):field(card?'p'+i:'f'+p.id,p.value))+'</span><span class="difference">'+delta(diff(p))+'</span>'+lens(card?'p'+i:'f'+p.id)+'</div>';
       }
-      if(required(g))html+='<div class="actions">'+confirm(g)+'</div>';
+      html+='<div class="actions">'+confirm(g)+'</div>';
     }
     return html+'</div>';
   }
@@ -325,7 +398,7 @@ function start(pane,s,injector){
   function cleanup(){generation++;release();release=()=>{};}
   function draw(){
     cleanup();
-    root.innerHTML='<div class="bar top"><h3 class="grow">'+(b.again?'Reconciliação':'Conferência de caixa')+' · '+date(day)+' · '+b.moves.length+' mov.</h3>'+btn('main','Conciliação',view==='main'?'active':'')+btn('audit/all','Auditoria',view==='audit'?'active':'')+btn('prefs','Parâmetros')+btn('original','Tela original')+'</div><div id="qfc-body"></div>';
+    root.innerHTML='<div class="bar top"><h3 class="grow">'+(b.again?'Reconciliação':'Conferência de caixa')+' · '+date(day)+' · '+(active<0?b.moves.length+' mov.':movementName(b.moves[0]))+'</h3>'+btn('main','Conciliação',view==='main'?'active':'')+btn('audit/all','Auditoria',view==='audit'?'active':'')+btn('prefs','Parâmetros')+btn('original','Tela original')+'</div><div id="qfc-body"></div>';
     const body=$('#qfc-body');
     if(view==='prefs'){
       body.innerHTML='<div class="box"><h3>Parâmetros da filial '+esc(filial)+'</h3>'+
@@ -338,14 +411,13 @@ function start(pane,s,injector){
     if(view==='audit')return;
     const sale=sum(b.moves,m=>cents(m.CC077_VL_VENDAS)),term=b.find(50)?.calc||0;
     body.innerHTML='<div class="measures">'+metric('Total de vendas',fmt(sale))+metric('Vendas à vista',fmt(sale-term))+metric('Vendas a prazo',fmt(term))+metric('Dif. do operador',delta(sum(b.forms,f=>f.info-f.calc)))+'</div>'+
-      '<div class="columns"><div><div class="box ledger"><div class="section">Dinheiro'+lens('cash')+'</div>'+ledger()+
+      '<div class="columns"><div><div class="box ledger"><div class="section"><button type="button" class="auditlink" data-act="audit/cash">Dinheiro</button>'+lens('cash')+'</div>'+ledger()+
       '<div class="actions">'+confirm('cash')+'</div></div>'+
-      '<div class="box"><h3>Movimentos · diferença original</h3>'+b.moves.map(m=>row(esc(m.CC003_VC_CAIXA)+' · '+esc(m.CC077_NR_MOVTO)+'<br><small>'+esc(m.CC077_VC_OPFECH)+' · '+esc(m.CC077_DT_ABERT)+' – '+esc(m.CC077_DT_FECHAM)+'</small>',delta(cents(m.CC077_VL_DIF||0)))).join('')+'</div></div>'+
+      movementFilter()+'</div>'+
       '<div>'+payments('Cartões e PIX',['credit','debit','voucher','pix','other'])+payments('Outros recebimentos',['online','term'])+
       '<small>Informado por modalidade quando disponível. O ajuste por bandeira preserva o TEF.</small></div></div>'+
-      '<details class="box"><summary>Composição original por modalidade · R$ '+fmt(sum(b.forms,f=>f.calc))+'</summary>'+b.forms.map(f=>row(esc(f.src.CC077_VC_TPPAG),'Calculado '+fmt(f.calc)+' · Informado '+fmt(f.info)+(b.again&&f.prev!=null?' · Anterior '+fmt(f.prev):''))).join('')+'</details>'+
       '<div class="box foot">'+b.gaps.map(f=>'<div class="warn">Sem identificação · '+esc(f.src.CC077_VC_TPPAG)+' '+fmt(f.gap)+' · revise na tela original.</div>').join('')+
-      '<textarea rows="1" placeholder="'+(divergent()?'Justificativa obrigatória':'Observações')+'">'+esc(note)+'</textarea><div class="bar">'+btn('back','Voltar')+'<span class="grow">'+(pending().length?'Confirmar '+pending().map(g=>names[g]).join(', '):'Conferência concluída')+'</span>'+btn('review','Revisar na Cloudfy','main')+'</div></div>';
+      '<textarea rows="1" placeholder="'+(divergent()?'Justificativa obrigatória':'Observações')+'">'+esc(note)+'</textarea><div class="bar">'+btn('back','Voltar')+'<span class="grow">'+(pending().length?'Confirmar '+pending().map(g=>names[g]).join(', '):'')+'</span>'+(active<0?btn('review','Revisar na Cloudfy','main'):btn('move/-1','Voltar a todos','main'))+'</div></div>';
   }
 
 
@@ -355,17 +427,25 @@ function start(pane,s,injector){
     if(!cache.has(k))cache.set(k,query(injector.get('FacQuery'),q,p).catch(e=>{cache.delete(k);throw e;}));
     return cache.get(k);
   }
-  async function extract(){
-    const rows=b.moves.map(m=>({IT_INT01:m.CC077_NR_FILIAL,IT_INT02:m.CC077_NR_CAIXA,IT_INT03:m.CC077_NR_MOVTO,DT_DATA01:m.CC077_DT_MOVTO}));
+  function loadExtract(model){
+    if(model.detail||model.loading)return;
+    model.loading=true;
+    extract(model).catch(()=>{model.extractError=true;}).finally(()=>{
+      model.loading=false;
+      if(valid()&&b===model&&view==='main'&&$('.composition'))$('.composition').innerHTML=composition();
+    });
+  }
+  async function extract(model){
+    const rows=model.moves.map(m=>({IT_INT01:m.CC077_NR_FILIAL,IT_INT02:m.CC077_NR_CAIXA,IT_INT03:m.CC077_NR_MOVTO,DT_DATA01:m.CC077_DT_MOVTO}));
     const id=await new Promise((ok,fail)=>{
       const timer=setTimeout(()=>fail(Error('Tempo esgotado')),30000);
       try{injector.get('FacMultiParam').Insert(rows,id=>{clearTimeout(timer);ok(id);},undefined,100,'CC');}
       catch(e){clearTimeout(timer);fail(e);}
     });
     const [d]=await get('H02SF0108B/PCC0108022_EXEC',{ENT_VC_CHAVE:id});
-    if(!d||cents(d.VALUE_VL_TOTAL)!==b.find(10).calc)throw Error('Extrato incompatível com o saldo.');
+    if(!d||cents(d.VALUE_VL_TOTAL)!==model.find(10).calc)throw Error('Extrato incompatível com o saldo.');
     for(const k of ['CC078_VL_VENDAS','CC078_VL_PAGAME','VALUE_VL_FRNC'])cents(d[k]);
-    detail=d;
+    model.detail=d;
 
   }
   const params=c=>({ENT_NR_CAIXA:c.CC072_NR_CAIXA,ENT_NR_CUPOM:c.CC072_NR_CUPOM});
@@ -390,7 +470,7 @@ function start(pane,s,injector){
     const token=generation,body=$('#qfc-body');
     const chosen=/^p\d+$/.test(target)?b.cards[+target.slice(1)]:null;
     const g=chosen?.group||({f30:cfg.cheque?'pix':'other',f69:'pix',f50:'term'})[target]||target;
-    const title=chosen?.src.CC063_VC_PRDCAR||(target==='f30'&&cfg.cheque?'PIX manual':target==='f69'?'PIX integrado':names[g])||'Todos os pagamentos';
+    const title=chosen?names[g]+' · '+chosen.src.CC063_VC_PRDCAR+(chosen.manual?' (manual)':'')+' · '+chosen.src.CC062_VC_ADQUI:(target==='f30'&&cfg.cheque?'PIX manual':target==='f69'?'PIX integrado':names[g])||'Todos os pagamentos';
     body.innerHTML='<div class="box"><h3>Auditoria de pagamentos · '+esc(title)+'</h3><p class="qintro">Confira como cada cupom foi pago. Uma venda mista ocupa várias linhas. A soma considera apenas a parcela de cada pagamento, descontado o troco. Use a lupa para ver o cupom completo.</p><div id="qstatus">Consultando cupons…</div><div id="qtable"></div></div>';
     if(String(branch.BranchNumber)!==filial)throw Error('Ative a filial do fechamento antes de consultar os cupons.');
     const coupons=await get('H02SF0108C/QueryGetCupons',{ENT_DT_INI:day,ENT_DT_FIM:day,ENT_IT_TIPO:'0',ENT_IT_TPCUP:'3'});
@@ -407,13 +487,18 @@ function start(pane,s,injector){
     }
     for(const c of eligible){
       if(token!==generation||!valid())return;
-      const shift=b.moves.filter(m=>inShift(m,c)),k=JSON.stringify(params(c));
+      const shift=total.moves.filter(m=>inShift(m,c)),k=JSON.stringify(params(c));
+      if(active>=0&&shift.length===1&&!b.moves.includes(shift[0]))continue;
       if(shift.length!==1||seen.has(k)||+c.CC072_IT_SITUAC!==9){exclude(c,+c.CC072_IT_SITUAC!==9?'Situação diferente de venda finalizada':seen.has(k)?'Registro repetido':shift.length?'Mais de um movimento possível':'Fora do horário selecionado');continue;}
       seen.add(k);
-      const form=c.CC074_VC_FPAGAME||'',mixed=form.includes(','),total=cents(c.CC072_VL_TOTAL);
+      const form=c.CC074_VC_FPAGAME||'',mixed=form.includes(','),couponTotal=cents(c.CC072_VL_TOTAL);
       const links=transactions.filter(a=>String(a.CC074_NR_CUPOM)===String(c.CC072_NR_CUPOM)&&norm(a.CC074_VC_CAIXA)===norm(c.CC003_VC_CAIXA)&&String(a.CC074_DT_MOVTO)===day);
-      let parts=[{form,net:total,paid:null,back:null}];
-      if(mixed||/DINHEIRO/.test(norm(form))||chosen&&!links.length&&(/ONLINE/.test(norm(form))||matches(form,cfg.manual))){
+      let parts=[{form,net:couponTotal,paid:null,back:null}];
+      const needBrand=b.cards.some(a=>(a.group==='pix'&&/DEBITO/.test(norm(form)))||(a.group==='online'&&/CREDITO/.test(norm(form))));
+      const candidate=chosen&&({20:/DEBITO|PIX/,21:/CREDITO|ONLINE/,40:/VOUCHER|OUTROS/})[chosen.id]?.test(norm(form));
+      if(!mixed&&chosen&&!candidate&&!links.length)continue;
+      if(!mixed&&g!=='cash'&&g!=='all'&&norm(form)==='DINHEIRO')continue;
+      if(mixed||/DINHEIRO/.test(norm(form))||!links.length&&(needBrand||candidate)){
         $('#qstatus').textContent='Detalhando pagamentos · '+(++done);
         try{parts=decompose(c,await get('H02SF0108C/QueryGetPagamentos',params(c)));}
         catch{exclude(c,'Composição indisponível');continue;}
@@ -423,25 +508,26 @@ function start(pane,s,injector){
         const link=hits.length===1&&parts.filter(x=>x.net===p.net&&x.brand===p.brand).length===1?hits[0]:null;
         const f=norm(p.form),brand=p.brand||link?.CC074_VC_PRDCARI||'';
         const cat=f==='DINHEIRO'?'cash':/PRAZO/.test(f)?'term':/PIX/.test(f)||cfg.cheque&&/CHEQUE/.test(f)||matches(brand,cfg.pix)?'pix':/ONLINE/.test(f)||matches(brand,cfg.online)?'online':/VOUCHER/.test(f)?'voucher':/DEBITO/.test(f)?'debit':/CREDITO/.test(f)?'credit':'other';
+        const manual=matches(f,cfg.manual)||cfg.cheque&&/CHEQUE/.test(f)||matches(brand,cfg.pix);
         if(chosen){
+          if(cat!==g||chosen.manual!==manual)continue;
           const matched=link&&String(link.CC074_NR_PRDCAR)===String(chosen.src.CC078_NR_PRDCAR)&&String(link.CC074_NR_ADQUI)===String(chosen.src.CC078_NR_ADQUI);
-          const fallback=!link&&p.brand&&norm(p.brand)===norm(chosen.src.CC063_VC_PRDCAR)&&cat===g&&new Set(b.cards.filter(a=>a.group===g&&norm(a.src.CC063_VC_PRDCAR)===norm(p.brand)).map(a=>a.src.CC078_NR_ADQUI)).size===1;
+          const fallback=!link&&(!p.network||norm(p.network)===norm(chosen.src.CC062_VC_ADQUI))&&p.brand&&norm(p.brand)===norm(chosen.src.CC063_VC_PRDCAR)&&cat===g&&new Set(b.cards.filter(a=>a.group===g&&norm(a.src.CC063_VC_PRDCAR)===norm(p.brand)).map(a=>a.src.CC078_NR_ADQUI)).size===1;
           if(!matched&&!fallback)continue;
         }else if(g!=='all'&&cat!==g)continue;
-        const manual=matches(f,cfg.manual)||cfg.cheque&&/CHEQUE/.test(f)||matches(brand,cfg.pix);
-        if(target==='f30'&&cfg.cheque&&!manual||target==='f69'&&manual)continue;
+        if(target==='f30'&&(cfg.cheque?!manual||matches(brand,cfg.pix):!/CHEQUE/.test(f))||target==='f69'&&manual)continue;
         list.push({c,mixed,manual,net:p.net,
-          values:[clock(c.CC072_IT_HRFECHM),c.CC003_VC_CAIXA,shift[0].CC077_NR_MOVTO,c.CC072_NR_CUPOM,c.AD010_VC_USR,p.form,brand,link?.CC074_VC_NSU||'',total/100,p.paid==null?'':p.paid/100,p.back==null?'':p.back/100,p.net/100,c.AD020_VC_PESSOA,c.CC072_NR_COMANDA,c.CC072_NR_PEDID]});
+          values:[clock(c.CC072_IT_HRFECHM),c.CC003_VC_CAIXA,shift[0].CC077_NR_MOVTO,c.CC072_NR_CUPOM,c.AD010_VC_USR,p.form,brand,link?.CC074_VC_NSU||'',couponTotal/100,p.paid==null?'':p.paid/100,p.back==null?'':p.back/100,p.net/100,c.AD020_VC_PESSOA,c.CC072_NR_COMANDA,c.CC072_NR_PEDID]});
       }
     }
     if(token!==generation||!valid())return;
     const headers=['Hora','Caixa','Mov.','Cupom','Operador','Forma','Bandeira','NSU','Venda','Recebido','Troco','Pagamento','Cliente','Comanda','Pedido'];
-    const alert=chosen&&sum(list,r=>r.net)!==sum(b.cards.filter(a=>sameBrand(a.src,chosen.src)),a=>a.base);
+    const alert=chosen&&sum(list,r=>r.net)!==sum(b.cards.filter(a=>sameBrand(a.src,chosen.src)&&a.group===g&&a.manual===chosen.manual),a=>a.base);
     $('#qstatus').innerHTML=(missingNSU?'NSU indisponível. ':'')+'Movimentos identificados pelo caixa e horário do cupom.'+(alert?' A soma difere da bandeira. Confira a cobertura da consulta.':'')+
       (exclusions.length?'<details><summary class="warn">'+exclusions.length+' registro(s) fora da soma do dia · ver motivos</summary>'+exclusions.map(t=>'<div>'+esc(t)+'</div>').join('')+'</details>':'');
     if(alert)$('#qstatus').className='warn';
     const table=$('#qtable');
-    table.innerHTML='<div class="row"><select aria-label="Filtrar pagamentos"><option>Todos</option><option>Manuais</option><option>Mistos</option><option>Com NSU</option><option>Sem NSU disponível</option></select><span class="grow" id="qsum"></span>'+btn('nsu','Consultar NSU')+btn('excel','XLSX')+'</div><div id="qdetail"></div><div id="qresults"></div>';
+    table.innerHTML='<div class="row">'+(target!=='all'?btn('audit/all',esc(title)+' ×','active'):'')+'<select aria-label="Filtrar pagamentos"><option>Todos</option><option>Manuais</option><option>Mistos</option><option>Com NSU</option><option>Sem NSU disponível</option></select><span class="grow" id="qsum"></span>'+btn('nsu','Consultar NSU')+btn('excel','XLSX')+'</div><div id="qdetail"></div><div id="qresults"></div>';
     const keys=['HORA','CAIXA','MOV','CUPOM','OPERADOR','FORMA','BANDEIRA','NSU','VENDA','RECEBIDO','TROCO','PAGAMENTO','CLIENTE','COMANDA','PEDIDO'];
     const cols=[3,0,1,4,5,6,8,9,10,11,7,2,12,13,14].map(i=>[keys[i],headers[i],i>=8&&i<=11?'valor':'',i===1||i===2||i>=12||i===7&&!withNSU&&!chosen]);
     const rows=list.map((x,i)=>({...Object.fromEntries(keys.map((k,j)=>[k,x.values[j]??''])),QINDEX:i}));
@@ -589,7 +675,7 @@ function start(pane,s,injector){
       try{n=cents(el.value);}catch(e){el.focus();throw e;}
       if(n<0||n<(p.tef||0)){el.focus();throw Error('Confira o valor. Mínimo de R$ '+fmt(p.tef||0));}
       n=signedInput(p,n);
-      if(n!==p.value){dirty=true;confirmed.delete(p.group||'cash');p.value=n;}
+      if(n!==p.value){dirty=true;b.checked.delete(p.group||'cash');p.value=n;}
     }
 
     if($('textarea'))note=$('textarea').value;
@@ -606,9 +692,8 @@ function start(pane,s,injector){
     if(e.target.dataset.money||e.target.tagName==='TEXTAREA')dirty=true;
     if(e.target.dataset.money){
       const id=e.target.closest('[data-group]')?.dataset.group||'cash';
-      confirmed.delete(id);
-      const c=$('[data-act="check/'+id+'"]');
-      if(c)c.textContent='Confirmar '+names[id].toLowerCase();
+      b.checked.delete(id);
+
       const k=e.target.dataset.money,p=k[0]==='p'?b.cards[+k.slice(1)]:b.find(+k.slice(1));
       try{
         const n=cents(e.target.value);
@@ -622,14 +707,16 @@ function start(pane,s,injector){
           const total=sum(groupRows(id),a=>a.value);
           group.querySelector('.amount').textContent=fmt(total);
           group.querySelector('.difference').innerHTML=delta(total-Number(group.dataset.calc));
-          const state=group.querySelector('.state');
-          if(state){state.textContent='Pendente';state.classList.remove('done');}
+          const link=group.querySelector('.auditlink');
+          link.innerHTML=names[id]+(required(id)?'<small class="state">Pendente</small>':'');
+          cell.closest('[data-group]').querySelector('.actions').innerHTML=confirm(id);
         }else{
+          $('.ledger .actions').innerHTML=confirm('cash');
           $('.financial .cashbox').innerHTML=delta(cashDiff());
           if(cfg.keep)$('.operational .cashbox').innerHTML=delta(cashDiff()+fee());
         }
         e.target.setCustomValidity('');
-        $('.foot .grow').textContent=pending().length?'Confirmar '+pending().map(g=>names[g]).join(', '):'Conferência concluída';
+        $('.foot .grow').textContent=pending().length?'Confirmar '+pending().map(g=>names[g]).join(', '):'';
         $('textarea').placeholder=divergent()?'Justificativa obrigatória':'Observações';
       }catch{e.target.setCustomValidity('Confira o valor.');}
     }
@@ -647,20 +734,25 @@ function start(pane,s,injector){
       }
       if(id==='resume'){
         expanded.clear();
-        b=build(s,cfg);confirmed.clear();note=head.CC077_VC_OBS||'';dirty=false;pane.classList.add('qfc-off');view='main';
+        total=b=build(s,cfg);active=-1;drafts.clear();loadExtract(b);note=head.CC077_VC_OBS||'';dirty=false;pane.classList.add('qfc-off');view='main';
       }else capture();
 
+      if(id==='move')return await selectMovement(Number(arg));
       if(id==='audit')return await audit(arg);
       if(id==='store'){
         if(dirty&&!window.confirm('Reiniciar a conferência com os novos parâmetros?'))return;
         const next={keep:$('#keep').checked,cheque:$('#cheque').checked};
         for(const k of ['online','manual','pix'])next[k]=$('#'+k).value;
-        localStorage.setItem(key,JSON.stringify(next));cfg=next;b=build(s,cfg);confirmed.clear();dirty=false;view='main';
+        localStorage.setItem(key,JSON.stringify(next));cfg=next;total=b=build(s,cfg);active=-1;drafts.clear();loadExtract(b);dirty=false;view='main';
       }
       if(id==='main'||id==='prefs')view=id;
       if(id==='toggle')expanded[expanded.has(arg)?'delete':'add'](arg);
-      if(id==='check')confirmed[confirmed.has(arg)?'delete':'add'](arg);
+      if(id==='check'){
+        b.checked.add(arg);
+        if(b===total)for(const d of drafts.values())d.checked.add(arg);
+      }
       if(id==='review'){
+        if(active!==-1||b!==total)return;
         if(b.moves.some(m=>String(m.CC077_NR_FILIAL)!==filial||String(m.CC077_DT_MOVTO)!==day))throw Error('Confira as filiais e datas na tela original.');
         if(b.gaps.length)throw Error('Há valores sem identificação. Use a tela original.');
         if(pending().length)throw Error('Confirme '+pending().map(g=>names[g]).join(', '));
@@ -672,9 +764,7 @@ function start(pane,s,injector){
     }catch(err){report(err);}
   });
   draw();pane.before(root);pane.classList.add('qfc-off');
-  extract().catch(()=>{extractError=true;}).finally(()=>{
-    if(valid()&&view==='main'&&$('.composition'))$('.composition').innerHTML=composition();
-  });
+  loadExtract(b);
   return {valid,stop(){cleanup();root.remove();pane.classList.remove('qfc-off');}};
 }
 Qook.screen(route=>route==='H02SF0108B',({every,onExit,css})=>{
