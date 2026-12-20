@@ -37,10 +37,12 @@ function dockDate(row){
    row._date=card;
    row._dateHome=card.parentElement;
  }
- if(card.parentElement!==welcome){
-   welcome.querySelector(':scope > .qe-date')?.remove();
+ const branch=welcome.querySelector('[data-qk-trigger]')?.closest('.uk-grid > div');
+ const target=branch?.parentElement||welcome;
+ if(card.parentElement!==target){
+   welcome.querySelector('.qe-date')?.remove();
    card.classList.add('qe-date');
-   welcome.append(card);
+   target.insertBefore(card,branch||target.firstChild);
  }
  row.classList.add('qe-docked');
 }
