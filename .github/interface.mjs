@@ -7,7 +7,7 @@ export const packages=[
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
-  ['financeiro','Financeiro','1.2.11',['conciliador-bancario','fechamento']],
+  ['financeiro','Financeiro','1.2.12',['conciliador-bancario','fechamento']],
   ['fiscal','Fiscal','1.0.0',['nfce-pendentes']],
   ['auditoria','Auditoria','1.0.1',['auditoria-praca','pesquisa-cupons']],
   ['auditoria','Auditoria','1.0.0',['auditoria-praca-estavel'],'scripts']

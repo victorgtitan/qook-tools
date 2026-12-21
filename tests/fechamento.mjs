@@ -202,3 +202,22 @@ console.log('Horários, conflito por bandeira, divergências e parcelas distinta
   assert(!source.includes('nativePixTest'));
 }
 console.log('Calendário, filial ativa, lote, seleção individual e limite da justificativa OK');
+{
+  const {addedBrand,pixDays}=vm.runInNewContext(source.split('Qook.screen(')[0]+'\n({addedBrand,pixDays})',{syncQookTheme(){}});
+  const days=pixDays({calc:5010,entries:[{day:'20261202',net:3000},{day:'20261201',net:2000}]});
+  assert.deepEqual(Array.from(days,d=>[d.day,d.amount]),[['20261201',2000],['20261202',3000],['',10]]);
+  const option={CC004_IT_TPPAG:21,CC004_IT_FPAGAME:5,CC066_NR_ADQUI:2,CC066_IT_SEQ:1,CC066_NR_PRDCAR:9,CC063_VC_PRDCAR:'VISA'};
+  const state={RS_FECHAMENTO:{},RS_PAGAMENTOS:[],RS_FORMASPAGTO:[0,10,21].map(id=>({CC077_IT_TPPAG:id,CC077_VL_INF:0,CC077_VL_CALC:0})),ParseValor:v=>cents(v)/100,CalculaTotalCartoes(){},ConfirmarPagamentosRedes(){this.RS_GUID=[]}};
+  const model=build(state,defaults);
+  const p=addedBrand(option,'20261201',2,1234,model,defaults);
+  model.cards.push(p);
+  assert.equal(movementDifference(model),1234);
+  assert.throws(()=>addedBrand(option,'20261201',2,1234,model,defaults));
+  assert.throws(()=>transfer(state,model,'teste'));
+  assert.equal(state.RS_PAGAMENTOS.length,0);
+  state.ConfirmarPagamentosRedes=function(){this.RS_GUID=[{NR_NUM03:12.34}];this.RS_FORMASPAGTO[2].CC077_VL_CONCI='12,34'};
+  transfer(state,model,'teste');
+  assert.equal(state.RS_PAGAMENTOS[0].CC078_VL_VNDPOS,'12,34');
+  assert.equal(state.RS_PAGAMENTOS[0].CC078_VL_VNDTEF,'0,00');
+}
+console.log('PIX por data, inclusão de bandeira e reversão OK');
