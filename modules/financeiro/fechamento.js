@@ -1,4 +1,4 @@
-// Conciliador de fechamento 0.1.9. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.1.10. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -488,61 +488,115 @@ const style=String.raw`
 .qfc #qdetail h4{margin-top:14px}
 `;
 
-// Experimento local. O controlador da Cloudfy continua responsável pelo envio.
-function nativePixTest(pane,s,injector){
-  const form=s.RS_FORMASPAGTO.find(f=>+f.CC077_IT_TPPAG===69);
-  if(!form||![2,3].includes(+s.RS_FECHAMENTO.CC077_IT_SITUAC))return;
-  for(const tr of pane.querySelectorAll('tr[ng-repeat*="RS_FORMASPAGTO"]')){
-    const scope=angular.element(tr).scope();
-    if(scope?.FPAGTO!==form)continue;
-    const cell=tr.querySelector('[ng-bind*="CC077_VL_DIFINF"]')?.nextElementSibling;
-    const label=cell?.querySelector('span[ng-if]');
-    if(!label||cell.querySelector('input'))continue;
-    const host=document.createElement('div');
-    const toggle=document.createElement('button');
-    toggle.type='button';
-    toggle.className='md-btn md-btn-small';
-    toggle.textContent='Editar PIX · teste';
-    toggle.title='Teste local. A gravação pela Cloudfy ainda não foi confirmada.';
-    host.append(toggle);cell.append(host);
-    let child,input,previous;
-    const reset=()=>{
-      if(!child)return;
-      if(!child.$$destroyed)child.$destroy();
-      child=null;
-      angular.element(input).remove();
-      form.CC077_VL_CONCI=previous;
-      label.hidden=false;
-      toggle.textContent='Editar PIX · teste';
-      if(!s.$$destroyed)s.$evalAsync();
-    };
-    toggle.onclick=()=>{
-      if(child)return reset();
-      if(s.$$destroyed||scope.FPAGTO!==form||!s.RS_FORMASPAGTO.includes(form))return;
-      previous=form.CC077_VL_CONCI;
-      child=scope.$new();
-      input=document.createElement('input');
-      input.type='search';
-      input.className='tablesorter-filter uk-text-right uk-text-bold';
-      input.setAttribute('aria-label','PIX QR Code · conciliação experimental');
-      input.setAttribute('ng-model','FPAGTO.CC077_VL_CONCI');
-      input.setAttribute('dir-mask','');
-      input.setAttribute('dir-skn-mask','valor');
-      try{
-        form.CC077_VL_CONCI=fmt(cents(form.CC077_VL_INF??form.CC077_VL_CALC));
-        host.prepend(input);
-        injector.get('$compile')(input)(child);
-        label.hidden=true;
-        toggle.textContent='Desfazer teste';
-        child.$evalAsync();
-        input.focus();
-      }catch{reset();window.alert('Não foi possível ativar o teste de PIX.');}
-    };
-    return {stop(){reset();host.remove();}};
+function needsNote(n){return Math.abs(n)>500;}
+function calendarDays(end){
+  const d=new Date(end+'T12:00:00Z');
+  if(!Number.isFinite(+d))return [];
+  d.setUTCDate(d.getUTCDate()-29);
+  return Array.from({length:30},()=>{
+    const key=d.toISOString().slice(0,10).replaceAll('-','');
+    d.setUTCDate(d.getUTCDate()+1);
+    return key;
+  });
+}
+function daysByBranch(rows,branch,days){
+  const groups=new Map(days.map(d=>[d,[]]));
+  for(const m of rows)if(String(m.CC077_NR_FILIAL)===String(branch))groups.get(String(m.CC077_DT_MOVTO))?.push(m);
+  return groups;
+}
+function canBatch(rows,permission){
+  return !!permission&&rows.length>0&&rows.every(m=>+m.CC077_IT_SITUAC===2&&!String(m.CC077_DT_CONCI||'').trim()&&
+    m.CC077_DT_MOVTO===rows[0].CC077_DT_MOVTO&&m.CC077_NR_FILIAL===rows[0].CC077_NR_FILIAL);
+}
+const calendarStyle=`
+.qfc-calendar[hidden]{display:none!important}
+.qfc-calendar{margin:14px 0;padding:0 0 14px;background:white;box-shadow:0 2px 6px #24384224;font-variant-numeric:tabular-nums}
+.qfc-calendar .cal-title{background:var(--brand);color:white;padding:14px 18px;font-size:16px;font-weight:500}
+.qfc-calendar .bar{padding:12px 16px}
+.qfc-calendar .days{display:grid;grid-template-columns:repeat(7,minmax(132px,1fr));gap:6px;padding:0 16px;overflow:auto}
+.qfc-calendar .weekday{text-align:center;color:#546875;font-weight:500;padding:6px}
+.qfc-calendar .day{font:inherit;color:inherit;display:grid;gap:5px;text-align:left;padding:10px;border:1px solid #dae4eb;border-radius:5px;background:white;min-height:100px}
+.qfc-calendar .day:disabled{background:#f7f9fb;color:#788893}
+.qfc-calendar .day:enabled{cursor:pointer;border-top:3px solid #d48a17}
+.qfc-calendar .day.done{border-top-color:var(--brand)}
+.qfc-calendar .day.open{border-top-color:#8495a3}
+.qfc-calendar .day:enabled:hover,.qfc-calendar .day[aria-expanded=true]{background:#edf6ff;box-shadow:inset 0 0 0 1px var(--brand)}
+.qfc-calendar .day b{font-weight:500;font-size:16px}
+.qfc-calendar .day small{font-size:12px}
+.qfc-calendar .selection{margin:0 16px 12px;border-left:3px solid var(--brand);padding:8px 12px;background:#f5f9fc}
+.qfc-calendar .selection:empty{display:none}
+`;
+function mountCalendar(pane,s,injector){
+  const app=injector.get('FacAppParameter'),branch=()=>String(app.getUser().CompanyBranch.BranchNumber);
+  const original=s.onAtualizaDataGrid,root=document.createElement('div');
+  const today=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);};
+  let end=today(),groups=new Map(),selected='',serial=0,loaded='',alive=true;
+  const valid=()=>alive&&!s.$$destroyed&&pane.isConnected;
+  root.className='qfc qfc-calendar';
+  pane.before(root);pane.classList.add('qfc-off');
+  const status=m=>({1:'Aberto',2:'Fechado',3:'Conciliado'})[m.CC077_IT_SITUAC]||'Revisar';
+  function draw(message=''){
+    const days=calendarDays(end),rows=groups.get(selected)||[];
+    const first=days[0],last=days[29],start=new Date(end+'T12:00:00Z');
+    start.setUTCDate(start.getUTCDate()-29);
+    const sample=[...groups.values()].flat()[0];
+    root.innerHTML='<div class="cal-title">Fechamento de caixa · '+esc(sample?.AD002_VC_FILIAL||'Filial '+loaded)+'</div>'+
+      '<div class="bar"><strong class="grow">'+date(first)+' a '+date(last)+'</strong><button type="button" class="action" data-step="-30">‹ 30 dias</button><label>Até <input type="date" value="'+end+'"></label><button type="button" class="action" data-step="30">30 dias ›</button><button type="button" class="action" data-step="0">Últimos 30 dias</button><button type="button" class="action main" data-refresh>Atualizar</button></div>'+
+      (message?'<div class="bar" role="status">'+esc(message)+'</div>':
+      '<div class="selection">'+(rows.length?'<b>'+date(selected)+' · Selecione um movimento</b>'+rows.map((m,i)=>'<div class="row"><span>'+esc(m.CC003_VC_CAIXA)+' · Mov. '+esc(m.CC077_NR_MOVTO)+' · '+esc(m.CC077_VC_OPFECH)+' · '+esc(m.CC077_DT_ABERT)+' – '+esc(m.CC077_DT_FECHAM||'em aberto')+'</span><span>'+status(m)+'</span><button class="action" type="button" data-index="'+i+'">'+(+m.CC077_IT_SITUAC===1?'Consultar':'Abrir')+'</button></div>').join(''):'')+'</div>'+
+      '<div class="days">'+['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=>'<div class="weekday">'+x+'</div>').join('')+
+      days.map((d,i)=>{
+        const list=groups.get(d)||[],n=list.length,done=list.filter(m=>+m.CC077_IT_SITUAC===3).length,open=list.some(m=>+m.CC077_IT_SITUAC===1);
+        const label=!n?'Sem movimento':done===n?'Conciliado':done?'Parcialmente conciliado':open?'Em aberto':'Fechado';
+        const amount=sum(list,m=>cents(m.CC077_VL_VENDAS||0));
+        return '<button type="button" class="day '+(!n?'':done===n?'done':open?'open':'')+'" '+(!i?'style="grid-column:'+(start.getUTCDay()+1)+'"':'')+' data-day="'+d+'" aria-expanded="'+(d===selected)+'" '+(!n?'disabled':'')+'><b>'+date(d).slice(0,5)+'</b><small>'+label+(n?' · '+n+' mov.':'')+'</small>'+(n?'<span>R$ '+fmt(amount)+'</span><small>'+(canBatch(list,s.PermissaoConcLote)?'Conciliar em lote ›':'Ver movimentos ›')+'</small>':'')+'</button>';
+      }).join('')+'</div>');
   }
+  async function load(){
+    const seq=++serial,days=calendarDays(end);
+    loaded=branch();selected='';groups=new Map();draw('Consultando a filial ativa…');
+    try{
+      if(!/^\d+$/.test(loaded))throw Error('Filial indisponível.');
+      const guid=injector.get('FacUtil').GenerateUUID();
+      await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error('Tempo esgotado ao filtrar a filial.')),30000);
+        injector.get('FacMultiParam').Insert([{IT_INT01:loaded}],()=>{clearTimeout(timer);resolve();},guid,10,'CC');
+      });
+      if(!valid()||seq!==serial||loaded!==branch())return;
+      const data=await query(injector.get('FacQuery'),'H02SF0108B/PCC0108003_EXEC',{ENT_DT_INI:+days[0],ENT_DT_FIM:+days[29],ENT_VC_GUID:guid});
+      if(!valid()||seq!==serial||loaded!==branch())return;
+      groups=daysByBranch(data,loaded,days);
+      draw();
+    }catch(e){if(valid()&&seq===serial)draw(e.message+' Use Atualizar para tentar novamente.');}
+  }
+  root.onchange=e=>{if(e.target.type==='date'&&calendarDays(e.target.value).length){end=e.target.value;load();}};
+  root.onclick=e=>{
+    const x=e.target.closest('button')?.dataset;
+    if(!x||!valid()||+s.VARS.MODO_TELA!==1)return;
+    if(x.step!=null){
+      const d=new Date(end+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+Number(x.step));
+      end=+x.step?d.toISOString().slice(0,10):today();return load();
+    }
+    if('refresh' in x||loaded!==branch())return load();
+    const list=groups.get(x.day||selected);
+    if(!list?.length)return;
+    if(x.day&&!canBatch(list,s.PermissaoConcLote)){
+      selected=selected===x.day?'':x.day;draw();
+      if(selected)root.querySelector('.selection').scrollIntoView({block:'nearest'});
+      return;
+    }
+    s.$evalAsync(()=>{
+      if(!valid()||loaded!==branch()||groups.get(x.day||selected)!==list)return;
+      if(x.day&&canBatch(list,s.PermissaoConcLote))s.CheckBoxOnClickMovimentos(list.map(m=>({...m})));
+      else if(list[x.index])s.onConsultaFechamento({...list[x.index]});
+    });
+  };
+  s.onAtualizaDataGrid=load;
+  const unwatch=s.$watch('VARS.MODO_TELA',mode=>{root.hidden=+mode!==1;});
+  load();
+  return {valid,tick(){if(loaded!==branch())load();},stop(){alive=false;unwatch();root.remove();pane.classList.remove('qfc-off');if(s.onAtualizaDataGrid===load)s.onAtualizaDataGrid=original;}};
 }
 function start(pane,s,injector){
-  let pixTest;
   const head=s.RS_FECHAMENTO,forms=s.RS_FORMASPAGTO,cards=s.RS_PAGAMENTOS;
   const identity=Qook.identity(),branch=injector.get('FacAppParameter').getUser().CompanyBranch;
   const filial=String(head.CC077_NR_FILIAL),day=String(head.CC077_DT_MOVTO);
@@ -626,7 +680,7 @@ function start(pane,s,injector){
   const pending=()=>groups().filter(required);
   const diff=p=>p.value-(p.base??p.calc);
   const cashDiff=()=>sum(b.forms.filter(f=>[0,10,70,73].includes(f.id)),diff);
-  const divergent=()=>b===total&&[...drafts.values()].some(d=>[...d.forms,...d.cards].some(p=>diff(p)||p.calc!==p.info))||cashDiff()+fee()!==0||b.forms.some(f=>[0,70,73].includes(f.id)&&diff(f))||b.gaps.length||b.moves.some(m=>cents(m.CC077_VL_DIF||0))||b.forms.some(f=>f.calc!==f.info||(f.group&&diff(f)))||b.cards.some(diff);
+  const divergent=()=>needsNote(liveTotal(total,b));
   function confirm(g){
     return required(g)?btn('check/'+g,'Confirmar '+names[g].toLowerCase()):'';
   }
@@ -649,7 +703,7 @@ function start(pane,s,injector){
       cashLine('Informado pelo operador','',readMoney(cash.info,'Informado'))+
       (b.again?cashLine('Conciliação anterior','',readMoney(cash.prev,'Anterior')):'')+
       editable(10,'Conferido na Cloudfy','')+
-      cashLine('Diferença financeira','',delta(cashDiff()),'financial')+
+      cashLine('Diferença em dinheiro','',delta(cashDiff()),'financial')+
       (cfg.keep?cashLine('Diferença operacional','',delta(cashDiff()+fee()),'operational'):'');
   }
   function countBadge(rows,key){
@@ -1119,7 +1173,6 @@ function start(pane,s,injector){
   function original(){
     cleanup();
     pane.classList.remove('qfc-off');
-    pixTest=nativePixTest(pane,s,injector);
     root.innerHTML='<div class="bar"><span class="grow">Cloudfy · revise os valores antes de conciliar.</span>'+btn('resume','Abrir Qook')+'</div>';
   }
   function capture(){
@@ -1197,7 +1250,6 @@ function start(pane,s,injector){
         return;
       }
       if(id==='resume'){
-        pixTest?.stop();pixTest=null;
         expanded.clear();
         total=b=build(s,cfg);active=-1;drafts.clear();advances.clear();loadExtract(b);note=head.CC077_VC_OBS||'';dirty=false;pane.classList.add('qfc-off');view='main';
       }else capture();
@@ -1225,7 +1277,7 @@ function start(pane,s,injector){
         if(active!==-1||b!==total)return;
         if(b.moves.some(m=>String(m.CC077_NR_FILIAL)!==filial||String(m.CC077_DT_MOVTO)!==day))throw Error('Confira as filiais e datas na tela original.');
         if(pending().length)throw Error('Confirme '+pending().map(g=>names[g]).join(', '));
-        if(divergent()&&!note.trim())throw Error('Justifique as divergências antes de prosseguir.');
+        if(divergent()&&!note.trim())throw Error('Justifique a diferença total acima de R$ 5,00.');
         transfer(s,b,note);
         dirty=false;original();s.$evalAsync();return;
       }
@@ -1234,14 +1286,26 @@ function start(pane,s,injector){
   });
   draw();pane.before(root);pane.classList.add('qfc-off');
   loadExtract(b);
-  return {valid,stop(){pixTest?.stop();cleanup();root.remove();pane.classList.remove('qfc-off');}};
+  return {valid,stop(){cleanup();root.remove();pane.classList.remove('qfc-off');}};
 }
 Qook.screen(route=>route==='H02SF0108B',({every,onExit,css})=>{
-  css(style);
+  css(style+calendarStyle);
+  const calendars=new Map();
   const live=new Map(),failed=new WeakSet();
   function scan(){
     for(const [pane,item] of live)if(!item.valid()){item.stop();live.delete(pane);}
     if(!window.angular)return;
+    for(const [pane,item] of calendars){
+      if(item.valid())item.tick();else{item.stop();calendars.delete(pane);}
+    }
+    for(const pane of document.querySelectorAll('[ng-show="VARS.MODO_TELA == 1"]')){
+      if(calendars.has(pane))continue;
+      const el=angular.element(pane);
+      let controller=el.scope?.();
+      while(controller&&!Object.hasOwn(controller,'CheckBoxOnClickMovimentos'))controller=controller.$parent;
+      if(controller?.onConsultaFechamento&&controller?.onAtualizaDataGrid)
+        calendars.set(pane,mountCalendar(pane,controller,el.injector()));
+    }
     for(const pane of document.querySelectorAll('[ng-show="VARS.MODO_TELA == 2"]')){
       if(live.has(pane)||!pane.getClientRects().length)continue;
       const el=angular.element(pane.querySelector('[ng-repeat*="RS_FORMASPAGTO"]')||pane);
@@ -1254,7 +1318,8 @@ Qook.screen(route=>route==='H02SF0108B',({every,onExit,css})=>{
       catch(e){failed.add(s.RS_FORMASPAGTO);console.warn('[Qook Financeiro] Tela original mantida',e.message);}
     }
   }
-  every(scan,450);
-  onExit(()=>{for(const item of live.values())item.stop();live.clear();});
+  scan();
+  every(scan,200);
+  onExit(()=>{for(const item of calendars.values())item.stop();calendars.clear();for(const item of live.values())item.stop();live.clear();});
 });
 

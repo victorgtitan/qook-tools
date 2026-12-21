@@ -179,21 +179,20 @@ console.log('Horários, conflito por bandeira, divergências e parcelas distinta
   assert(!source.includes('if(b.gaps.length)throw'));
 }
 {
-  const form={CC077_IT_TPPAG:69,CC077_VL_INF:'123.45',CC077_VL_CONCI:null};
-  const state={RS_FECHAMENTO:{CC077_IT_SITUAC:2},RS_FORMASPAGTO:[form],$evalAsync(){}};
-  const scope={FPAGTO:form,$new:()=>({$evalAsync(){},$destroy(){}})};
-  const label={},cell={querySelector:q=>q==='input'?null:label,append(host){this.host=host}};
-  const pane={querySelectorAll:()=>[{querySelector:()=>({nextElementSibling:cell})}]};
-  const createElement=()=>({append(button){this.button=button},prepend(){},setAttribute(k,v){this[k]=v},focus(){},remove(){}});
-  const test=vm.runInNewContext(source.split('Qook.screen(')[0]+'\nnativePixTest',{syncQookTheme(){},document:{createElement},angular:{element:el=>({scope:()=>scope,remove:()=>el.remove()})}});
-  const session=test(pane,state,{get:()=>input=>()=>assert.equal(input['ng-model'],'FPAGTO.CC077_VL_CONCI')});
-  assert.equal(form.CC077_VL_CONCI,null);
-  cell.host.button.onclick();
-  assert.equal(form.CC077_VL_CONCI,'123,45');
-  form.CC077_VL_CONCI='123,46';
-  session.stop();
-  assert.equal(form.CC077_VL_CONCI,null);
-  assert.equal(label.hidden,false);
-  state.RS_FECHAMENTO.CC077_IT_SITUAC=1;
-  assert.equal(test(pane,state),undefined);
+  const {calendarDays,daysByBranch,canBatch,needsNote}=vm.runInNewContext(source.split('Qook.screen(')[0]+'\n({calendarDays,daysByBranch,canBatch,needsNote})',{syncQookTheme(){}});
+  const days=calendarDays('2027-01-10');
+  assert.equal(days.length,30);
+  assert.equal(days[0],'20261212');
+  const a={CC077_DT_MOVTO:days[0],CC077_NR_FILIAL:2,CC077_IT_SITUAC:'2'};
+  const groups=daysByBranch([a,{...a,CC077_NR_FILIAL:1}],2,days);
+  assert.equal(groups.get(days[0]).length,1);
+  assert(canBatch([a,a],true));
+  for(const status of [1,3])assert(!canBatch([a,{...a,CC077_IT_SITUAC:status}],true));
+  assert(!canBatch([a],false));
+  assert(!canBatch([a,{...a,CC077_DT_CONCI:'19/12 13:22'}],true));
+  for(const sign of [-1,1]){
+    assert(!needsNote(sign*500));assert(needsNote(sign*501));
+  }
+  assert(!source.includes('nativePixTest'));
 }
+console.log('Calendário, filial ativa, lote, seleção individual e limite da justificativa OK');
