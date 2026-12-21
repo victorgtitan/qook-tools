@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -35,7 +35,6 @@ b.cards[0].value=19000;
 assert.throws(()=>transfer(s,b,'outra'));
 assert.equal(card.CC078_VL_VNDPOS,'45,00');
 assert.equal(s.RS_GUID[0].NR_NUM03,195);
-assert.ok(workbook([['Cupom','Valor'],['001',7.5]]).size>1000);
 console.log('Fechamento, virada de dia, troco, PIX, delivery, revisão e reversão OK');
 // Campos fixos podem vir com CONCI zero mesmo quando já há valor no caixa.
 const fixed=[69,50].map((id,i)=>({CC077_IT_TPPAG:id,CC077_VL_CALC:[2162.65,116][i],CC077_VL_INF:[2162.65,116][i],CC077_VL_CONCI:'0.00'}));
@@ -216,9 +215,11 @@ console.log('Calendário, filial ativa, lote, seleção individual e limite da j
   assert.throws(()=>transfer(state,model,'teste'));
   assert.equal(state.RS_PAGAMENTOS.length,0);
   state.ConfirmarPagamentosRedes=function(){this.RS_GUID=[{NR_NUM03:12.34}];this.RS_FORMASPAGTO[2].CC077_VL_CONCI='12,34'};
-  transfer(state,model,'teste');
+  const undo=transfer(state,model,'teste');
   assert.equal(state.RS_PAGAMENTOS[0].CC078_VL_VNDPOS,'12,34');
   assert.equal(state.RS_PAGAMENTOS[0].CC078_VL_VNDTEF,'0,00');
+  undo();assert.equal(state.RS_PAGAMENTOS.length,0);
+  transfer(state,model,"nova tentativa");assert.equal(state.RS_PAGAMENTOS.length,1);
 }
 console.log('PIX por data, inclusão de bandeira e reversão OK');
 {
