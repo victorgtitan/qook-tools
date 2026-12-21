@@ -221,3 +221,24 @@ console.log('Calendário, filial ativa, lote, seleção individual e limite da j
   assert.equal(state.RS_PAGAMENTOS[0].CC078_VL_VNDTEF,'0,00');
 }
 console.log('PIX por data, inclusão de bandeira e reversão OK');
+{
+  const gap=coupon(2173,'180330');
+  const prior={...morning,CC077_DT_FECHAM:'19/12 18:00'};
+  const next={...night,CC077_DT_ABERT:'18:20'};
+  const other={...next,CC077_DT_ABERT:'18:04',CC077_NR_CAIXA:2};
+  const index=indexShifts([night,other,next,prior],[gap]);
+  assert.equal(index.matches.get(gap)[0],next);
+  assert(index.forwarded.has(gap));
+  assert.equal(couponDay(next,gap),'20261219');
+  assert.equal(indexShifts([prior,other],[gap]).matches.get(gap).length,0);
+  const cancelled={...gap,CC072_IT_SITUAC:1};
+  assert.equal(indexShifts([next],[cancelled]).matches.get(cancelled).length,0);
+  const choose=vm.runInNewContext(source.split('Qook.screen(')[0]+'\nbrandChoices',{syncQookTheme(){}});
+  const options=[[1,2,'Visa'],[1,2,'Elo'],[1,4,'Mastercard'],[2,2,'Maestro']].map(([form,network,brand])=>({CC004_IT_FPAGAME:form,CC066_NR_ADQUI:network,CC066_IT_SEQ:1,CC063_VC_PRDCAR:brand}));
+  assert.equal(choose(options).forms.size,2);
+  assert.equal(choose(options,'1').networks.size,2);
+  assert.deepEqual([...choose(options,'1','2/1').products.values()],['Visa','Elo']);
+  assert.deepEqual([...choose(options,'2','2/1').products.values()],['Maestro']);
+  assert.equal(choose(options,'2','4/1').products.size,0);
+}
+console.log('Próxima abertura e filtros encadeados de bandeira OK');
