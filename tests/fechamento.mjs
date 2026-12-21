@@ -51,7 +51,7 @@ const native=source.slice(source.indexOf('  function nativeGrid('),source.indexO
 let destroyed=0,removed=0,template='';
 const scope={$new:()=>({$evalAsync(){},$destroy(){destroyed++}})};
 const grid=vm.runInNewContext(native+';nativeGrid',{
-  s:scope,document:{createElement:()=>({})},
+  auditGridLayout:()=>()=>{},s:scope,document:{createElement:()=>({})},
   angular:{element:()=>({remove(){removed++;}})},
   injector:{get(key){assert.equal(key,'$compile');return el=>child=>{template=el.innerHTML;assert.equal(child.QfcLoad().length,1);};}}
 });
@@ -269,3 +269,32 @@ console.log('Próxima abertura e filtros encadeados de bandeira OK');
   assert.equal(result.sales,30000);assert.equal(result.done,1);assert.equal(result.pending,1);
 }
 console.log('Valores pt-BR, sobreposição de ajustes, índice de cupons e resumo do calendário OK');
+{
+  const layout=source.slice(source.indexOf('  function auditGridLayout('),source.indexOf('  function nativeGrid('));
+  const saved=new Map(),frames=[],controls=[];
+  let stopped=0,disposed=0;
+  class Watch {observe(){} disconnect(){stopped++;}}
+  const scroll={isConnected:true,classList:{add(){}},getClientRects:()=>[{}],getBoundingClientRect:()=>({top:490}),style:{setProperty(k,v){this[k]=v;}}};
+  const grid={isConnected:true,closest:()=>null,querySelector:q=>q==='.comToolBar'?bar:q.includes('table')?{parentElement:scroll}:null};
+  const bar={parentElement:grid,prepend(el){el.isConnected=true;controls.push(el);}};
+  const scope={sknFields:{CBXPageSize:'10'},ReloadPagination(){},$new:()=>({
+    $destroy(){disposed++;},$evalAsync:f=>f(),$watch(k,cb){scope.change=cb;}
+  })};
+  const mount=vm.runInNewContext(layout+';auditGridLayout',{
+    window:{addEventListener(){},removeEventListener(){}},innerHeight:1200,
+    requestAnimationFrame:f=>frames.push(f),cancelAnimationFrame(){},MutationObserver:Watch,ResizeObserver:Watch,
+    angular:{element:()=>({isolateScope:()=>scope})},document:{createElement:()=>({})},
+    getComputedStyle:()=>({overflowY:'auto'}),localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
+    injector:{get:()=>()=>s=>assert(s.qfcPageOptions.some(x=>x.Size==='100'))}
+  });
+  for(const [name,expected] of [['Cupons','50'],['Cupons','100'],['Itens','50'],['Pagamentos','50']]){
+    const stop=mount(grid,name,{});
+    frames.shift()();
+    assert.equal(scope.sknFields.CBXPageSize,expected);
+    assert.match(controls.at(-1).innerHTML,/Linhas por página/);
+    assert.equal(scroll.style['--qfc-space'],'574px');
+    scope.change('100');stop();
+  }
+  assert.equal(disposed,4);assert.equal(stopped,8);
+}
+console.log('Auditoria 1200 px, paginação nativa por grade e descarte OK');

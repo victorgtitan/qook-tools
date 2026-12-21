@@ -1,4 +1,4 @@
-// Conciliador de fechamento 0.2.0. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.2.1. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -507,6 +507,34 @@ const style=String.raw`
 .uk-modal-dialog[data-qfc-wide]:has(.qfc:not(.qfc-calendar)>.top){
   box-sizing:border-box!important;width:var(--qfc-width)!important;max-width:calc(100vw - 24px)!important
 }
+/* A auditoria aproveita o espaço restante sem redimensionar a conferência. */
+.uk-modal-dialog[data-qfc-wide]:has(.qfc .audit-panel){
+  width:max(var(--qfc-width),min(91vw,1820px))!important
+}
+.qfc:has(.audit-panel){padding:6px}
+.qfc .audit-panel{margin-top:7px;padding:0 10px 6px}
+.qfc .audit-panel>h3:first-child{margin:0 -10px 4px;padding:7px 12px;font-size:15px;min-height:20px}
+.qfc .audit-panel #qstatus{padding:2px 0;line-height:18px}
+.qfc .audit-panel .qintro{margin:2px 0;font-size:13px}
+.qfc .audit-panel .qintro:empty{display:none}
+.qfc .audit-panel #qtable>.row{padding:6px 0;gap:16px}
+.qfc .audit-panel #qsum{gap:0}
+.qfc .audit-panel #qsum>span{border-left:1px solid var(--line);padding-inline:12px}
+.qfc .audit-panel #qsum strong{font-size:15px;font-variant-numeric:tabular-nums}
+.qfc .qfc-native .md-card{margin:0!important;box-shadow:none!important}
+.qfc .qfc-native .md-card-content{padding:5px 4px!important}
+.qfc .qfc-native .comToolBar{margin-block:0!important;padding-block:2px!important;min-height:40px}
+.qfc .qfc-native .qfc-pages{float:left;width:155px;max-width:44%;margin:0 12px 0 0}
+.qfc .qfc-native .qfc-pages .md-input-wrapper{padding-top:12px;margin:0}
+.qfc .qfc-native .qfc-search{margin-block:4px!important;padding-block:0!important}
+.qfc .qfc-native .qfc-search>*{margin-block:0!important}
+.qfc .qfc-native .qfc-scroll{height:auto!important;max-height:var(--qfc-space,clamp(240px,calc(100vh - 490px),850px))!important;overflow:auto!important}
+.qfc .qfc-native .qfc-scroll table{width:100%}
+.qfc .qfc-native .qfc-scroll :is(th,td){padding:5px 6px!important;vertical-align:middle;line-height:1.35}
+.qfc .qfc-native .qfc-scroll tr{height:36px!important}
+.qfc .qfc-native .qfc-scroll thead input:not([type="checkbox"]){height:28px;min-width:0;box-sizing:border-box}
+.qfc .qfc-native .qfc-scroll thead{position:sticky;top:0;background:white;z-index:3}
+@media(max-width:700px){.qfc .qfc-native .qfc-pages{float:none;max-width:100%;margin-bottom:6px}}
 .qfc .qfilters{position:relative;flex:1 1 440px;min-width:0}
 .qfc .qchips{display:flex;gap:4px;align-items:center;flex-wrap:wrap;border:1px solid #d9dfe3;padding:5px;background:white;cursor:text}
 .qfc .qchips:focus-within{border-color:var(--brand)}
@@ -1207,7 +1235,7 @@ function start(pane,s,injector){
     const g=chosen?.group||({f30:cfg.cheque?'pix':'other',f69:'pix',f50:'term'})[target]||target;
     const splitDate=chosen&&total.cards.some(x=>sameBrand(x.src,chosen.src)&&x.group===g&&saleDate(x.src)!==saleDate(chosen.src));
     const title=chosen?names[g]+' · '+chosen.src.CC063_VC_PRDCAR+(chosen.manual?' · manual':'')+(saleDate(chosen.src)?' · '+date(saleDate(chosen.src)).slice(0,5):'')+' · '+chosen.src.CC062_VC_ADQUI:(target==='f30'&&cfg.cheque?'PIX manual'+(pixDate?' · '+date(pixDate):''):target==='f69'?'PIX integrado'+(pixDate?' · '+date(pixDate):''):names[g])||'Todos os pagamentos';
-    body.innerHTML='<div class="box"><h3>Auditoria de pagamentos · '+esc(title)+'</h3><div id="qstatus">Consultando cupons…</div><div id="qtable"></div></div>';
+    body.innerHTML='<div class="box audit-panel"><h3>Auditoria de pagamentos</h3><div id="qstatus">Consultando cupons…</div><div id="qtable"></div></div>';
     if(String(branch.BranchNumber)!==filial)throw Error('Ative a filial do fechamento antes de consultar os cupons.');
     if(!auditData){
       const coupons=await get('H02SF0108C/QueryGetCupons',{ENT_DT_INI:day,ENT_DT_FIM:day,ENT_IT_TIPO:'0',ENT_IT_TPCUP:'3'});
@@ -1289,7 +1317,7 @@ function start(pane,s,injector){
     const possibleAdvances=new Set(list.filter(x=>x.uncovered).map(x=>x.c.CC072_NR_CUPOM));
     const forwarded=new Set(list.filter(x=>shifts.forwarded.has(x.c)).map(x=>x.c));
     const coverage=checkCards&&b.cards.length&&!missingNSU&&!incomplete?'Cruzamento por composição · '+evidence.size+' cupom(ns) com evidência completa no lote. ':'';
-    const headers=['Hora','Caixa','Mov.','Cupom','Operador','Forma','Bandeira','NSU','Venda','Recebido','Troco','Pagamento','Cliente','Nr. da mesa','Nr. Pedido','Data'];
+    const headers=['Hora','Caixa','Mov.','Cupom','Operador','Forma','Bandeira','NSU','Venda','Recebido','Troco','Pagamento','Cliente','Mesa','Pedido','Data'];
     const alert=chosen&&sum(list,r=>r.net)!==sum(b.cards.filter(a=>sameBrand(a.src,chosen.src)&&saleDate(a.src)===saleDate(chosen.src)&&a.group===g&&a.manual===chosen.manual),a=>a.base);
     const inferred=new Set(list.filter(x=>shifts.resolved.has(x.c)).map(x=>x.c)).size;
     $('#qstatus').innerHTML=(missingNSU?'NSU indisponível. ':'')+coverage+(incomplete?'Cruzamento por movimento incompleto. ':'')+'Vínculo pelo movimento nativo quando disponível ou estimado pelo caixa e horário.'+
@@ -1301,6 +1329,7 @@ function start(pane,s,injector){
     const table=$('#qtable');
     const advanceSummary=()=>{
       const selected=[...advances.values()].filter(x=>b.moves.includes(x.move));
+      if(!selected.length)return '';
       const totals=new Map();
       for(const x of selected)totals.set(x.form,(totals.get(x.form)||0)+x.value);
       return '<details><summary>Adiantamentos marcados no movimento ou lote · '+selected.length+' · R$ '+fmt(sum(selected,x=>x.value))+'</summary>'+
@@ -1467,6 +1496,74 @@ function start(pane,s,injector){
   }
 
   // Angular recebe somente o template estático. Os dados ficam no provedor da grade.
+  function auditGridLayout(grid,name,state){
+    const sizes=['10','25','50','75','100','200','500','1000','10000'];
+    const pref='qook.fechamento.pageSize.'+name;
+    let slot,scope,scroll,frame,disposed=false;
+    function installPager(bar,g){
+      if(!g?.sknFields||typeof g.ReloadPagination!=='function'||g.$$destroyed)return;
+      if(scope&&!scope.$$destroyed)scope.$destroy();
+      scope=g.$new();
+      slot=document.createElement('div');
+      slot.className='qfc-pages qook-linhas-por-pagina';
+      slot.innerHTML='<com-combo-box skn-field="sknFields.CBXPageSize" skn-label-field="Linhas por página" skn-code-field="Size" skn-desc-field="Label" skn-data-provider="qfcPageOptions" skn-translate="false" skn-size="10"></com-combo-box>';
+      bar.prepend(slot);
+      scope.qfcPageOptions=sizes.map(Size=>({Size,Label:Number(Size).toLocaleString('pt-BR')}));
+      const local=scope,element=slot;
+      local.$evalAsync(()=>{
+        if(disposed||local.$$destroyed||!element.isConnected)return;
+        let size='50';
+        try{const saved=localStorage.getItem(pref);if(sizes.includes(saved))size=saved;}catch{}
+        g.sknFields.CBXPageSize=size;
+        injector.get('$compile')(element)(local);
+        local.$watch('sknFields.CBXPageSize',value=>{
+          if(sizes.includes(String(value)))try{localStorage.setItem(pref,String(value));}catch{}
+        });
+      });
+    }
+    function fit(){
+      frame=0;
+      if(disposed||!grid.isConnected)return;
+      const bar=grid.querySelector('.comToolBar');
+      if(bar&&!slot?.isConnected){
+        let g=state.Grid;
+        for(let node=bar;node&&node!==grid;node=node.parentElement){
+          const candidate=angular.element(node).isolateScope?.();
+          if(candidate?.sknFields&&candidate.ReloadPagination){g=candidate;break;}
+        }
+        installPager(bar,g);
+      }
+      const row=grid.querySelector('[ng-model="sknFilterField.$"]')?.closest('.uk-grid');
+      if(row&&grid.contains(row))row.classList.add('qfc-search');
+      if(!scroll?.isConnected){
+        const table=grid.querySelector('table:has(thead)')||grid.querySelector('table');
+        for(let node=table?.parentElement;node&&node!==grid;node=node.parentElement){
+          if(/auto|scroll/.test(getComputedStyle(node).overflowY)){
+            scroll=node;scroll.classList.add('qfc-scroll');break;
+          }
+        }
+      }
+      if(scroll?.getClientRects().length){
+        const top=scroll.getBoundingClientRect().top;
+        const space=Math.max(220,Math.min(innerHeight-170,innerHeight-top-136));
+        scroll.style.setProperty('--qfc-space',Math.round(space)+'px');
+      }
+    }
+    function schedule(){if(!frame&&!disposed)frame=requestAnimationFrame(fit);}
+    const observer=new MutationObserver(schedule);
+    observer.observe(grid,{childList:true,subtree:true});
+    const resize=new ResizeObserver(schedule);
+    resize.observe(grid);
+    const filters=grid.closest('#qtable')?.querySelector('.qfilters');
+    if(filters)resize.observe(filters);
+    window.addEventListener('resize',schedule);
+    schedule();
+    return ()=>{
+      disposed=true;observer.disconnect();resize.disconnect();cancelAnimationFrame(frame);
+      window.removeEventListener('resize',schedule);
+      if(scope&&!scope.$$destroyed)scope.$destroy();
+    };
+  }
   function nativeGrid(host,name,rows,cols,open,totals){
     const child=s.$new(true),state=child.Qfc={Rows:rows.map(r=>({...r,sknCheckBoxActive:false})),Visible:{}};
     child.QfcScope=child;
@@ -1480,12 +1577,15 @@ function start(pane,s,injector){
         return '<com-column skn-field="'+field+'" skn-text="'+title+'" skn-sortable="true" skn-searchable="true" skn-visible="Qfc.Visible.'+field+'" '+(mask?'skn-mask="'+mask+'" skn-align="right"':'')+'></com-column>';
       }).join('')+(open?'<com-column skn-sortable="false" skn-align="center" skn-searchable="false" skn-btn-icon="&#xE8B6;" skn-btn-color="red" skn-btn-click="QfcOpen(Data)" skn-text=""></com-column>':'')+'</com-data-grid>';
     host.append(grid);
+    let detach;
     function dispose(){
+      detach?.();
       if(!child.$$destroyed)child.$destroy();
       angular.element(grid).remove();
     }
     try{
       injector.get('$compile')(grid)(child);
+      detach=auditGridLayout(grid,name,state);
       if(totals){
         let run=0;
         const refresh=async()=>{
