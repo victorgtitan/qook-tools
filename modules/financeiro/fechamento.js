@@ -1,4 +1,4 @@
-// Conciliador de fechamento 0.1.14. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.1.15. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -468,7 +468,7 @@ const style=String.raw`
 .qfc .payitem>:first-child{position:relative;padding-left:46px!important}
 .qfc .payitem>:first-child:before{content:'';position:absolute;left:22px;top:0;width:12px;height:50%;border:solid #c2cfd9;border-width:0 0 1px 1px}
 @media(min-width:1100px){
-.uk-modal-dialog:has(.qfc:not(.qfc-calendar)>.top){width:96vw!important;max-width:98vw!important}
+.uk-modal-dialog:has(.qfc:not(.qfc-calendar)>.top){width:92vw!important;max-width:94vw!important}
 .qfc:not(.qfc-calendar){padding-inline:5px;margin-inline:-6px}
 }
 .qfc .qfilters{position:relative;flex:1 1 440px;min-width:0}
