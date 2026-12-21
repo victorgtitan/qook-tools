@@ -179,14 +179,20 @@ console.log('Horários, conflito por bandeira, divergências e parcelas distinta
   assert(!source.includes('if(b.gaps.length)throw'));
 }
 {
-  const {calendarDays,daysByBranch,canBatch,needsNote}=vm.runInNewContext(source.split('Qook.screen(')[0]+'\n({calendarDays,daysByBranch,canBatch,needsNote})',{syncQookTheme(){}});
+  const {calendarDays,daysByBranch,canBatch,calendarDate,dayDifference,needsNote}=vm.runInNewContext(source.split('Qook.screen(')[0]+'\n({calendarDays,daysByBranch,canBatch,calendarDate,dayDifference,needsNote})',{syncQookTheme(){}});
   const days=calendarDays('2027-01-10');
   assert.equal(days.length,30);
   assert.equal(days[0],'20261212');
   const a={CC077_DT_MOVTO:days[0],CC077_NR_FILIAL:2,CC077_IT_SITUAC:'2'};
   const groups=daysByBranch([a,{...a,CC077_NR_FILIAL:1}],2,days);
   assert.equal(groups.get(days[0]).length,1);
+  assert(!canBatch([a],true));
   assert(canBatch([a,a],true));
+  assert.equal(calendarDate('20261125'),'25/11 (qua)');
+  assert.equal(calendarDate('20261126'),'26/11 (qui)');
+  assert.equal(dayDifference([{...a,CC077_VL_DIFTOT:'51.85'},{...a,CC077_VL_DIFTOT:'-12.20'}]),3965);
+  assert.equal(dayDifference([{CC077_IT_SITUAC:1}]),null);
+  assert.equal(dayDifference([{CC077_IT_SITUAC:1},{...a,CC077_VL_DIF:'-0.22'}]),-22);
   for(const status of [1,3])assert(!canBatch([a,{...a,CC077_IT_SITUAC:status}],true));
   assert(!canBatch([a],false));
   assert(!canBatch([a,{...a,CC077_DT_CONCI:'19/12 13:22'}],true));

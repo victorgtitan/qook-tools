@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Financeiro [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.2.10
+// @version      1.2.11
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -1617,7 +1617,7 @@ mount('cloudfy-conciliador-bancario',()=>{
   Qook.poll(screen=>screen==='H02SF0201K',sync, 500);
 });
 mount('cloudfy-fechamento',()=>{
-// Conciliador de fechamento 0.1.10. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.1.11. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -2124,26 +2124,61 @@ function daysByBranch(rows,branch,days){
   return groups;
 }
 function canBatch(rows,permission){
-  return !!permission&&rows.length>0&&rows.every(m=>+m.CC077_IT_SITUAC===2&&!String(m.CC077_DT_CONCI||'').trim()&&
+  return !!permission&&rows.length>1&&rows.every(m=>+m.CC077_IT_SITUAC===2&&!String(m.CC077_DT_CONCI||'').trim()&&
     m.CC077_DT_MOVTO===rows[0].CC077_DT_MOVTO&&m.CC077_NR_FILIAL===rows[0].CC077_NR_FILIAL);
+}
+function calendarDate(day){
+  const d=new Date(Date.UTC(+day.slice(0,4),+day.slice(4,6)-1,+day.slice(6)));
+  return date(day).slice(0,5)+' ('+['dom','seg','ter','qua','qui','sex','sáb'][d.getUTCDay()]+')';
+}
+function dayDifference(rows){
+  const closed=rows.filter(m=>+m.CC077_IT_SITUAC!==1);
+  if(!closed.length)return null;
+  let total=0;
+  for(const m of closed){
+    if(m.CC077_VL_DIFTOT!=null&&m.CC077_VL_DIFTOT!=='')total+=cents(m.CC077_VL_DIFTOT);
+    else if(m.CC077_VL_DIF!=null&&m.CC077_VL_DIF!==''&&(+m.CC077_IT_SITUAC===2||m.CC077_VL_DIFCONC!=null))
+      total+=cents(m.CC077_VL_DIF)+cents(m.CC077_VL_DIFCONC||0);
+    else return null;
+  }
+  return total;
+}
+function dayDelta(rows){
+  const n=dayDifference(rows);
+  return '<span class="cal-diff '+(n<0?'loss':n>0?'gain':'')+'">'+(n==null?'—':(n<0?'−':n>0?'+':'')+'R$ '+fmt(Math.abs(n)))+'</span>';
 }
 const calendarStyle=`
 .qfc-calendar[hidden]{display:none!important}
-.qfc-calendar{margin:14px 0;padding:0 0 14px;background:white;box-shadow:0 2px 6px #24384224;font-variant-numeric:tabular-nums}
-.qfc-calendar .cal-title{background:var(--brand);color:white;padding:14px 18px;font-size:16px;font-weight:500}
-.qfc-calendar .bar{padding:12px 16px}
-.qfc-calendar .days{display:grid;grid-template-columns:repeat(7,minmax(132px,1fr));gap:6px;padding:0 16px;overflow:auto}
-.qfc-calendar .weekday{text-align:center;color:#546875;font-weight:500;padding:6px}
-.qfc-calendar .day{font:inherit;color:inherit;display:grid;gap:5px;text-align:left;padding:10px;border:1px solid #dae4eb;border-radius:5px;background:white;min-height:100px}
-.qfc-calendar .day:disabled{background:#f7f9fb;color:#788893}
-.qfc-calendar .day:enabled{cursor:pointer;border-top:3px solid #d48a17}
-.qfc-calendar .day.done{border-top-color:var(--brand)}
-.qfc-calendar .day.open{border-top-color:#8495a3}
-.qfc-calendar .day:enabled:hover,.qfc-calendar .day[aria-expanded=true]{background:#edf6ff;box-shadow:inset 0 0 0 1px var(--brand)}
-.qfc-calendar .day b{font-weight:500;font-size:16px}
-.qfc-calendar .day small{font-size:12px}
-.qfc-calendar .selection{margin:0 16px 12px;border-left:3px solid var(--brand);padding:8px 12px;background:#f5f9fc}
-.qfc-calendar .selection:empty{display:none}
+.qfc.qfc-calendar{max-width:1480px;margin:12px auto;padding:16px;background:#f4f7fb;border:1px solid #dbe4eb;border-radius:14px;box-shadow:0 3px 12px #162c4210;container-type:inline-size}
+.qfc-calendar .cal-top,.qfc-calendar .cal-line{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.qfc-calendar .cal-top{margin-bottom:14px}
+.qfc-calendar .cal-title{font-size:19px;font-weight:500;color:#172e46}
+.qfc-calendar .cal-title small{display:block;font-size:12px;margin-top:3px}
+.qfc-calendar .bar{gap:5px}
+.qfc-calendar .bar button,.qfc-calendar .bar input{border:1px solid #d5dfe9;color:#29455e;background:white;font:inherit;border-radius:7px;cursor:pointer;height:34px;padding:0 10px;box-sizing:border-box}
+.qfc-calendar .bar button:hover{background:#e5f0fc}
+.qfc-calendar .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.qfc-calendar .day{font:inherit;display:flex;flex-direction:column;gap:6px;text-align:left;padding:11px;color:#1d3349;border:1px solid #dbe4ed;border-radius:10px;background:white;min-width:0;box-shadow:0 2px 4px #25394c08}
+.qfc-calendar .day:disabled{background:#edf2f6;color:#758596;box-shadow:none}
+.qfc-calendar .day:enabled{cursor:pointer}
+.qfc-calendar .day:enabled:hover,.qfc-calendar .day:focus-visible{background:#fafdff;border-color:var(--brand);box-shadow:0 2px 9px #156abe24}
+.qfc-calendar .cal-line{width:100%;font-size:12px;color:#586e83}
+.qfc-calendar .day b{font-size:14px;font-weight:500;color:inherit}
+.qfc-calendar .day .cal-line:first-child{color:inherit}
+.qfc-calendar .day .cal-line:last-child{padding-top:6px;border-top:1px solid #eaf0f5;margin-top:auto}
+.qfc-calendar .pill{display:inline-block;font-size:11px;line-height:19px;font-weight:500;padding:0 7px;border-radius:10px;color:#975000;background:#fff2d9}
+.qfc-calendar .done{color:#126854;background:#def5ec}
+.qfc-calendar .open{color:#1a5793;background:#e2efff}
+.qfc-calendar .part{color:#6b42a3;background:#f0e9fc}
+.qfc-calendar .cal-diff{font-weight:500;font-size:14px;color:#43576b}
+.qfc-calendar .loss{color:#b4312b}.qfc-calendar .gain{color:#08745a}
+.qfc-calendar dialog{width:min(660px,92vw);max-height:80vh;padding:18px;box-sizing:border-box;border:0;border-radius:14px;color:#20374e;box-shadow:0 18px 65px #13253840;background:white}
+.qfc-calendar dialog::backdrop{background:#102c4966}
+.qfc-calendar .pick{width:100%;padding:14px 6px;text-align:left;background:white;border:0;border-top:1px solid #dfe6ee;font:inherit;color:inherit;cursor:pointer;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:14px}
+.qfc-calendar .pick:hover{background:#f3f8fc}
+.qfc-calendar .pick small{display:block;margin-top:4px}
+@container(max-width:1140px){.qfc-calendar .day{padding:8px}.qfc-calendar .days{gap:5px}.qfc-calendar .cal-diff{font-size:13px}}
+@container(max-width:940px){.qfc-calendar .days{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}.qfc-calendar .day:first-child{grid-column:auto!important}}
 `;
 function mountCalendar(pane,s,injector){
   const app=injector.get('FacAppParameter'),branch=()=>String(app.getUser().CompanyBranch.BranchNumber);
@@ -2153,23 +2188,33 @@ function mountCalendar(pane,s,injector){
   const valid=()=>alive&&!s.$$destroyed&&pane.isConnected;
   root.className='qfc qfc-calendar';
   pane.before(root);pane.classList.add('qfc-off');
-  const status=m=>({1:'Aberto',2:'Fechado',3:'Conciliado'})[m.CC077_IT_SITUAC]||'Revisar';
+  const badge=list=>{
+    const done=list.filter(m=>+m.CC077_IT_SITUAC===3).length,open=list.some(m=>+m.CC077_IT_SITUAC===1);
+    const [cls,label]=done===list.length?['done','Conciliado']:done?['part','Parcial']:open?['open','Em aberto']:['','Fechado'];
+    return '<span class="pill '+cls+'">'+label+'</span>';
+  };
   function draw(message=''){
-    const days=calendarDays(end),rows=groups.get(selected)||[];
-    const first=days[0],last=days[29],start=new Date(end+'T12:00:00Z');
+    const days=calendarDays(end),first=days[0],last=days[29],start=new Date(end+'T12:00:00Z');
     start.setUTCDate(start.getUTCDate()-29);
     const sample=[...groups.values()].flat()[0];
-    root.innerHTML='<div class="cal-title">Fechamento de caixa · '+esc(sample?.AD002_VC_FILIAL||'Filial '+loaded)+'</div>'+
-      '<div class="bar"><strong class="grow">'+date(first)+' a '+date(last)+'</strong><button type="button" class="action" data-step="-30">‹ 30 dias</button><label>Até <input type="date" value="'+end+'"></label><button type="button" class="action" data-step="30">30 dias ›</button><button type="button" class="action" data-step="0">Últimos 30 dias</button><button type="button" class="action main" data-refresh>Atualizar</button></div>'+
-      (message?'<div class="bar" role="status">'+esc(message)+'</div>':
-      '<div class="selection">'+(rows.length?'<b>'+date(selected)+' · Selecione um movimento</b>'+rows.map((m,i)=>'<div class="row"><span>'+esc(m.CC003_VC_CAIXA)+' · Mov. '+esc(m.CC077_NR_MOVTO)+' · '+esc(m.CC077_VC_OPFECH)+' · '+esc(m.CC077_DT_ABERT)+' – '+esc(m.CC077_DT_FECHAM||'em aberto')+'</span><span>'+status(m)+'</span><button class="action" type="button" data-index="'+i+'">'+(+m.CC077_IT_SITUAC===1?'Consultar':'Abrir')+'</button></div>').join(''):'')+'</div>'+
-      '<div class="days">'+['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=>'<div class="weekday">'+x+'</div>').join('')+
-      days.map((d,i)=>{
-        const list=groups.get(d)||[],n=list.length,done=list.filter(m=>+m.CC077_IT_SITUAC===3).length,open=list.some(m=>+m.CC077_IT_SITUAC===1);
-        const label=!n?'Sem movimento':done===n?'Conciliado':done?'Parcialmente conciliado':open?'Em aberto':'Fechado';
-        const amount=sum(list,m=>cents(m.CC077_VL_VENDAS||0));
-        return '<button type="button" class="day '+(!n?'':done===n?'done':open?'open':'')+'" '+(!i?'style="grid-column:'+(start.getUTCDay()+1)+'"':'')+' data-day="'+d+'" aria-expanded="'+(d===selected)+'" '+(!n?'disabled':'')+'><b>'+date(d).slice(0,5)+'</b><small>'+label+(n?' · '+n+' mov.':'')+'</small>'+(n?'<span>R$ '+fmt(amount)+'</span><small>'+(canBatch(list,s.PermissaoConcLote)?'Conciliar em lote ›':'Ver movimentos ›')+'</small>':'')+'</button>';
-      }).join('')+'</div>');
+    root.innerHTML='<div class="cal-top"><div class="cal-title">Fechamento de caixa<small>'+esc(sample?.AD002_VC_FILIAL||'Filial '+loaded)+' · '+date(first)+' a '+date(last)+'</small></div>'+
+      '<div class="bar"><button type="button" data-step="-30" aria-label="30 dias anteriores">‹</button><input type="date" aria-label="Data final" value="'+end+'"><button type="button" data-step="30" aria-label="Próximos 30 dias">›</button><button type="button" data-step="0">Últimos 30 dias</button><button type="button" data-refresh>Atualizar</button></div></div>'+
+      (message?'<div role="status">'+esc(message)+'</div>':
+      '<div class="days">'+days.map((d,i)=>{
+        const list=groups.get(d)||[],n=list.length,partial=list.some(m=>+m.CC077_IT_SITUAC===1)&&list.some(m=>+m.CC077_IT_SITUAC!==1);
+        const hint=!n?'Sem movimento':n===1?'Abrir movimento':canBatch(list,s.PermissaoConcLote)?'Conciliar em lote':'Selecionar movimento';
+        return '<button type="button" class="day" '+(!i?'style="grid-column:'+(start.getUTCDay()+1)+'"':'')+' data-day="'+d+'" title="'+hint+'" '+(!n?'disabled':'')+'>'+
+          '<span class="cal-line"><b>'+calendarDate(d)+'</b>'+(n?badge(list):'')+'</span>'+
+          (n?'<span class="cal-line"><span>'+n+' mov.</span><span title="Total de vendas">R$ '+fmt(sum(list,m=>cents(m.CC077_VL_VENDAS||0)))+'</span></span>'+
+          '<span class="cal-line"><span>'+(partial?'Dif. fechados':'Dif. total')+'</span>'+dayDelta(list)+'</span>':'<small>Sem movimento</small>')+'</button>';
+      }).join('')+'</div><dialog aria-labelledby="qfc-pick"></dialog>');
+  }
+  function choose(day,list){
+    selected=day;
+    const dialog=root.querySelector('dialog');
+    dialog.innerHTML='<div class="cal-top"><div class="cal-title" id="qfc-pick">'+calendarDate(day)+' · Selecione um movimento<small>Diferença consolidada '+dayDelta(list)+'</small></div><button type="button" class="action" data-close>Fechar</button></div>'+
+      list.map((m,i)=>'<button class="pick" type="button" data-index="'+i+'"><span>'+esc(m.CC003_VC_CAIXA)+' · Mov. '+esc(m.CC077_NR_MOVTO)+'<small>'+esc(m.CC077_VC_OPFECH)+' · '+esc(m.CC077_DT_ABERT)+' – '+esc(m.CC077_DT_FECHAM||'em aberto')+'</small></span>'+badge([m])+dayDelta([m])+'</button>').join('');
+    dialog.showModal();
   }
   async function load(){
     const seq=++serial,days=calendarDays(end);
@@ -2197,17 +2242,17 @@ function mountCalendar(pane,s,injector){
       end=+x.step?d.toISOString().slice(0,10):today();return load();
     }
     if('refresh' in x||loaded!==branch())return load();
-    const list=groups.get(x.day||selected);
+    if('close' in x)return root.querySelector('dialog').close();
+    const day=x.day||selected,list=groups.get(day);
     if(!list?.length)return;
-    if(x.day&&!canBatch(list,s.PermissaoConcLote)){
-      selected=selected===x.day?'':x.day;draw();
-      if(selected)root.querySelector('.selection').scrollIntoView({block:'nearest'});
-      return;
-    }
+    if(x.day&&list.length>1&&!canBatch(list,s.PermissaoConcLote))return choose(day,list);
+    const index=x.day?0:x.index;
+    if(!x.day)root.querySelector('dialog').close();
     s.$evalAsync(()=>{
-      if(!valid()||loaded!==branch()||groups.get(x.day||selected)!==list)return;
-      if(x.day&&canBatch(list,s.PermissaoConcLote))s.CheckBoxOnClickMovimentos(list.map(m=>({...m})));
-      else if(list[x.index])s.onConsultaFechamento({...list[x.index]});
+      if(!valid()||loaded!==branch()||groups.get(day)!==list||+s.VARS.MODO_TELA!==1)return;
+      if(x.day&&list.length>1){
+        if(canBatch(list,s.PermissaoConcLote))s.CheckBoxOnClickMovimentos(list.map(m=>({...m})));
+      }else if(list[index])s.onConsultaFechamento({...list[index]});
     });
   };
   s.onAtualizaDataGrid=load;
