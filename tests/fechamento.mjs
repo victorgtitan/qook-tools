@@ -243,3 +243,29 @@ console.log('PIX por data, inclusão de bandeira e reversão OK');
   assert.equal(choose(options,'2','4/1').products.size,0);
 }
 console.log('Próxima abertura e filtros encadeados de bandeira OK');
+{
+  const {inputCents,indexTransactions,calendarStats}=vm.runInNewContext(source.split('Qook.screen(')[0]+'\n({inputCents,indexTransactions,calendarStats})',{syncQookTheme(){}});
+  for(const [text,expected] of [['1.000',100000],['1.230',123000],['1000',100000],['1.000,00',100000],['R$ 1.234.567,89',123456789],['10.50',1050],['0,03',3]])assert.equal(inputCents(text),expected);
+  assert.equal(cents('1.000'),100);
+  for(const invalid of ['-1','1.00.00','7,234','1,','1.2345',''])assert.throws(()=>inputCents(invalid));
+  for(const mode of ['replace','add']){
+    const lot=sample(),part=sample();
+    lot.find(10).value+=1000;part.find(10).value+=1000;
+    assert.throws(()=>mergeMovement(lot,part,()=>null));
+    assert.equal(lot.find(10).value,11000);
+    mergeMovement(lot,part,(row,replace,add)=>{
+      assert.equal(replace,11000);assert.equal(add,12000);return mode;
+    });
+    mergeMovement(lot,part);
+    assert.equal(lot.find(10).value,mode==='add'?12000:11000);
+  }
+  const item={CC074_DT_MOVTO:20261219,CC074_NR_CUPOM:20,CC074_VC_CAIXA:'CX 01'};
+  const lookup=indexTransactions([item,item,{...item,CC074_VC_CAIXA:'CX 02'}]);
+  const ticket={CC072_NR_CUPOM:'20',CC003_VC_CAIXA:'cx 01'};
+  assert.equal(lookup('20261219',ticket).length,2);
+  assert.equal(lookup('20261220',ticket).length,0);
+  const closed={CC077_IT_SITUAC:3,CC077_VL_VENDAS:100};
+  const result=calendarStats(new Map([[1,[closed]],[2,[closed,{...closed,CC077_IT_SITUAC:2}]],[3,[]]]));
+  assert.equal(result.sales,30000);assert.equal(result.done,1);assert.equal(result.pending,1);
+}
+console.log('Valores pt-BR, sobreposição de ajustes, índice de cupons e resumo do calendário OK');
