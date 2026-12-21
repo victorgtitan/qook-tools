@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Financeiro [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.3.2
+// @version      1.3.3
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -1617,7 +1617,7 @@ mount('cloudfy-conciliador-bancario',()=>{
   Qook.poll(screen=>screen==='H02SF0201K',sync, 500);
 });
 mount('cloudfy-fechamento',()=>{
-// Conciliador de fechamento 0.2.2. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.2.3. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -1662,13 +1662,23 @@ function inShift(m,c){
 function decompose(c,parts){
   const total=cents(c.CC072_VL_TOTAL);
   if(!parts.length||parts.some(p=>!p.CC074_NR_PAGTO)||new Set(parts.map(p=>String(p.CC074_NR_PAGTO))).size!==parts.length)throw Error('Pagamentos incompletos');
-  const cash=parts.filter(p=>norm(p.CC074_VC_FPAGAME)==='DINHEIRO');
-  const change=sum(parts,p=>cents(p.CC074_VL_PAGAME))-total;
-  if(change<0||change>0&&(cash.length!==1||change>cents(cash[0].CC074_VL_PAGAME)))throw Error('Conferir composição');
-  return parts.map(p=>{
-    const paid=cents(p.CC074_VL_PAGAME),back=p===cash[0]?change:0;
-    return {form:p.CC074_VC_FPAGAME,brand:p.CC074_VC_PRDCAR,network:p.CC074_VC_ADQUI,paid,back,net:paid-back};
+  const result=parts.map(p=>{
+    const paid=cents(p.CC074_VL_PAGAME);
+    if(paid<0)throw Error('Conferir composição');
+    return {form:p.CC074_VC_FPAGAME,brand:p.CC074_VC_PRDCAR,network:p.CC074_VC_ADQUI,paid,back:0,net:paid};
   });
+  // O troco pertence ao cupom. Abater primeiro da última parcela em dinheiro.
+  let change=sum(result,p=>p.paid)-total;
+  const cash=result.map((p,i)=>({p,seq:Number(parts[i].CC074_NR_PAGTO)}))
+    .filter(x=>norm(x.p.form)==='DINHEIRO').sort((a,b)=>b.seq-a.seq);
+  for(const {p} of cash){
+    if(change<=0)break;
+    p.back=Math.min(change,p.paid);
+    p.net-=p.back;
+    change-=p.back;
+  }
+  if(change!==0)throw Error('Conferir composição');
+  return result;
 }
 const names={cash:'Dinheiro',credit:'Crédito',debit:'Débito',voucher:'Voucher',pix:'PIX',online:'Pagamentos online',other:'Outros',term:'Vendas a prazo'};
 const defaults={from:'',to:'',duration:'',idle:120,keep:false,cheque:true,online:'IFOOD,99 FOOD,99FOOD,BRENDI,GOOMER',pix:'PIX ADQUIRENTE',manual:'MANUAL,TRANSAÇÃO EXTERNA'};
@@ -1747,10 +1757,32 @@ function pixDays(f){
     const row=buckets.get(e.day);
     row.n++;row.amount+=e.net;
   }
-  const rows=[...buckets.values()].sort((a,b)=>a.day.localeCompare(b.day));
-  const rest=f.calc-sum(rows,x=>x.amount);
-  if(rest)rows.push({day:'',n:null,amount:rest,unmatched:true});
-  return rows;
+  return [...buckets.values()].sort((a,b)=>a.day.localeCompare(b.day));
+}
+// A cobertura dos cupons não altera o fechamento nem cria pagamentos.
+function pixCoverage(f,byMove){
+  const entries=f.entries||[],amount=sum(entries,e=>e.net),gap=f.calc-amount;
+  if(!gap)return '';
+  const note=n=>'R$ '+fmt(Math.abs(n))+(n>0?' sem vínculo com cupom':' a mais nos cupons');
+  const details=[];
+  if(byMove&&sum([...byMove.values()],v=>v.get(f.id)??0)===f.calc){
+    for(const [m,values] of byMove){
+      const diff=(values.get(f.id)??0)-sum(entries,e=>e.move===m?e.net:0);
+      if(diff)details.push((m.CC003_VC_CAIXA||'Caixa '+m.CC077_NR_CAIXA)+' · Mov. '+m.CC077_NR_MOVTO+' · '+note(diff));
+    }
+  }
+  return 'Cupons vinculados: R$ '+fmt(amount)+' de R$ '+fmt(f.calc)+' · '+(details.join(' / ')||note(gap));
+}
+function ticketHints(f,moves,byMove){
+  if(f.id!==30||f.coverageError||!f.tickets?.length||f.calc<=sum(f.entries,e=>e.net))return [];
+  const result=[];
+  for(const move of moves){
+    const expected=moves.length===1?f.calc:byMove?.get(move)?.get(30);
+    const gap=expected-sum(f.entries,e=>e.move===move?e.net:0);
+    const candidates=f.tickets.filter(t=>t.move===move&&t.net===gap);
+    if(gap>0&&candidates.length===1)result.push(candidates[0]);
+  }
+  return result;
 }
 function brandChoices(options,form='',network=''){
   const key=o=>[o.CC066_NR_ADQUI,o.CC066_IT_SEQ].join('/');
@@ -2507,11 +2539,23 @@ function start(pane,s,injector,dayRows=[]){
   async function loadDifferences(batch){
     if(batch.moves.length<2||batch.baseline)return;
     batch.baseline=new Map();
+    const byMove=new Map();
     for(const m of batch.moves){
       if(!valid()||total!==batch)return;
-      try{batch.baseline.set(m,movementDifference(await readMovement(m)));}
+      try{
+        const movement=await readMovement(m);
+        batch.baseline.set(m,movementDifference(movement));
+        byMove.set(m,new Map(movement.forms.map(f=>[f.id,f.calc])));
+      }
       catch{continue;}
       if(total===batch)refreshDifferences();
+    }
+    if(byMove.size===batch.moves.length&&valid()&&total===batch){
+      batch.pixByMove=byMove;
+      if(b===batch&&view==='main')for(const f of batch.forms.filter(f=>f.group==='pix'&&f.entries)){
+        const box=$('[data-breakdown="f'+f.id+'"]');
+        if(box)box.innerHTML=breakdown(f);
+      }
     }
   }
   async function readMovement(m){
@@ -2665,20 +2709,17 @@ function start(pane,s,injector,dayRows=[]){
     };
     dialog.showModal();
   }
-  function pixLines(f){
-    const key='f'+f.id,items=pixDays(f);
-    return items.map(x=>{
-      const target=key+(x.day?'-'+x.day:'');
-      const badge=x.day&&x.day!==day?'<span class="sale-date">'+date(x.day).slice(0,5)+'</span>':'';
-      const label=x.unmatched?'<span class="warn">Diferença entre PIX e cupons</span>':(f.id===30?'PIX <span class="manual">manual</span>':'PIX integrado')+(x.n?'<span class="qty">'+x.n+'</span>':'')+badge;
-      if(x.unmatched)return '<div class="payline payitem"><span>'+label+'</span><span class="warn">'+(x.amount>0?'+':'')+fmt(x.amount)+'</span><span>—</span><span>—</span><span>—</span>'+lens(target)+'</div>';
-      return '<div class="payline payitem"><button class="auditlink" type="button" data-act="audit/'+target+'">'+label+'</button><span>'+fmt(x.amount)+'</span><span class="subtle">—</span><span class="amount">'+fmt(x.amount)+'</span><span class="difference">'+delta(0)+'</span>'+lens(target)+'</div>';
-    }).join('');
+  function pixDetails(f){
+    const days=pixDays(f),note=pixCoverage(f,b.pixByMove);
+    const rows=days.length>1||days.length===1&&days[0].day!==day?days.map(x=>'<div class="row"><button type="button" class="auditlink" data-act="audit/f'+f.id+'-'+x.day+'">'+date(x.day).slice(0,5)+' <span class="qty">'+x.n+'</span></button><span>Cupons vinculados</span><span>R$ '+fmt(x.amount)+'</span></div>').join(''):'';
+    const hints=ticketHints(f,b.moves,b.pixByMove).map(t=>
+      '<small>Possível origem em Cheque · <button type="button" class="auditlink" data-act="audit/ticket-'+f.tickets.indexOf(t)+'">Cupom '+esc(t.number)+' · '+esc(t.form)+' · R$ '+fmt(t.net)+'</button></small>').join('');
+    return rows+(f.coverageError?'<small>'+esc(f.coverageError)+'</small>':'')+(note?'<small class="warn">'+esc(note)+'</small>':'')+hints;
   }
   function countBadge(rows,key){
     const n=quantity(rows);
     const partial=n==null?sum(rows,p=>p.entries?.length??quantity([p])??0):0;
-    const label=n??(partial||'');
+    const label=n??(partial?partial+' · parcial':'');
     return '<span data-qty="'+key+'"'+(partial?' title="Quantidade parcial identificada nos cupons"':'')+'>'+(label!==''?'<span class="qty">'+label+'</span>':'')+'</span>';
   }
   const groupLabel=g=>names[g]+countBadge(groupRows(g),g);
@@ -2689,8 +2730,9 @@ function start(pane,s,injector,dayRows=[]){
       out.push('<details'+(expanded.has('clients')?' open':'')+'><summary>Clientes e valores</summary>');
       for(const x of sorted)out.push('<div class="row"><span>'+esc(x.name||'Cliente não informado')+'</span><small>Cupom '+esc(x.number)+' · '+esc(x.time)+'</small><span>R$ '+fmt(x.net)+'</span></div>');
       if(entries.length)out.push('<div class="row"><strong>Total identificado</strong><span></span><span>R$ '+fmt(sum(entries,x=>x.net))+'</span></div>');
-    }else if(f.group==='pix'&&entries.length){
-      return pixDays(f).length>1?pixLines(f):'';
+    }else if(f.group==='pix'&&f.entries){
+      const detail=pixDetails(f);
+      return detail?'<div class="breakdown">'+detail+'</div>':'';
     }
     if(f.reason)out.push('<small>'+esc(f.reason)+'</small>');
     else if(!f.entries&&f.calc)out.push('<small>Consultando cupons…</small>');
@@ -2715,10 +2757,9 @@ function start(pane,s,injector,dayRows=[]){
     if(open){
       for(const parts of brandRows(rows)){
         const p=parts[0],card=p.base!=null,i=b.cards.indexOf(p),src=p.src;
-        if(p.id===69&&p.entries?.length){html+=pixLines(p);continue;}
         const manual=p.manual||p.id===30&&cfg.cheque;
         const title=card?src.CC063_VC_PRDCAR:p.id===69?'PIX integrado':manual?'PIX':p.id===50?'Vendas a prazo':src.CC077_VC_TPPAG;
-        const d=saleDate(src)||(p.id===30&&p.entries?.length&&pixDays(p).length===1?p.entries[0].day:''),key=card?'p'+i:'f'+p.id;
+        const d=saleDate(src),key=card?'p'+i:'f'+p.id;
         const badge=d&&d!==day?'<span class="sale-date">'+date(d).slice(0,5)+'</span>':'';
         const label=esc(title)+countBadge(parts,key)+(manual?'<span class="manual">manual</span>':'')+badge+(card?'<small>'+esc(src.CC062_VC_ADQUI)+'</small>':'');
         const split=parts.length>1,show=expanded.has(key);
@@ -2824,7 +2865,7 @@ function start(pane,s,injector,dayRows=[]){
     const wanted=model.forms.filter(f=>[30,50,69].includes(f.id)&&f.calc);
     if(model.counting)return;
     model.counting=true;
-    const counts=new Map(wanted.map(f=>[f.id,[]]));
+    const tickets=[],counts=new Map(wanted.map(f=>[f.id,[]]));
     const settings=cfg,batch=total;
     let error='';
     try{
@@ -2837,15 +2878,19 @@ function start(pane,s,injector,dayRows=[]){
         if(!valid()||batch!==total||model!==b)return;
         if(+c.CC072_IT_SITUAC!==9)continue;
         const form=c.CC074_VC_FPAGAME||'',key=JSON.stringify(params(c));
-        if(!wanted.length||!/CHEQUE|PIX|PRAZO/.test(norm(form))||seen.has(key))continue;
+        if(!wanted.length||!/CHEQUE|PIX|PRAZO|TICKET EM PAPEL/.test(norm(form))||seen.has(key))continue;
         const shift=shifts.matches.get(c);
         if(shift.length!==1||!model.moves.includes(shift[0]))continue;
         seen.add(key);
         try{
           const parts=form.includes(',')?decompose(c,await get('H02SF0108C/QueryGetPagamentos',params(c))):[{form,net:cents(c.CC072_VL_TOTAL)}];
           for(const p of parts){
+            if(/^TICKET EM PAPEL\b/.test(norm(p.form))){
+              tickets.push({move:shift[0],net:p.net,form:p.form,number:c.CC072_NR_CUPOM});
+              continue;
+            }
             const id=countForm(p.form,settings);
-            counts.get(id)?.push({net:p.net,name:String(c.AD020_VC_PESSOA||'').trim(),number:c.CC072_NR_CUPOM,
+            counts.get(id)?.push({move:shift[0],net:p.net,name:String(c.AD020_VC_PESSOA||'').trim(),number:c.CC072_NR_CUPOM,
               time:clock(c.CC072_IT_HRFECHM),day:couponDay(shift[0],c)});
           }
         }catch{error='Há cupons sem composição disponível.';}
@@ -2858,6 +2903,8 @@ function start(pane,s,injector,dayRows=[]){
     for(const f of wanted){
       const entries=counts.get(f.id);
       f.entries=entries;
+      if(f.id===30)f.tickets=tickets;
+      f.coverageError=error;
       const amount=sum(entries,x=>x.net);
       if(amount===f.calc&&entries.length)f.count=entries.length;
       else f.reason=(entries.length?entries.length+' pagamento(s) identificado(s) · R$ '+fmt(amount)+' de R$ '+fmt(f.calc)+'. ':'')+(error||'Quantidade não confirmada pelos cupons do movimento.');
@@ -2873,13 +2920,6 @@ function start(pane,s,injector,dayRows=[]){
       }
     }
     model.counted=true;
-    if(view==='main'&&model===b&&expanded.has('pix')){
-      const integrated=model.find(69),line=$('[data-summary="f69"]');
-      if(line&&integrated?.entries?.length){
-        $('[data-breakdown="f69"]')?.remove();
-        line.outerHTML=pixLines(integrated);
-      }
-    }
   }
   async function cardData(current){
     const base={ENT_NR_FILIAL:filial,ENT_DT_INI:+day,ENT_DT_FIM:+day,ENT_IT_TPDATA:'1',ENT_IT_CONC:'9',ENT_IT_TPCONS:'1'};
@@ -2986,6 +3026,8 @@ function start(pane,s,injector,dayRows=[]){
     return {payments,shifts,conflicts,transactions,missingNSU,incomplete,checkCards,evidence,exclusions};
   }
   async function audit(target,keep=[],investigate=false){
+    const ticket=/^ticket-([0-9]+)$/.exec(target);
+    const hint=ticket&&b.find(30)?.tickets?.[+ticket[1]];
     const pixDate=/^f(?:30|69)-([0-9]{8})$/.exec(target)?.[1];
     if(pixDate)target=target.split('-')[0];
     view='audit';draw();
@@ -2993,13 +3035,14 @@ function start(pane,s,injector,dayRows=[]){
     const chosen=/^p\d+$/.test(target)?b.cards[+target.slice(1)]:null;
     const g=chosen?.group||({f30:cfg.cheque?'pix':'other',f69:'pix',f50:'term'})[target]||target;
     const splitDate=chosen&&total.cards.some(x=>sameBrand(x.src,chosen.src)&&x.group===g&&saleDate(x.src)!==saleDate(chosen.src));
-    const title=chosen?names[g]+' · '+chosen.src.CC063_VC_PRDCAR+(chosen.manual?' · manual':'')+(saleDate(chosen.src)?' · '+date(saleDate(chosen.src)).slice(0,5):'')+' · '+chosen.src.CC062_VC_ADQUI:(target==='f30'&&cfg.cheque?'PIX manual'+(pixDate?' · '+date(pixDate):''):target==='f69'?'PIX integrado'+(pixDate?' · '+date(pixDate):''):names[g])||'Todos os pagamentos';
+    const title=hint?'Cupom '+hint.number+' · '+hint.form:chosen?names[g]+' · '+chosen.src.CC063_VC_PRDCAR+(chosen.manual?' · manual':'')+(saleDate(chosen.src)?' · '+date(saleDate(chosen.src)).slice(0,5):'')+' · '+chosen.src.CC062_VC_ADQUI:(target==='f30'&&cfg.cheque?'PIX manual'+(pixDate?' · '+date(pixDate):''):target==='f69'?'PIX integrado'+(pixDate?' · '+date(pixDate):''):names[g])||'Todos os pagamentos';
     body.innerHTML='<div class="box audit-panel"><h3>Auditoria de pagamentos</h3><div id="qstatus">Consultando cupons…</div><div id="qtable"></div></div>';
     if(String(branch.BranchNumber)!==filial)throw Error('Ative a filial do fechamento antes de consultar os cupons.');
     const auditData=await prepareAudit();
     if(!auditData||token!==generation||!valid())return;
     const {payments,shifts,conflicts,transactions,missingNSU,incomplete,checkCards,evidence,exclusions}=auditData;
-    const list=payments.filter(({cat,p,link,manual,brand,f,closingDay})=>{
+    const list=payments.filter(({c,cat,p,link,manual,brand,f,closingDay})=>{
+      if(hint)return c.CC072_NR_CUPOM===hint.number&&String(c.CC072_NR_CAIXA)===String(hint.move.CC077_NR_CAIXA)&&p.form===hint.form&&p.net===hint.net;
       if(g!=='all'&&cat!==g||pixDate&&closingDay!==pixDate)return false;
       if(chosen){
         if(chosen.manual!==manual||splitDate&&closingDay!==saleDate(chosen.src))return false;

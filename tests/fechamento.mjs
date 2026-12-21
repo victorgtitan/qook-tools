@@ -15,6 +15,16 @@ const part={CC074_NR_PAGTO:1,CC074_VC_FPAGAME:'DINHEIRO',CC074_VL_PAGAME:'100'};
 assert.equal(decompose(c,[part])[0].back,2500);
 assert.equal(decompose(c,[{...part,CC074_VL_PAGAME:'70'},{...part,CC074_NR_PAGTO:2,CC074_VC_FPAGAME:'PIX',CC074_VL_PAGAME:'10'}])[0].net,6500);
 assert.throws(()=>decompose(c,[part,part]));
+{
+  const receipt={CC072_VL_TOTAL:'16.77'};
+  const first={...part,CC074_VL_PAGAME:'5.20'},last={...part,CC074_NR_PAGTO:2,CC074_VL_PAGAME:'12.00'};
+  const split=decompose(receipt,[last,first]);
+  assert.deepEqual(Array.from(split,p=>[p.paid,p.back,p.net]),[[1200,43,1157],[520,0,520]]);
+  const mixed=decompose(receipt,[first,last,{...part,CC074_NR_PAGTO:3,CC074_VC_FPAGAME:'PIX',CC074_VL_PAGAME:'13'}]);
+  assert.deepEqual(Array.from(mixed,p=>p.net),[377,0,1300]);
+  assert.throws(()=>decompose(receipt,[first]));
+  assert.throws(()=>decompose(receipt,[first,{...last,CC074_VC_FPAGAME:'PIX',CC074_VL_PAGAME:'17'}]));
+}
 assert.equal(category({CC078_IT_TPPAG:'20',CC063_VC_PRDCAR:'PIX ADQUIRENTE'},defaults),'pix');
 assert.equal(category({CC078_IT_TPPAG:'21',CC063_VC_PRDCAR:'99 Food'},defaults),'online');
 const forms=[0,10,21].map((id,i)=>({CC077_IT_TPPAG:id,CC077_VL_CALC:i*100,CC077_VL_INF:i*100,CC077_VL_CONCI:i*100}));
@@ -202,9 +212,24 @@ console.log('Horários, conflito por bandeira, divergências e parcelas distinta
 }
 console.log('Calendário, filial ativa, lote, seleção individual e limite da justificativa OK');
 {
-  const {addedBrand,pixDays}=vm.runInNewContext(source.split('Qook.screen(')[0]+'\n({addedBrand,pixDays})',{syncQookTheme(){}});
+  const {addedBrand,pixDays,pixCoverage,ticketHints}=vm.runInNewContext(source.split('Qook.screen(')[0]+'\n({addedBrand,pixDays,pixCoverage,ticketHints})',{syncQookTheme(){}});
   const days=pixDays({calc:5010,entries:[{day:'20261202',net:3000},{day:'20261201',net:2000}]});
-  assert.deepEqual(Array.from(days,d=>[d.day,d.amount]),[['20261201',2000],['20261202',3000],['',10]]);
+  assert.deepEqual(Array.from(days,d=>[d.day,d.amount]),[['20261201',2000],['20261202',3000]]);
+  const m1={CC077_NR_CAIXA:4,CC077_NR_MOVTO:1},m2={CC077_NR_CAIXA:1,CC077_NR_MOVTO:2};
+  const values=new Map([[m1,new Map([[30,5000],[69,20000]])],[m2,new Map([[30,6000],[69,4990]])]]);
+  const manual={id:30,calc:11000,entries:[{move:m2,day:'20261219',net:6000}]};
+  assert.equal(pixDays(manual).length,1);
+  const ticket={move:m1,net:5000};
+  const hints=tickets=>ticketHints({...manual,tickets},[m1,m2],values);
+  assert.equal(hints([ticket])[0],ticket);
+  assert.equal(hints([ticket,ticket]).length,0);
+  assert.equal(hints([{...ticket,move:m2}]).length,0);
+  assert.equal(hints([{...ticket,net:4990}]).length,0);
+  assert.match(pixCoverage(manual,values),/60,00 de R. 110,00 .*Caixa 4 · Mov. 1 · R. 50,00 sem vínculo/);
+  assert.match(pixCoverage({id:69,calc:24990,entries:[{move:m1,net:20000}]},values),/Caixa 1 · Mov. 2 · R. 49,90 sem vínculo/);
+  assert.equal(pixCoverage({...manual,calc:6000}),"");
+  assert.match(pixCoverage({...manual,calc:5920}),/0,80 a mais/);
+  assert.equal(pixDays({calc:100,entries:[]}).length,0);
   const option={CC004_IT_TPPAG:21,CC004_IT_FPAGAME:5,CC066_NR_ADQUI:2,CC066_IT_SEQ:1,CC066_NR_PRDCAR:9,CC063_VC_PRDCAR:'VISA'};
   const state={RS_FECHAMENTO:{},RS_PAGAMENTOS:[],RS_FORMASPAGTO:[0,10,21].map(id=>({CC077_IT_TPPAG:id,CC077_VL_INF:0,CC077_VL_CALC:0})),ParseValor:v=>cents(v)/100,CalculaTotalCartoes(){},ConfirmarPagamentosRedes(){this.RS_GUID=[]}};
   const model=build(state,defaults);
