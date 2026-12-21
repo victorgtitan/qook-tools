@@ -298,3 +298,69 @@ console.log('Valores pt-BR, sobreposição de ajustes, índice de cupons e resum
   assert.equal(disposed,4);assert.equal(stopped,8);
 }
 console.log('Auditoria 1200 px, paginação nativa por grade e descarte OK');
+{
+  const {manualOptions,brandChoices,addedBrand,batchAllowed,dayMovesForAudit}=vm.runInNewContext(
+    source.split('Qook.screen(')[0]+'\n({manualOptions,brandChoices,addedBrand,batchAllowed,dayMovesForAudit})',{syncQookTheme(){}});
+  const model={find:()=>true,cards:[]};
+  const options=['DÉBITO','CRÉDITO - MANUAL','NÃO INTEGRADO','NAO INTEGRADO','EXTERNO','EXTERNA','PAGAMENTO ONLINE','DÉBITO TEF','DÉBITO SMARTPOS'].map((name,i)=>({
+    CC004_IT_TPPAG:20,CC004_IT_FPAGAME:i+1,CC004_VC_FPAGAME:name,CC066_NR_ADQUI:5,CC066_IT_SEQ:1,CC066_NR_PRDCAR:8,CC063_VC_PRDCAR:'VISA'
+  }));
+  const pix={...options[0],CC066_NR_PRDCAR:9,CC063_VC_PRDCAR:'PIX ADQUIRENTE'};
+  assert.equal(manualOptions(options,model).length,5);
+  const allowed=manualOptions([...options,pix],model);
+  assert.equal(allowed.length,6);
+  assert.deepEqual([...brandChoices(allowed).forms.values()],['CRÉDITO - MANUAL','NÃO INTEGRADO','NAO INTEGRADO','EXTERNO','EXTERNA','PIX ADQUIRENTE']);
+  const products=brandChoices(allowed,'pix-acquirer','5/1').products;
+  assert.deepEqual([...products.values()],['PIX ADQUIRENTE']);
+  const entry=addedBrand(allowed[[...products.keys()][0]],'20261221',1,1100,model,defaults);
+  assert.equal(entry.group,'pix');assert.equal(entry.src.CC078_IT_TPPAG,20);assert.equal(entry.src.CC078_IT_FPAGAME,1);
+  const first={...m,CC077_NR_MOVTO:1,CC077_IT_SITUAC:2,CC077_DT_ABERT:'08:00',CC077_DT_FECHAM:'19/12 13:00'};
+  const second={...m,CC077_NR_MOVTO:2,CC077_IT_SITUAC:2};
+  assert(batchAllowed([first,second],true));
+  assert(!batchAllowed([first,second],false));
+  assert(!batchAllowed([first,{...second,CC077_IT_SITUAC:3}],true));
+  const day=dayMovesForAudit([second],[first,{...second}]);
+  const sale={...c,CC072_IT_HRFECHM:'100000',CC072_IT_SITUAC:9};
+  assert.equal(day.length,2);
+  assert.equal(indexShifts(day,[sale]).matches.get(sale)[0],first);
+}
+{
+  const prepare=source.slice(source.indexOf('  function prepareAudit('),source.indexOf('  async function collectAudit('));
+  const jobs=[];
+  const api=vm.runInNewContext('let auditJob=null;'+prepare+';({prepareAudit,reset:()=>auditJob=null})',{
+    valid:()=>true,view:'main',collectAudit:current=>new Promise((resolve,reject)=>jobs.push({current,resolve,reject}))
+  });
+  const loading=api.prepareAudit();
+  assert.equal(api.prepareAudit(),loading);
+  jobs[0].resolve('ok');assert.equal(await api.prepareAudit(),'ok');assert.equal(jobs.length,1);
+  api.reset();assert(!jobs[0].current());
+  const retry=api.prepareAudit();jobs[1].reject(Error('offline'));await assert.rejects(retry);
+  const newJob=api.prepareAudit();jobs[2].resolve('ok');assert.equal(await newJob,'ok');
+}
+console.log('Caixas marcados, PIX adquirente, modalidades manuais e cache da auditoria OK');
+{
+  let selected=[0,1,2],day;
+  const calls=[],go={},summary={};
+  const dialog={querySelectorAll:()=>selected.map(value=>({value})),querySelector:q=>q==='.grow'?summary:go,showModal(){},close(){}};
+  const root={querySelector:()=>dialog};
+  const ctrl={VARS:{MODO_TELA:1},PermissaoConcLote:true,$watch(){},$evalAsync:f=>f(),
+    CheckBoxOnClickMovimentos:rows=>calls.push(rows.map(m=>m.CC077_NR_MOVTO).join(',')),
+    onConsultaFechamento:m=>calls.push('unit:'+m.CC077_NR_MOVTO)};
+  const controller=vm.runInNewContext(source.split('Qook.screen(')[0]+'\nmountCalendar',{
+    syncQookTheme(){},document:{createElement:()=>root},setTimeout,clearTimeout
+  });
+  controller({isConnected:true,before(){},classList:{add(){}}},ctrl,{get:k=>({
+    FacAppParameter:{getUser:()=>({CompanyBranch:{BranchNumber:1}})},FacUtil:{GenerateUUID:()=>1},
+    FacMultiParam:{Insert:(rows,cb)=>cb()},FacQuery:{Exec:({Parameters,OnSucess})=>{
+      day=String(Parameters.ENT_DT_FIM);
+      OnSucess([1,2,3].map(i=>({CC077_DT_MOVTO:day,CC077_NR_FILIAL:1,CC077_IT_SITUAC:2,CC077_NR_MOVTO:i,CC077_VL_DIF:0,CC077_VL_VENDAS:10})));
+    }}
+  })[k]});
+  await new Promise(resolve=>setImmediate(resolve));
+  const click=dataset=>root.onclick({target:{closest:()=>({dataset})}});
+  click({day});assert.match(dialog.innerHTML,/Caixas marcados/);assert.equal(calls.length,0);
+  selected=[];dialog.onchange();assert(go.disabled);click({proceed:''});assert.equal(calls.length,0);
+  selected=[0,2];dialog.onchange();assert.match(summary.innerHTML,/20,00/);click({proceed:''});
+  selected=[1];click({day});click({proceed:''});assert.deepEqual(calls,['1,3','unit:2']);
+}
+console.log('Calendário com seleção vazia, parcial e individual OK');
