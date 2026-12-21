@@ -1,4 +1,4 @@
-// Conciliador de fechamento 0.1.15. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.1.16. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -467,9 +467,8 @@ const style=String.raw`
 .qfc .paygroup button.action:first-child{width:100%;justify-self:start;text-align:left!important;justify-content:flex-start!important;display:block;margin:0;padding-left:8px}
 .qfc .payitem>:first-child{position:relative;padding-left:46px!important}
 .qfc .payitem>:first-child:before{content:'';position:absolute;left:22px;top:0;width:12px;height:50%;border:solid #c2cfd9;border-width:0 0 1px 1px}
-@media(min-width:1100px){
-.uk-modal-dialog:has(.qfc:not(.qfc-calendar)>.top){width:92vw!important;max-width:94vw!important}
-.qfc:not(.qfc-calendar){padding-inline:5px;margin-inline:-6px}
+.uk-modal-dialog[data-qfc-wide]:has(.qfc:not(.qfc-calendar)>.top){
+  box-sizing:border-box!important;width:var(--qfc-width)!important;max-width:calc(100vw - 24px)!important
 }
 .qfc .qfilters{position:relative;flex:1 1 440px;min-width:0}
 .qfc .qchips{display:flex;gap:4px;align-items:center;flex-wrap:wrap;border:1px solid #d9dfe3;padding:5px;background:white;cursor:text}
@@ -690,6 +689,24 @@ function mountCalendar(pane,s,injector){
   const unwatch=s.$watch('VARS.MODO_TELA',mode=>{root.hidden=+mode!==1;});
   load();
   return {valid,tick(){if(loaded!==branch())load();},stop(){alive=false;unwatch();root.remove();pane.classList.remove('qfc-off');if(s.onAtualizaDataGrid===load)s.onAtualizaDataGrid=original;}};
+}
+function widenDialog(dialog,win){
+  if(!dialog)return ()=>{};
+  const reset=()=>{
+    dialog.removeAttribute('data-qfc-wide');
+    dialog.style.removeProperty('--qfc-width');
+  };
+  const measure=()=>{
+    reset();
+    // Mede a caixa nativa a cada redimensionamento, sem acumular os 6%.
+    const base=dialog.offsetWidth;
+    if(!base||base>=win.innerWidth-24)return;
+    dialog.style.setProperty('--qfc-width',Math.min(base*1.06,win.innerWidth-24)+'px');
+    dialog.setAttribute('data-qfc-wide','');
+  };
+  measure();
+  win.addEventListener('resize',measure);
+  return ()=>{win.removeEventListener('resize',measure);reset();};
 }
 function start(pane,s,injector){
   const head=s.RS_FECHAMENTO,forms=s.RS_FORMASPAGTO,cards=s.RS_PAGAMENTOS;
@@ -1503,9 +1520,10 @@ function start(pane,s,injector){
       draw();
     }catch(err){report(err);}
   });
+  const resetWidth=widenDialog(pane.closest?.('.uk-modal-dialog'),window);
   draw();pane.before(root);pane.classList.add('qfc-off');
   loadExtract(b);
-  return {valid,stop(){cleanup();root.remove();pane.classList.remove('qfc-off');}};
+  return {valid,stop(){resetWidth();cleanup();root.remove();pane.classList.remove('qfc-off');}};
 }
 Qook.screen(route=>route==='H02SF0108B',({every,onExit,css})=>{
   css(style+calendarStyle);
