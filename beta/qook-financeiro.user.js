@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Financeiro [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.2.8
+// @version      1.2.9
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -1617,7 +1617,7 @@ mount('cloudfy-conciliador-bancario',()=>{
   Qook.poll(screen=>screen==='H02SF0201K',sync, 500);
 });
 mount('cloudfy-fechamento',()=>{
-// Conciliador de fechamento 0.1.8. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.1.9. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -2107,7 +2107,61 @@ const style=String.raw`
 .qfc #qdetail h4{margin-top:14px}
 `;
 
+// Experimento local. O controlador da Cloudfy continua responsável pelo envio.
+function nativePixTest(pane,s,injector){
+  const form=s.RS_FORMASPAGTO.find(f=>+f.CC077_IT_TPPAG===69);
+  if(!form||![2,3].includes(+s.RS_FECHAMENTO.CC077_IT_SITUAC))return;
+  for(const tr of pane.querySelectorAll('tr[ng-repeat*="RS_FORMASPAGTO"]')){
+    const scope=angular.element(tr).scope();
+    if(scope?.FPAGTO!==form)continue;
+    const cell=tr.querySelector('[ng-bind*="CC077_VL_DIFINF"]')?.nextElementSibling;
+    const label=cell?.querySelector('span[ng-if]');
+    if(!label||cell.querySelector('input'))continue;
+    const host=document.createElement('div');
+    const toggle=document.createElement('button');
+    toggle.type='button';
+    toggle.className='md-btn md-btn-small';
+    toggle.textContent='Editar PIX · teste';
+    toggle.title='Teste local. A gravação pela Cloudfy ainda não foi confirmada.';
+    host.append(toggle);cell.append(host);
+    let child,input,previous;
+    const reset=()=>{
+      if(!child)return;
+      if(!child.$$destroyed)child.$destroy();
+      child=null;
+      angular.element(input).remove();
+      form.CC077_VL_CONCI=previous;
+      label.hidden=false;
+      toggle.textContent='Editar PIX · teste';
+      if(!s.$$destroyed)s.$evalAsync();
+    };
+    toggle.onclick=()=>{
+      if(child)return reset();
+      if(s.$$destroyed||scope.FPAGTO!==form||!s.RS_FORMASPAGTO.includes(form))return;
+      previous=form.CC077_VL_CONCI;
+      child=scope.$new();
+      input=document.createElement('input');
+      input.type='search';
+      input.className='tablesorter-filter uk-text-right uk-text-bold';
+      input.setAttribute('aria-label','PIX QR Code · conciliação experimental');
+      input.setAttribute('ng-model','FPAGTO.CC077_VL_CONCI');
+      input.setAttribute('dir-mask','');
+      input.setAttribute('dir-skn-mask','valor');
+      try{
+        form.CC077_VL_CONCI=fmt(cents(form.CC077_VL_INF??form.CC077_VL_CALC));
+        host.prepend(input);
+        injector.get('$compile')(input)(child);
+        label.hidden=true;
+        toggle.textContent='Desfazer teste';
+        child.$evalAsync();
+        input.focus();
+      }catch{reset();window.alert('Não foi possível ativar o teste de PIX.');}
+    };
+    return {stop(){reset();host.remove();}};
+  }
+}
 function start(pane,s,injector){
+  let pixTest;
   const head=s.RS_FECHAMENTO,forms=s.RS_FORMASPAGTO,cards=s.RS_PAGAMENTOS;
   const identity=Qook.identity(),branch=injector.get('FacAppParameter').getUser().CompanyBranch;
   const filial=String(head.CC077_NR_FILIAL),day=String(head.CC077_DT_MOVTO);
@@ -2684,6 +2738,7 @@ function start(pane,s,injector){
   function original(){
     cleanup();
     pane.classList.remove('qfc-off');
+    pixTest=nativePixTest(pane,s,injector);
     root.innerHTML='<div class="bar"><span class="grow">Cloudfy · revise os valores antes de conciliar.</span>'+btn('resume','Abrir Qook')+'</div>';
   }
   function capture(){
@@ -2761,6 +2816,7 @@ function start(pane,s,injector){
         return;
       }
       if(id==='resume'){
+        pixTest?.stop();pixTest=null;
         expanded.clear();
         total=b=build(s,cfg);active=-1;drafts.clear();advances.clear();loadExtract(b);note=head.CC077_VC_OBS||'';dirty=false;pane.classList.add('qfc-off');view='main';
       }else capture();
@@ -2797,7 +2853,7 @@ function start(pane,s,injector){
   });
   draw();pane.before(root);pane.classList.add('qfc-off');
   loadExtract(b);
-  return {valid,stop(){cleanup();root.remove();pane.classList.remove('qfc-off');}};
+  return {valid,stop(){pixTest?.stop();cleanup();root.remove();pane.classList.remove('qfc-off');}};
 }
 Qook.screen(route=>route==='H02SF0108B',({every,onExit,css})=>{
   css(style);

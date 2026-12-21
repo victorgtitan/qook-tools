@@ -178,3 +178,22 @@ console.log('Horários, conflito por bandeira, divergências e parcelas distinta
   assert.equal(movementDifference(draft),200);
   assert(!source.includes('if(b.gaps.length)throw'));
 }
+{
+  const form={CC077_IT_TPPAG:69,CC077_VL_INF:'123.45',CC077_VL_CONCI:null};
+  const state={RS_FECHAMENTO:{CC077_IT_SITUAC:2},RS_FORMASPAGTO:[form],$evalAsync(){}};
+  const scope={FPAGTO:form,$new:()=>({$evalAsync(){},$destroy(){}})};
+  const label={},cell={querySelector:q=>q==='input'?null:label,append(host){this.host=host}};
+  const pane={querySelectorAll:()=>[{querySelector:()=>({nextElementSibling:cell})}]};
+  const createElement=()=>({append(button){this.button=button},prepend(){},setAttribute(k,v){this[k]=v},focus(){},remove(){}});
+  const test=vm.runInNewContext(source.split('Qook.screen(')[0]+'\nnativePixTest',{syncQookTheme(){},document:{createElement},angular:{element:el=>({scope:()=>scope,remove:()=>el.remove()})}});
+  const session=test(pane,state,{get:()=>input=>()=>assert.equal(input['ng-model'],'FPAGTO.CC077_VL_CONCI')});
+  assert.equal(form.CC077_VL_CONCI,null);
+  cell.host.button.onclick();
+  assert.equal(form.CC077_VL_CONCI,'123,45');
+  form.CC077_VL_CONCI='123,46';
+  session.stop();
+  assert.equal(form.CC077_VL_CONCI,null);
+  assert.equal(label.hidden,false);
+  state.RS_FECHAMENTO.CC077_IT_SITUAC=1;
+  assert.equal(test(pane,state),undefined);
+}
