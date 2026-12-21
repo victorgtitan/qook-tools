@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,advanceKey,indexShifts}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,advanceKey,indexShifts})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -160,8 +160,21 @@ console.log('Madrugadas sobrepostas, ordem, duplicidade e ambiguidade OK');
   assert(mapped.conflicts.has(native));
   assert.equal(mapped.matches.get(native)[0],a);
   const diagnosis=diagnoses({forms:[{info:100,calc:150,src:{}}],gaps:[{gap:-25,src:{}}]});
-  assert.deepEqual(Array.from(diagnosis,r=>[r[0],r[4]]),[['operator',-50],['system',25]]);
+  assert.deepEqual(Array.from(diagnosis,r=>[r[0],r[4]]),[['system',25]]);
   const keys=[1,2,2].map(n=>advanceKey(cs[0],{CC074_NR_PAGTO:n}));
   assert.equal(new Set(keys).size,2);
 }
 console.log('Horários, conflito por bandeira, divergências e parcelas distintas OK');
+{
+  const make=()=>build({RS_FECHAMENTO:{},RS_FORMASPAGTO:[0,10,20].map((id,i)=>({CC077_IT_TPPAG:id,CC077_VL_CALC:[0,20,30][i],CC077_VL_INF:[0,19,30][i]})),RS_PAGAMENTOS:[{CC078_IT_TPPAG:20,CC078_VL_VNDTEF:20,CC078_VL_VNDPOS:12}]},defaults);
+  const batch=make(),draft=make();
+  assert.equal(movementDifference(batch),100);
+  draft.find(10).value+=150;
+  draft.cards[0].value-=50;
+  assert.equal(liveTotal(batch,draft),200);
+  mergeMovement(batch,draft);
+  assert.equal(liveTotal(batch,draft),200);
+  assert.equal(movementDifference(batch),200);
+  assert.equal(movementDifference(draft),200);
+  assert(!source.includes('if(b.gaps.length)throw'));
+}

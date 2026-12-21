@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Financeiro [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.2.7
+// @version      1.2.8
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -1617,7 +1617,7 @@ mount('cloudfy-conciliador-bancario',()=>{
   Qook.poll(screen=>screen==='H02SF0201K',sync, 500);
 });
 mount('cloudfy-fechamento',()=>{
-// Conciliador de fechamento 0.1.7. Somente o controlador nativo efetiva.
+// Conciliador de fechamento 0.1.8. Somente o controlador nativo efetiva.
 syncQookTheme();
 const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -1939,11 +1939,18 @@ function cardEvidence(models,transactions,coupons,shifts){
 function advanceKey(c,p){
   return JSON.stringify([c.CC072_DT_MOVTO,c.CC072_NR_CAIXA,c.CC072_NR_CUPOM,p.CC074_NR_PAGTO].map(String));
 }
+function movementDifference(model){
+  return sum(model.forms,f=>{
+    const cards=model.cards.filter(p=>p.id===f.id);
+    return (cards.length?sum(cards,p=>p.value):f.group||[0,70,73].includes(f.id)?f.value:f.calc)-f.calc;
+  });
+}
+function liveTotal(total,current){
+  if(total===current)return movementDifference(total);
+  return movementDifference(total)+sum([...current.forms,...current.cards],p=>p.value-(p.applied??p.initial));
+}
 function diagnoses(b){
   const out=[];
-  for(const f of b.forms){
-    if(f.info!==f.calc)out.push(['operator','Divergência operacional',f.src.CC077_VC_TPPAG,'Informado − sistema',f.info-f.calc]);
-  }
   for(const f of b.gaps)out.push(['system','Inconsistência sistêmica',f.src.CC077_VC_TPPAG,'Bandeiras − sistema',-f.gap]);
   return out;
 }
@@ -2016,7 +2023,7 @@ const style=String.raw`
 .qfc .signals{display:grid;gap:5px;margin-top:10px}
 .qfc .signals:empty{display:none}
 .qfc .signal{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;border-left:3px solid currentColor;padding:7px 12px;font-size:13px;background:#fff5df;color:#895000}
-.qfc .signal.operator{color:#a22b26;background:#fff2f0}
+.qfc #movement-notes .signal{margin-top:6px}
 .qfc .signal.system{color:#633a99;background:#f2edfc}
 .qfc .signal b{font-weight:500}
 .qfc .signal strong{margin-left:auto}
@@ -2112,15 +2119,34 @@ function start(pane,s,injector){
   const drafts=new Map(),advances=new Map();
   function signals(model){
     const financial=diagnoses(model).map(([cls,label,form,reason,n])=>'<div class="signal '+cls+'"><b>'+label+'</b>'+esc(form)+' · '+reason+'<strong>'+(n>0?'+':'−')+' R$ '+fmt(Math.abs(n))+'</strong></div>');
-    return financial.join('')+(model.auditConflicts?.length?'<details class="signal system"><summary>Vínculos para revisar na auditoria · '+model.auditConflicts.length+'</summary>'+model.auditConflicts.map(t=>'<div>'+esc(t)+'</div>').join('')+'</details>':'')+(model.warnings||[]).map(w=>'<div class="signal">'+esc(w)+'</div>').join('');
+    return financial.join('');
+  }
+  function movementNotes(model){
+    return (model.auditConflicts?.length?'<details class="signal system"><summary>Vínculos para revisar na auditoria · '+model.auditConflicts.length+'</summary>'+model.auditConflicts.map(t=>'<div>'+esc(t)+'</div>').join('')+'</details>':'')+(model.warnings||[]).map(w=>'<div class="signal">'+esc(w)+'</div>').join('');
   }
   const movementName=m=>esc(m.CC003_VC_CAIXA)+' · Mov. '+esc(m.CC077_NR_MOVTO);
   function movementFilter(){
-    const option=(i,label,diff)=>'<button type="button" class="movement" data-act="move/'+i+'" aria-pressed="'+(active===i)+'"><span>'+label+'</span>'+delta(diff)+'</button>';
-    const diff=m=>cents(m.CC077_VL_DIF||0);
-    return '<div class="box"><h3>Filtro de movimentos</h3><small>Diferença original do operador</small>'+
-      total.moves.map((m,i)=>option(i,movementName(m)+'<br><small>'+esc(m.CC077_VC_OPFECH)+' · '+esc(m.CC077_DT_ABERT)+' – '+esc(m.CC077_DT_FECHAM)+'</small>',diff(m))).join('')+
-      option(-1,'Todos',sum(total.moves,diff))+'</div>';
+    const option=(i,label,diff)=>'<button type="button" class="movement" data-act="move/'+i+'" aria-pressed="'+(active===i)+'"><span>'+label+'</span>'+(diff==null?'<span title="Abra o movimento para consultar">—</span>':delta(diff))+'</button>';
+    const diff=(m,i)=>total.moves.length===1?movementDifference(total):drafts.has(i)?movementDifference(drafts.get(i)):total.baseline?.get(m);
+    return '<div class="box"><h3>Filtro de movimentos</h3><small>Diferença do movimento</small>'+
+      total.moves.map((m,i)=>option(i,movementName(m)+'<br><small>'+esc(m.CC077_VC_OPFECH)+' · '+esc(m.CC077_DT_ABERT)+' – '+esc(m.CC077_DT_FECHAM)+'</small>',diff(m,i))).join('')+
+      option(-1,'Todos',liveTotal(total,b))+'<div id="movement-notes">'+movementNotes(b)+'</div></div>';
+  }
+  function refreshDifferences(){
+    if(view!=='main'||!valid())return;
+    const metric=$('.metric:last-child strong'),filter=$('#movement-filter');
+    if(metric)metric.innerHTML='R$ '+delta(movementDifference(b));
+    if(filter)filter.innerHTML=movementFilter();
+  }
+  async function loadDifferences(batch){
+    if(batch.moves.length<2||batch.baseline)return;
+    batch.baseline=new Map();
+    for(const m of batch.moves){
+      if(!valid()||total!==batch)return;
+      try{batch.baseline.set(m,movementDifference(await readMovement(m)));}
+      catch{continue;}
+      if(total===batch)refreshDifferences();
+    }
   }
   async function readMovement(m){
     if(String(m.CC077_NR_FILIAL)!==filial||String(m.CC077_DT_MOVTO)!==day)throw Error('Movimento de outra filial ou data.');
@@ -2277,14 +2303,14 @@ function start(pane,s,injector){
     }
     if(view==='audit')return;
     const sale=sum(b.moves,m=>cents(m.CC077_VL_VENDAS)),term=b.find(50)?.calc||0;
-    body.innerHTML='<div class="measures">'+metric('Total de vendas',fmt(sale))+metric('Vendas à vista',fmt(sale-term))+metric('Vendas a prazo',fmt(term))+metric('Dif. do operador',delta(sum(b.forms,f=>f.info-f.calc)))+'</div>'+
+    body.innerHTML='<div class="measures">'+metric('Total de vendas',fmt(sale))+metric('Vendas à vista',fmt(sale-term))+metric('Vendas a prazo',fmt(term))+metric('Diferença do movimento',delta(movementDifference(b)))+'</div>'+
       '<div class="signals" id="signals" aria-live="polite">'+signals(b)+'</div>'+
       '<div class="columns"><div><div class="box ledger"><div class="section"><button type="button" class="auditlink" data-act="audit/cash">Dinheiro</button>'+lens('cash')+'</div>'+ledger()+
       '<div class="actions">'+confirm('cash')+'</div></div>'+
-      movementFilter()+'</div>'+
+      '<div id="movement-filter">'+movementFilter()+'</div></div>'+
       '<div>'+payments('Cartões e PIX',['credit','debit','voucher','pix','other'])+payments('Outros recebimentos',['online','term'])+
       '<small>Informado por modalidade quando disponível. Clique no valor com seta para editar por origem. O TEF registrado é preservado.</small></div></div>'+
-      '<div class="box foot">'+(b.gaps.length?'<div class="signal system">As bandeiras divergem do fechamento. Revise na tela original antes de conciliar.</div>':'')+
+      '<div class="box foot">'+
       '<textarea rows="1" placeholder="'+(divergent()?'Justificativa obrigatória':'Observações')+'">'+esc(note)+'</textarea><div class="bar">'+btn('back','Voltar')+'<span class="grow">'+(pending().length?'Confirmar '+pending().map(g=>names[g]).join(', '):'')+'</span>'+(active<0?btn('review','Revisar na Cloudfy','main'):btn('move/-1','Voltar a todos','main'))+'</div></div>';
   }
 
@@ -2296,6 +2322,7 @@ function start(pane,s,injector){
     return cache.get(k);
   }
   function loadExtract(model){
+    if(model===total)loadDifferences(total);
     if(!model.counted)loadCounts(model);
     if(model.detail||model.loading)return;
     model.loading=true;
@@ -2331,7 +2358,7 @@ function start(pane,s,injector){
       const coupons=await get('H02SF0108C/QueryGetCupons',{ENT_DT_INI:day,ENT_DT_FIM:day,ENT_IT_TIPO:'0',ENT_IT_TPCUP:'3'});
       const seen=new Set(),shifts=indexShifts(batch.moves,coupons);
       model.warnings=model.moves.flatMap(m=>shiftWarnings(m,coupons,shifts,settings).map(w=>m.CC003_VC_CAIXA+' · Mov. '+m.CC077_NR_MOVTO+' · '+w));
-      if(model===b&&$('#signals'))$('#signals').innerHTML=signals(model);
+      if(model===b&&$('#movement-notes'))$('#movement-notes').innerHTML=movementNotes(model);
       for(const c of coupons){
         if(!valid()||batch!==total)return;
         if(+c.CC072_IT_SITUAC!==9)continue;
@@ -2351,7 +2378,7 @@ function start(pane,s,injector){
       }
     }catch(e){
       error=e.message;model.warnings=['Horários dos cupons não verificados. '+error];
-      if(valid()&&model===b&&$('#signals'))$('#signals').innerHTML=signals(model);
+      if(valid()&&model===b&&$('#movement-notes'))$('#movement-notes').innerHTML=movementNotes(model);
     }finally{model.counting=false;}
     if(!valid()||batch!==total)return;
     for(const f of wanted){
@@ -2694,6 +2721,7 @@ function start(pane,s,injector){
         if(n<(p.tef||0))throw Error();
 
         p.value=signedInput(p,n);
+        refreshDifferences();
         const cell=e.target.closest('.payitem');
         if(cell){
           cell.querySelector('.difference').innerHTML=delta(diff(p));
@@ -2759,7 +2787,6 @@ function start(pane,s,injector){
       if(id==='review'){
         if(active!==-1||b!==total)return;
         if(b.moves.some(m=>String(m.CC077_NR_FILIAL)!==filial||String(m.CC077_DT_MOVTO)!==day))throw Error('Confira as filiais e datas na tela original.');
-        if(b.gaps.length)throw Error('As bandeiras divergem do fechamento. Use a tela original.');
         if(pending().length)throw Error('Confirme '+pending().map(g=>names[g]).join(', '));
         if(divergent()&&!note.trim())throw Error('Justifique as divergências antes de prosseguir.');
         transfer(s,b,note);
