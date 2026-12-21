@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,indexShifts}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,indexShifts})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,advanceKey,indexShifts}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,workbook,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,advanceKey,indexShifts})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -138,3 +138,30 @@ assert.equal(indexShifts([morning,night],[...series,coupon(6,'001501')]).resolve
 assert.equal(indexShifts([morning,night],[...series,{...late}]).resolved.size,0);
 assert.equal(indexShifts([morning,night,{...night}],series).matches.get(late).length,3);
 console.log('Madrugadas sobrepostas, ordem, duplicidade e ambiguidade OK');
+
+{
+  const a={...morning,CC003_VC_CAIXA:'A',CC077_NR_MOVTO:1};
+  const b={...night,CC003_VC_CAIXA:'A',CC077_NR_MOVTO:2};
+  const cs=['113100','191500','200000'].map((t,i)=>({...coupon(i+1,t),CC003_VC_CAIXA:'A'}));
+  const index=indexShifts([a,b],cs);
+  assert.match(shiftWarnings(a,cs,index,defaults)[0],/9h48/);
+  assert.equal(shiftWarnings(a,cs,index,{from:'08:00',to:'18:00',duration:8,idle:''}).length,3);
+  assert.equal(shiftWarnings(b,cs,index,{from:'08:00',to:'03:00',duration:9,idle:120}).length,0);
+  const links=cs.map(c=>({CC074_NR_CUPOM:c.CC072_NR_CUPOM,CC074_DT_MOVTO:c.CC072_DT_MOVTO,
+    CC074_VC_CAIXA:'A',CC074_NR_ADQUI:8,CC074_NR_PRDCAR:26,CC074_VL_PAGAME:75,CC074_VL_TOTAL:75,CC074_VC_NSU:'n'+c.CC072_NR_CUPOM}));
+  const models=[a,b].map((m,i)=>({moves:[m],cards:[{...amex(1,2-i),base:7500*(2-i)}]}));
+  const evidence=cardEvidence(models,links,cs,index);
+  assert(evidence.get(cs[1]).has(a));
+  assert.equal(index.matches.get(cs[1])[0],b);
+  assert.equal(cardEvidence(models,links.slice(1),cs,index).size,0);
+  assert.equal(cardEvidence(models,[...links,links[0]],cs,index).size,0);
+  const native={...cs[1],CC072_NR_MOVTO:1};
+  const mapped=indexShifts([a,b],[native]);
+  assert(mapped.conflicts.has(native));
+  assert.equal(mapped.matches.get(native)[0],a);
+  const diagnosis=diagnoses({forms:[{info:100,calc:150,src:{}}],gaps:[{gap:-25,src:{}}]});
+  assert.deepEqual(Array.from(diagnosis,r=>[r[0],r[4]]),[['operator',-50],['system',25]]);
+  const keys=[1,2,2].map(n=>advanceKey(cs[0],{CC074_NR_PAGTO:n}));
+  assert.equal(new Set(keys).size,2);
+}
+console.log('Horários, conflito por bandeira, divergências e parcelas distintas OK');
