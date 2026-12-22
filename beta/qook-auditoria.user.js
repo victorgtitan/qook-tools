@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Auditoria [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.0.1
+// @version      1.0.2
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -1668,12 +1668,17 @@ mount('cloudfy-pesquisa-cupons',()=>{
     },0));
     for(const k of ['CC072_NR_COMANDA','CC072_IT_QTDCLI','CC073_NR_COMANDA','CC073_DT_COMANDA','CC073_VC_PROMO'])
       scope.ColVisible[k]=true;
-    const dateCell=(field,hour)=>(row,index,provider)=>{
-      const time=clock(provider?.[index]?.[hour]??row[hour]);
-      return '<span>'+String(row[field]??'').replace(/[^0-9/.-]/g,'')+(time?' '+time.slice(0,5):'')+'</span>';
-    };
     const oldItem=scope.CellFactoryDTComanda,oldMovement=scope.CellFactoryMovto;
-    scope.CellFactoryDTComanda=dateCell('CC073_DT_COMANDA','CC073_IT_HRFECHM');
+    scope.CellFactoryDTComanda=(row,index,provider)=>{
+      const item=provider?.[index];
+      // O produto pode vir em HHMM ou HHMMSS, sem o zero inicial.
+      const raw=String(row.CC073_IT_HRFECHM??item?.CC073_IT_HRFECHM??'').trim();
+      const digits=raw.replace(/^(\d{1,2}):(\d\d)(?::(\d\d))?$/,'$1$2$3');
+      const time=clock(/^\d{1,4}$/.test(digits)?digits+'00':digits).slice(0,5);
+      const day=String(row.CC073_DT_COMANDA??item?.CC073_DT_COMANDA??'').trim().split(/[ T]/)[0]
+        .replace(/^(\d{4})-?(\d\d)-?(\d\d)$/,'$3/$2/$1').replace(/[^0-9/.-]/g,'');
+      return '<span>'+[day,time].filter(Boolean).join(' ')+'</span>';
+    };
     scope.CellFactoryMovto=row=>'<span>'+String(row.CC072_DT_MOVTO??'').split(/[ T]/)[0].replace(/[^0-9/.-]/g,'')+'</span>';
     function enrich(rows) {
       for(const row of rows) {

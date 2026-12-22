@@ -25,6 +25,12 @@ const row={CC072_VL_TOTAL:75,CC072_DT_MOVTO:'19/12/2026',CC072_IT_HRFECHM:'09010
 watch([row]);
 assert.equal(row.QK_HORA,'09:01:02');
 assert.equal(scope.CellFactoryMovto(row),'<span>19/12/2026</span>');
+const itemCell=scope.CellFactoryDTComanda;
+for(const [raw,expected] of [['1130','11:30'],[905,'09:05'],['73235','07:32'],['135412','13:54'],[0,'00:00'],['0030','00:30'],['9:07','09:07'],['13:45:20','13:45']]){
+  assert.equal(itemCell({CC073_DT_COMANDA:'20261219'},0,[{CC073_IT_HRFECHM:raw}]),'<span>19/12/2026 '+expected+'</span>');
+}
+assert.equal(itemCell({CC073_DT_COMANDA:'20/12/2026',CC073_IT_HRFECHM:'0015'},0,[{CC073_IT_HRFECHM:'2359'}]),'<span>20/12/2026 00:15</span>');
+for(const raw of [null,'','2360','240000'])assert.equal(itemCell({CC073_DT_COMANDA:'2026-12-19',CC073_IT_HRFECHM:raw}),'<span>19/12/2026</span>');
 const cash={CC074_NR_PAGTO:1,CC074_VC_FPAGAME:'DINHEIRO',CC074_VL_PAGAME:100};
 const pix={CC074_NR_PAGTO:2,CC074_VC_FPAGAME:'PIX',CC074_VL_PAGAME:25};
 assert.equal(changeDue(row,[cash]),25);
