@@ -14,13 +14,8 @@
     if (!Number.isFinite(t)||key(t)!==s) throw Error('Confira as datas informadas.');
     return t;
   }
-  function blocks(params) {
-    const start=date(params.ENT_DT_INI),end=date(params.ENT_DT_FIM);
-    if (start>end) throw Error('Data inicial posterior à data final.');
-    const list=[];
-    for(let t=start;t<=end;t+=7*day)
-      list.push({...params,ENT_DT_INI:key(t),ENT_DT_FIM:key(Math.min(t+6*day,end))});
-    return list;
+  function today(now=new Date()) {
+    return String(now.getFullYear())+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0');
   }
   function cents(v) {
     if (!/^-?\d+(?:[.,]\d{1,2}0*)?$/.test(String(v))) throw Error('Valor inválido');
@@ -79,6 +74,7 @@
     const context=()=>[branch()?.CompanyNumber,branch()?.BranchNumber,app.getUser()?.UserNr].join('/');
     const initial=context();
     const original=scope.onClickPesquisar;
+    if(scope.RS)scope.RS.ENT_DT_INI=scope.RS.ENT_DT_FIM=today();
     const line=document.createElement('div');
     line.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0';
     line.innerHTML='<button type="button" class="md-btn md-btn-primary md-btn-small">Conferir pagamentos</button><select aria-label="Abrangência da conferência" class="md-input" style="width:auto"><option>Página atual</option><option>Todos os filtrados</option></select><button type="button" class="md-btn md-btn-small" hidden>Cancelar</button><span role="status" class="uk-text-muted uk-text-small"></span>';
@@ -149,33 +145,35 @@
       if(busy==='payment'){run++;state();}
       const f=scope.RS;
       const params=Object.fromEntries(fields.filter(k=>f[k]!=null).map(k=>[k,f[k]]));
-      let batches=[];
-      try {if(f.ENT_DT_INI&&f.ENT_DT_FIM)batches=blocks(params);}
-      catch(err){state('',err.message);return;}
-      if(batches.length<=1) {run++;state();return original.apply(this,args);}
+      // A tela nativa bloqueia intervalos a partir de sete dias de diferença.
+      let native=true;
+      try {
+        if(f.ENT_DT_INI&&f.ENT_DT_FIM){
+          const span=date(f.ENT_DT_FIM)-date(f.ENT_DT_INI);
+          if(span<0)throw Error('Data inicial posterior à data final.');
+          native=span<7*day;
+        }
+      }catch(err){state('',err.message);return;}
+      if(native){run++;state();return original.apply(this,args);}
       const id=++run;
       state('search','Consultando…');
       (async()=>{
         const all=new Map();
-        for(const [i,p] of batches.entries()) {
-          if(!valid(id))return;
-          note.textContent='Consultando período '+(i+1)+' de '+batches.length;
-          const rows=await query(service,'QueryGetCupons',p);
-          if(!valid(id))return;
-          for(const row of rows) {
-            const {CC072_DT_MOVTO:d,CC072_NR_CAIXA:c,CC072_NR_CUPOM:n}=row;
-            if(c==null||n==null||!/^\d{8}$/.test(d)||+d<+p.ENT_DT_INI||+d>+p.ENT_DT_FIM) throw Error('Resposta fora do período.');
-            const k=[d,c,n].join('/');
-            if(all.has(k)&&JSON.stringify(all.get(k))!==JSON.stringify(row))throw Error('Cupons conflitantes.');
-            all.set(k,row);
-          }
+        const rows=await query(service,'QueryGetCupons',params);
+        if(!valid(id))return;
+        for(const row of rows) {
+          const {CC072_DT_MOVTO:d,CC072_NR_CAIXA:c,CC072_NR_CUPOM:n}=row;
+          if(c==null||n==null||!/^\d{8}$/.test(d)||+d<+params.ENT_DT_INI||+d>+params.ENT_DT_FIM) throw Error('Resposta fora do período.');
+          const k=[d,c,n].join('/');
+          if(all.has(k)&&JSON.stringify(all.get(k))!==JSON.stringify(row))throw Error('Cupons conflitantes.');
+          all.set(k,row);
         }
         scope.$evalAsync(()=>{
           if(!valid(id))return;
           source=[...all.values()];
           enrich(source);
           scope.RS.DPCupons=source;
-          state('',source.length+' cupons · '+batches.length+' períodos consultados.');
+          state('',source.length+' cupons.');
         });
       })().catch(err=>{if(valid(id))state('',err.message+' Pesquisa interrompida. Lista anterior preservada.');});
     };

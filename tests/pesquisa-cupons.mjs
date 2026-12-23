@@ -5,12 +5,14 @@ import vm from 'node:vm';
 const source=fs.readFileSync('modules/auditoria/pesquisa-cupons.js','utf8');
 const angular={element:html=>({html,append(){},data(_,handler){angular.add=handler.AddColumn;}})};
 const document={createElement:()=>({style:{},children:[{},{},{},{}]})};
-const {setup,changeDue}=vm.runInNewContext(source.split('  const mounted=')[0]+'\n({setup,changeDue})',{angular,document});
+const {setup,changeDue}=vm.runInNewContext(source.split('  const mounted=')[0]+'\n({setup,changeDue})',{angular,document,setTimeout,clearTimeout});
 const cols=['CC072_DT_MOVTO','CC072_NR_PEDID','AD010_VC_USR','CC074_VC_FPAGAME','CC072_IT_SITUAC'];
 const grid={Columns:cols.map(sknField=>({sknField,sknVisible:true})),$on(){},setDataProvider(){}};
 let watch,restore;
-const scope={ColVisible:{},$evalAsync:fn=>fn?.(),$watch:(_,fn)=>{watch=fn;}};
+const scope={RS:{},ColVisible:{},$evalAsync:fn=>fn?.(),$watch:(_,fn)=>{watch=fn;}};
+const calls=[];
 const services={
+  FacQuery:{Exec(o){calls.push(o);o.OnSucess([]);}},
   FacAppParameter:{getUser:()=>({CompanyBranch:{BranchNumber:1}})},
   $compile:node=>()=>angular.add({sknField:node.html.match(/skn-field="([^"]+)"/)[1]}),
   $timeout:fn=>{restore=fn;}
@@ -39,3 +41,15 @@ assert.equal(changeDue(row,[{...cash,CC074_VL_PAGAME:75}]),0);
 assert.throws(()=>changeDue(row,[pix]));
 assert.throws(()=>changeDue(row,[{...pix,CC074_VL_PAGAME:100}]));
 console.log('Colunas, filtros, hora e troco OK');
+
+const now=new Date();
+assert.equal(scope.RS.ENT_DT_INI,now.toLocaleDateString('sv-SE').replaceAll('-',''));
+assert.equal(scope.RS.ENT_DT_FIM,scope.RS.ENT_DT_INI);
+Object.assign(scope.RS,{ENT_DT_INI:'20261201',ENT_DT_FIM:'20270105',ENT_NR_CAIXA:4});
+scope.onClickPesquisar();
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(calls.length,1);
+assert.equal(calls[0].Query,'H02SF0108C/QueryGetCupons');
+assert.deepEqual({...calls[0].Parameters},{ENT_DT_INI:'20261201',ENT_DT_FIM:'20270105',ENT_NR_CAIXA:4});
+assert.equal(scope.RS.DPCupons.length,0);
+console.log('Hoje e consulta única de 36 dias OK');

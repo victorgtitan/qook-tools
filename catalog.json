@@ -3,11 +3,11 @@
     "name": "Qook Auditoria",
     "channels": {
       "scripts": "1.0.0",
-      "beta": "1.0.2"
+      "beta": "1.0.3"
     },
     "updated": {
       "scripts": "2026-12-19T18:21:23.000Z",
-      "beta": "2026-12-22T12:38:03.000Z"
+      "beta": "2026-12-23T00:24:30.812Z"
     }
   },
   "qook-interface": {
