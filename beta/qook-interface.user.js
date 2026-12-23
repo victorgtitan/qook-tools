@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Interface [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      2.1.1
+// @version      2.1.2
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -185,7 +185,7 @@ install('qook-interface','beta',mount=>{
 mount('cloudfy-menu-lateral',()=>{
 syncQookTheme();
 const sheet=document.createElement('style');
-sheet.textContent=".qn{display:none}\n@media(min-width:960px){\nbody.qn-live{--qn-base:clamp(222px,17vw,256px);--qn-size:var(--qn-base)}\n\nbody.qn-live:not(.sidebar_mini):is(.sidebar_main_active,.sidebar_main_open) #sidebar_main{width:var(--qn-size)!important;transition:none!important;background:white}\nbody.qn-live:not(.sidebar_mini):is(.sidebar_main_active,.sidebar_main_open) #page_content{margin-left:var(--qn-size)!important;transition:none!important}\nbody.qn-live:not(.sidebar_mini):is(.sidebar_main_active,.sidebar_main_open) #header_main{left:var(--qn-size)!important;margin-left:0!important;right:0!important;width:auto!important;transition:none!important}\n#sidebar_main .menu_section.qn-ready{padding:0!important;margin:0!important;width:100%!important}\n#sidebar_main .qn-ready>ul,#sidebar_main .qn [hidden]{display:none!important}\n#sidebar_main .qn-ready>.qn{display:flex;height:calc(100dvh - var(--qn-top,64px));background:white;color:#20354b;font:14px/1.35 \"Segoe UI\",Arial,sans-serif;border-right:1px solid #dae3eb}\n.qn *{box-sizing:border-box}\n.qn-main,.qn-side{display:flex;flex-direction:column;min-width:0}\n.qn-main{flex:0 0 var(--qn-base)}\n.qn .qn-side{position:fixed;inset:auto;margin:0;padding:0;width:min(318px,calc(100vw - var(--qn-base) - 24px));max-height:calc(100dvh - var(--qn-top,64px) - 24px);background:white;color:inherit;border:1px solid #dce5eb;border-radius:12px;box-shadow:0 8px 28px #162f501c,0 2px 6px #162f500a;overflow:hidden;z-index:1200}\n.qn-side::backdrop{background:none;pointer-events:none}\n.qn-side .qn-head{min-height:46px;border-bottom:1px solid #edf1f5}\n.qn-side .qn-list{padding-block:7px}\n.qn-list{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 8px 20px}\n.qn label,.qn-head,.qn-row,.qn button{display:flex;align-items:center}\n.qn label{margin:12px;height:38px;flex:none;padding:0 10px;gap:9px;border:1px solid #d6dfe7;background:#f7f9fc;border-radius:7px}\n.qn label:focus-within,.qn button:focus-visible{outline:2px solid var(--qook-accent,#166abd);outline-offset:-2px}\n#sidebar_main .qn input{border:0;background:none;outline:none;min-width:0;width:100%;font:inherit;color:inherit;padding:0}\n.qn svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:#58728c}\n.qn h6{font:650 11px/18px \"Segoe UI\",sans-serif;letter-spacing:1px;text-transform:uppercase;color:#607389;margin:13px 10px 5px}\n.qn h6:first-child{margin-top:4px}\n.qn p{color:#66798c;margin:7px 10px;font-size:13px}\n.qn-head{justify-content:space-between;min-height:62px;padding:0 12px 0 18px;font-size:16px}\n#sidebar_main .qn button{background:none;border:0;cursor:pointer;text-align:left;color:inherit;font:inherit;padding:0 9px;min-height:38px;border-radius:6px}\n.qn .qn-go{flex:1;gap:10px;min-width:0;overflow-wrap:anywhere}\n.qn .qn-go b{margin-left:auto;font-size:19px;font-weight:400}\n.qn small{display:block;font-size:11px;color:#627589}\n.qn-row{border-radius:6px;margin-bottom:2px}\n.qn-row:hover{background:#edf3f8}\n.qn-row:has([aria-expanded=true]),.qn-row:has([aria-current]){background:color-mix(in srgb,var(--qook-accent,#166abd) 10%,white);box-shadow:inset 3px 0 var(--qook-accent,#166abd);font-weight:600}\n#sidebar_main .qn .qn-star,#sidebar_main .qn-head button{font-size:18px;color:#8395a7;justify-content:center;width:30px;padding:0}\n#sidebar_main .qn .qn-star[aria-pressed=true]{color:#bf7500}\n#sidebar_main .qn .qn-star:hover,#sidebar_main .qn-head button:hover{background:#e0eaf4;color:#124c80}\n}";
+sheet.textContent=".qn{display:none}\n@media(min-width:960px){\nbody.qn-live{--qn-base:clamp(222px,17vw,256px);--qn-size:var(--qn-base)}\n\nbody.qn-live:not(.sidebar_mini):is(.sidebar_main_active,.sidebar_main_open) #sidebar_main{width:var(--qn-size)!important;transition:none!important;background:white}\nbody.qn-live:not(.sidebar_mini):is(.sidebar_main_active,.sidebar_main_open) #page_content{margin-left:var(--qn-size)!important;transition:none!important}\nbody.qn-live:not(.sidebar_mini):is(.sidebar_main_active,.sidebar_main_open) #header_main{left:var(--qn-size)!important;margin-left:0!important;right:0!important;width:auto!important;transition:none!important}\n#sidebar_main .menu_section.qn-ready{padding:0!important;margin:0!important;width:100%!important}\n#sidebar_main .qn-ready>ul,#sidebar_main .qn [hidden]{display:none!important}\n#sidebar_main .qn-ready>.qn{display:flex;height:calc(100dvh - var(--qn-top,64px));background:white;color:#20354b;font:14px/1.35 \"Segoe UI\",Arial,sans-serif;border-right:1px solid #dae3eb}\n.qn *{box-sizing:border-box}\n.qn-main,.qn-side{display:flex;flex-direction:column;min-width:0}\n.qn-main{flex:0 0 var(--qn-base)}\n.qn .qn-side{position:fixed;inset:auto;margin:0;padding:0;width:min(318px,calc(100vw - var(--qn-base) - 24px));max-height:calc(100dvh - var(--qn-top,64px) - 24px);background:white;color:inherit;border:1px solid #dce5eb;border-radius:12px;box-shadow:0 8px 28px #162f501c,0 2px 6px #162f500a;overflow:hidden;z-index:1200}\n@media(prefers-reduced-motion:no-preference){\n.qn .qn-side:not([hidden]){animation:qnReveal 145ms ease-out}\n@keyframes qnReveal{from{opacity:0;filter:blur(4px)}to{opacity:1;filter:blur(0)}}\n}\n.qn-side::backdrop{background:none;pointer-events:none}\n.qn-side .qn-head{min-height:46px;border-bottom:1px solid #edf1f5}\n.qn-side .qn-list{padding-block:7px}\n.qn-list{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 8px 20px}\n.qn label,.qn-head,.qn-row,.qn button{display:flex;align-items:center}\n.qn label{margin:12px;height:38px;flex:none;padding:0 10px;gap:9px;border:1px solid #d6dfe7;background:#f7f9fc;border-radius:7px}\n.qn label:focus-within,.qn button:focus-visible{outline:2px solid var(--qook-accent,#166abd);outline-offset:-2px}\n#sidebar_main .qn input{border:0;background:none;outline:none;min-width:0;width:100%;font:inherit;color:inherit;padding:0}\n.qn svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:#58728c}\n.qn h6{font:650 11px/18px \"Segoe UI\",sans-serif;letter-spacing:1px;text-transform:uppercase;color:#607389;margin:13px 10px 5px}\n.qn h6:first-child{margin-top:4px}\n.qn p{color:#66798c;margin:7px 10px;font-size:13px}\n.qn-head{justify-content:space-between;min-height:62px;padding:0 12px 0 18px;font-size:16px}\n#sidebar_main .qn button{background:none;border:0;cursor:pointer;text-align:left;color:inherit;font:inherit;padding:0 9px;min-height:38px;border-radius:6px}\n.qn .qn-go{flex:1;gap:10px;min-width:0;overflow-wrap:anywhere}\n.qn .qn-go b{margin-left:auto;font-size:19px;font-weight:400}\n.qn small{display:block;font-size:11px;color:#627589}\n.qn-row{border-radius:6px;margin-bottom:2px}\n.qn-row:hover{background:#edf3f8}\n.qn-row:has([aria-expanded=true]),.qn-row:has([aria-current]){background:color-mix(in srgb,var(--qook-accent,#166abd) 10%,white);box-shadow:inset 3px 0 var(--qook-accent,#166abd);font-weight:600}\n#sidebar_main .qn .qn-star,#sidebar_main .qn-head button{font-size:18px;color:#8395a7;justify-content:center;width:30px;padding:0}\n#sidebar_main .qn .qn-star[aria-pressed=true]{color:#bf7500}\n#sidebar_main .qn .qn-star:hover,#sidebar_main .qn-head button:hover{background:#e0eaf4;color:#124c80}\n}";
 document.head.append(sheet);
 const wide=matchMedia('(min-width: 960px)');
 const outlines={
@@ -237,7 +237,7 @@ function mountNav(root){
  if(side.showPopover)side.popover='manual';
  function position(){
   if(side.hidden)return;
-  const anchor=(main.querySelector('[aria-expanded=true]')||input).getBoundingClientRect();
+  const anchor=((active&&anchorButton?.isConnected&&anchorButton)||main.querySelector('[aria-expanded=true]')||input).getBoundingClientRect();
   const edge=nav.getBoundingClientRect();
   side.style.left=Math.round(edge.right+9)+'px';
   side.style.top=Math.max(8,edge.top+4,Math.min(anchor.top-4,innerHeight-side.offsetHeight-12))+'px';
@@ -245,6 +245,20 @@ function mountNav(root){
  function outside(e){if(!side.hidden&&!nav.contains(e.target))close()}
  document.addEventListener('pointerdown',outside,true);
  main.addEventListener('scroll',position);
+ let opening,leaving,hovered=false,anchorButton;
+ function cancel(){clearTimeout(opening);clearTimeout(leaving)}
+ function select(id,button,byMouse){
+  cancel();hovered=byMouse;active=id;anchorButton=button;
+  for(const el of main.querySelectorAll('[aria-expanded]'))el.setAttribute('aria-expanded',String(el.dataset.group===active));
+  results();
+ }
+ nav.onpointerenter=()=>clearTimeout(leaving);
+ nav.onpointerleave=e=>{
+  if(e.pointerType!=='mouse')return;
+  cancel();
+  if(hovered)leaving=setTimeout(()=>{if(hovered)close()},260);
+ };
+ side.onpointerenter=cancel;
  let groups=[],items=[],leaves=[],active='',fav=[];
  const read=()=>{try{return JSON.parse(localStorage.getItem(storage))||{}}catch{return {}}};
  const node=(el,tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;el.append(n);return n};
@@ -257,14 +271,23 @@ function mountNav(root){
  function row(host,x,context=false){
   const wrap=node(host,'div','','qn-row'),btn=node(wrap,'button','','qn-go');
   btn.type='button';
-  if(x.children.length)btn.setAttribute('aria-expanded',String(active===x.id));
+  if(x.children.length){
+   btn.dataset.group=x.id;
+   btn.setAttribute('aria-expanded',String(active===x.id));
+   wrap.onpointerenter=e=>{
+    if(e.pointerType!=='mouse'||e.buttons||input.value.trim()||active===x.id)return;
+    cancel();
+    opening=setTimeout(()=>{if(btn.isConnected&&wrap.matches(':hover')&&!input.value.trim())select(x.id,btn,true)},90);
+   };
+   wrap.onpointerleave=()=>clearTimeout(opening);
+  }
   if(x.route===location.hash)btn.setAttribute('aria-current','page');
   if(host===main&&outlines[x.name])btn.innerHTML='<svg viewBox="0 0 24 24"><path d="'+outlines[x.name]+'"/></svg>';
   const text=node(btn,'span',x.name);
   if(context&&x.path.length)node(text,'small',x.path.join(' / '));
   if(x.children.length)node(btn,'b','›');
   btn.onclick=()=>{
-   if(x.children.length){input.value='';active=active===x.id?'':x.id;paint();return}
+   if(x.children.length){input.value='';select(active===x.id&&!hovered?'':x.id,btn,false);return}
    close();x.a.click();
   };
   const pinned=fav.some(v=>v[0]===x.id);
@@ -303,8 +326,8 @@ function mountNav(root){
   }
   position();
  }
- function close(){input.value='';active='';paint()}
- input.oninput=()=>{if(active){active='';paint()}else results()};
+ function close(){input.value='';select('',null,false)}
+ input.oninput=()=>select('',null,false);
  nav.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();close();input.focus()}
   if(e.target===input&&e.key==='Enter'){e.preventDefault();list.querySelector('.qn-go')?.click()}
@@ -329,7 +352,7 @@ function mountNav(root){
  observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','hidden']});
  window.addEventListener('hashchange',close);
  sync();fit();
- return ()=>{observer.disconnect();document.removeEventListener("pointerdown",outside,true);window.removeEventListener("resize",fit);window.removeEventListener('hashchange',close);nav.remove();parent.classList.remove('qn-ready');document.body.classList.remove('qn-live')};
+ return ()=>{cancel();observer.disconnect();document.removeEventListener("pointerdown",outside,true);window.removeEventListener("resize",fit);window.removeEventListener('hashchange',close);nav.remove();parent.classList.remove('qn-ready');document.body.classList.remove('qn-live')};
 }
 let current,dispose;
 function connect(){

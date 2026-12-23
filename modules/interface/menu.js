@@ -48,7 +48,7 @@ function mountNav(root){
  if(side.showPopover)side.popover='manual';
  function position(){
   if(side.hidden)return;
-  const anchor=(main.querySelector('[aria-expanded=true]')||input).getBoundingClientRect();
+  const anchor=((active&&anchorButton?.isConnected&&anchorButton)||main.querySelector('[aria-expanded=true]')||input).getBoundingClientRect();
   const edge=nav.getBoundingClientRect();
   side.style.left=Math.round(edge.right+9)+'px';
   side.style.top=Math.max(8,edge.top+4,Math.min(anchor.top-4,innerHeight-side.offsetHeight-12))+'px';
@@ -56,6 +56,20 @@ function mountNav(root){
  function outside(e){if(!side.hidden&&!nav.contains(e.target))close()}
  document.addEventListener('pointerdown',outside,true);
  main.addEventListener('scroll',position);
+ let opening,leaving,hovered=false,anchorButton;
+ function cancel(){clearTimeout(opening);clearTimeout(leaving)}
+ function select(id,button,byMouse){
+  cancel();hovered=byMouse;active=id;anchorButton=button;
+  for(const el of main.querySelectorAll('[aria-expanded]'))el.setAttribute('aria-expanded',String(el.dataset.group===active));
+  results();
+ }
+ nav.onpointerenter=()=>clearTimeout(leaving);
+ nav.onpointerleave=e=>{
+  if(e.pointerType!=='mouse')return;
+  cancel();
+  if(hovered)leaving=setTimeout(()=>{if(hovered)close()},260);
+ };
+ side.onpointerenter=cancel;
  let groups=[],items=[],leaves=[],active='',fav=[];
  const read=()=>{try{return JSON.parse(localStorage.getItem(storage))||{}}catch{return {}}};
  const node=(el,tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;el.append(n);return n};
@@ -68,14 +82,23 @@ function mountNav(root){
  function row(host,x,context=false){
   const wrap=node(host,'div','','qn-row'),btn=node(wrap,'button','','qn-go');
   btn.type='button';
-  if(x.children.length)btn.setAttribute('aria-expanded',String(active===x.id));
+  if(x.children.length){
+   btn.dataset.group=x.id;
+   btn.setAttribute('aria-expanded',String(active===x.id));
+   wrap.onpointerenter=e=>{
+    if(e.pointerType!=='mouse'||e.buttons||input.value.trim()||active===x.id)return;
+    cancel();
+    opening=setTimeout(()=>{if(btn.isConnected&&wrap.matches(':hover')&&!input.value.trim())select(x.id,btn,true)},90);
+   };
+   wrap.onpointerleave=()=>clearTimeout(opening);
+  }
   if(x.route===location.hash)btn.setAttribute('aria-current','page');
   if(host===main&&outlines[x.name])btn.innerHTML='<svg viewBox="0 0 24 24"><path d="'+outlines[x.name]+'"/></svg>';
   const text=node(btn,'span',x.name);
   if(context&&x.path.length)node(text,'small',x.path.join(' / '));
   if(x.children.length)node(btn,'b','›');
   btn.onclick=()=>{
-   if(x.children.length){input.value='';active=active===x.id?'':x.id;paint();return}
+   if(x.children.length){input.value='';select(active===x.id&&!hovered?'':x.id,btn,false);return}
    close();x.a.click();
   };
   const pinned=fav.some(v=>v[0]===x.id);
@@ -114,8 +137,8 @@ function mountNav(root){
   }
   position();
  }
- function close(){input.value='';active='';paint()}
- input.oninput=()=>{if(active){active='';paint()}else results()};
+ function close(){input.value='';select('',null,false)}
+ input.oninput=()=>select('',null,false);
  nav.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();close();input.focus()}
   if(e.target===input&&e.key==='Enter'){e.preventDefault();list.querySelector('.qn-go')?.click()}
@@ -140,7 +163,7 @@ function mountNav(root){
  observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','hidden']});
  window.addEventListener('hashchange',close);
  sync();fit();
- return ()=>{observer.disconnect();document.removeEventListener("pointerdown",outside,true);window.removeEventListener("resize",fit);window.removeEventListener('hashchange',close);nav.remove();parent.classList.remove('qn-ready');document.body.classList.remove('qn-live')};
+ return ()=>{cancel();observer.disconnect();document.removeEventListener("pointerdown",outside,true);window.removeEventListener("resize",fit);window.removeEventListener('hashchange',close);nav.remove();parent.classList.remove('qn-ready');document.body.classList.remove('qn-live')};
 }
 let current,dispose;
 function connect(){

@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 const read=file=>readFileSync(file,'utf8').trimEnd();
 export const packages=[
-  ['interface','Interface','2.1.1',['menu','linhas-por-pagina','grupos-abertos']],
+  ['interface','Interface','2.1.2',['menu','linhas-por-pagina','grupos-abertos']],
   ['dashboard','Dashboard','0.2.3',['painel']],
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
