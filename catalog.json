@@ -36,8 +36,10 @@
       "beta": "0.2.3"
     },
     "updated": {
-      "beta": "2026-12-20T14:44:36.000Z"
-    }
+      "beta": "2026-12-20T14:44:36.000Z",
+      "experimental": "2026-12-23T12:11:23.445Z"
+    },
+    "experimental": "0.1.0"
   },
   "qook-estoque": {
     "name": "Qook Estoque",
@@ -78,10 +80,10 @@
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
-      "manager": "2.0.0"
+      "manager": "2.1.0"
     },
     "updated": {
-      "manager": "2026-12-19T18:21:23.000Z"
+      "manager": "2026-12-23T12:11:23.504Z"
     }
   }
 }

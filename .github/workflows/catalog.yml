@@ -2,7 +2,7 @@ name: Atualizar catálogo Qook
 on:
   push:
     branches: [main]
-    paths: ['scripts/*.user.js', 'beta/*.user.js', 'manager/*.user.js', '.github/catalog.mjs', '.github/interface.mjs', '.github/workflows/catalog.yml']
+    paths: ['scripts/*.user.js', 'beta/*.user.js', 'experimental/*.user.js', 'manager/*.user.js', '.github/catalog.mjs', '.github/interface.mjs', '.github/workflows/catalog.yml']
   workflow_dispatch:
 permissions:
   contents: write

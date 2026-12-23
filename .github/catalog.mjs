@@ -11,7 +11,7 @@ if (process.env.GITHUB_ACTIONS && git('rev-parse','--is-shallow-repository') ===
 }
 const previous = JSON.parse(readFileSync('catalog.json','utf8'));
 
-for (const channel of ['scripts', 'beta', 'manager']) {
+for (const channel of ['scripts', 'beta', 'experimental', 'manager']) {
   for (const file of readdirSync(channel).sort()) {
     if (!file.endsWith('.user.js')) continue;
     const id = file.slice(0, -8);
@@ -27,11 +27,13 @@ for (const channel of ['scripts', 'beta', 'manager']) {
       throw new Error('Confira o cabeçalho de ' + path);
     }
     catalog[id] ??= { name: field('name').replace(/^Cloudfy [—-] /, '').replace(/ \[Beta\]$/, ''), channels: {} };
-    catalog[id].channels[channel] = version;
+    // Os gerenciadores antigos rejeitam canais desconhecidos.
+    if(channel==='experimental') catalog[id].experimental=version;
+    else catalog[id].channels[channel]=version;
     const entry = catalog[id];
     entry.updated ??= {};
     const changed = git('status','--porcelain','--',path);
-    const published = changed ? previous[id]?.channels[channel] === version && previous[id]?.updated?.[channel]
+    const published = changed ? (channel==='experimental'?previous[id]?.experimental:previous[id]?.channels[channel]) === version && previous[id]?.updated?.[channel]
       : git('log','-1','--format=%cI','--',path);
     if (published || changed) entry.updated[channel] = new Date(published || Date.now()).toISOString();
 

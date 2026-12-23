@@ -1,9 +1,10 @@
-import {readFileSync,writeFileSync} from 'node:fs';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 const read=file=>readFileSync(file,'utf8').trimEnd();
 export const packages=[
   ['interface','Interface','2.1.5',['menu','linhas-por-pagina','grupos-abertos']],
   ['dashboard','Dashboard','0.2.3',['painel']],
+  ['dashboard','Dashboard','0.1.0',['experimental'],'experimental'],
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
@@ -15,6 +16,10 @@ export const packages=[
 function content(group,name){
   const get=file=>read('modules/'+group+'/'+file);
   const style=file=>JSON.stringify(get(file));
+  if(group==='dashboard' && name==='experimental'){
+    const font=read('modules/interface/menu.css').split('.qn{display:none}')[0];
+    return 'const experimentalStyle='+JSON.stringify(font+'\n'+get('experimental.css'))+';\n'+get('experimental.js');
+  }
   if(group==='dashboard')return [
     'syncQookTheme();',get('inicio.js'),
     'css('+style('clean.css')+');',
@@ -33,6 +38,7 @@ function content(group,name){
 export function buildInterface(){
   for(const [group,title,version,modules,channel='beta'] of packages){
     const id='qook-'+group, beta=channel==='beta';
+    mkdirSync(channel,{recursive:true});
     const file=channel+'/'+id+'.user.js';
     const url='https://raw.githubusercontent.com/victorgtitan/qook-tools/main/'+file;
     const parts=modules.map(name=>{
@@ -40,8 +46,8 @@ export function buildInterface(){
       return "mount('"+legacy+"',()=>{\n"+content(group,name)+"\n});";
     });
     const code=`// ==UserScript==
-// @name         Qook ${title}${beta?' [Beta]':''}
-// @namespace    qook.cloudfy${beta?'.beta':''}
+// @name         Qook ${title}${beta?' [Beta]':channel==='experimental'?' [Experimental]':''}
+// @namespace    qook.cloudfy${channel==='scripts'?'':'.'+channel}
 // @version      ${version}
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none

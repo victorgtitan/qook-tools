@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      2.0.0
+// @version      2.1.0
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -18,7 +18,7 @@
   const base = 'https://raw.githubusercontent.com/victorgtitan/qook-tools/main/';
   const cacheKey = 'qook.catalog.v4';
   const minute = 60000;
-  const labels = { scripts: 'Produção', beta: 'Beta', manager: 'Produção' };
+  const labels = { scripts: 'Produção', beta: 'Beta', experimental: 'Experimental', manager: 'Produção' };
   const legacy = {
     'qook-interface':['menu-lateral','linhas-por-pagina','grupos-abertos'],
     'qook-auditoria':['auditoria-praca','pesquisa-cupons'],
@@ -30,7 +30,7 @@
   };
   const tools = {
     'qook-interface':['Navegação e indicadores','Paginação. A Beta inclui o novo menu, favoritos, recentes e grupos expandidos.'],
-    'qook-dashboard':['Navegação e indicadores','Painel Clean, filiais, comparativos, projeções e metas de CMC.'],
+    'qook-dashboard':['Navegação e indicadores','Beta com painel Clean e Experimental com os dados da tela inicial.'],
     'qook-produtos':['Cadastros','Cópia rápida, preços multiloja e relatório de insumos por produto.'],
     'qook-clientes':['Cadastros','Edição em lote, venda a prazo e importação de clientes por Excel.'],
     'qook-estoque':['Operação','Inventário e conversão de quantidades na entrada de mercadorias.'],
@@ -183,7 +183,9 @@
       const order = id => Object.keys(tools).indexOf(id) < 0 ? 999 : Object.keys(tools).indexOf(id);
       return order(a)-order(b);
     });
-    for (const [id, tool] of entries) {
+    for (const [id, entry] of entries) {
+      const tool=id==='qook-dashboard' && validVersion(entry.experimental)
+        ? {...entry,channels:{...entry.channels,experimental:entry.experimental}} : entry;
       const [category, subtitle] = tools[id] || ['Outras ferramentas', tool.description || 'Confira as versões disponíveis.'];
       if (previous !== category) {
         const title = node(node(body,'tr','','category'),'th',category);
@@ -266,7 +268,7 @@
   document.addEventListener('qook:version', event => {
     let info;
     try { info = JSON.parse(event.detail); } catch { return; }
-    if (!info || !validId(info.id) || !['scripts', 'beta'].includes(info.channel) ||
+    if (!info || !validId(info.id) || !['scripts', 'beta', 'experimental'].includes(info.channel) ||
         !validVersion(info.version) || info.id === 'qook-tools') return;
     const entries = installed.get(info.id) || {};
     entries[info.channel] = info;

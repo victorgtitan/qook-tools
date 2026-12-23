@@ -20,8 +20,9 @@ const page=vm.createContext({
 page.window=page.top=page.self=page;
 for(const [group,title,version,modules,channel='beta'] of packages){
   const id='qook-'+group;
-  assert.equal(catalog[id].channels[channel],version);
+  assert.equal(channel==="experimental"?catalog[id].experimental:catalog[id].channels[channel],version);
   const code=read(channel+'/'+id+'.user.js');
+  if(channel==='experimental')assert.doesNotMatch(code,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|QueryGetChartsInfo)\b/);
   assert.doesNotMatch(code,/bosque/i);
   page.GM_info={script:{version}};
   vm.runInContext(code,page,{filename:id});
