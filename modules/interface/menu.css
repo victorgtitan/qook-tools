@@ -112,10 +112,13 @@ body.qn-live:not(.sidebar_mini):is(.sidebar_main_active,.sidebar_main_open) #hea
 .qn-side::backdrop{background:none;pointer-events:none}
 .qn-side .qn-head{min-height:46px;border-bottom:1px solid #edf1f5}
 .qn-side .qn-list{padding:10px}
-.qn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;align-items:start}
+.qn-grid{display:grid;grid-auto-flow:column;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;align-items:start}
 .qn-subgroup{margin:9px 0 0;padding:5px 7px 7px;border:1px solid #dce5eb;border-radius:8px;background:#f8fafc}
 .qn-subgroup h6{margin:4px 8px 6px}
 .qn-side .qn-go{padding-block:6px!important}
+.qn-side .qn-go>span{font-weight:520}
+#sidebar_main .qn .qn-filter{align-self:center;width:calc(100% - 20px);min-height:34px;margin:8px 0 0;padding:0 10px;background:#f7f9fc;border:1px solid #d6dfe7;border-radius:7px;flex:none}
+#sidebar_main .qn .qn-filter:focus-visible{outline:2px solid var(--qook-accent,#166abd);outline-offset:-2px}
 .qn-side .qn-row{min-width:0}
 .qn-list{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 8px 20px}
 .qn label,.qn-head,.qn-row,.qn button{display:flex;align-items:center}

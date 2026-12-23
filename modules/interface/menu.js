@@ -43,8 +43,9 @@ const storage='qook.nav.v1';
 function mountNav(root){
  const parent=root.parentElement,nav=document.createElement('nav');
  nav.className='qn';nav.setAttribute('aria-label','Navegação Qook');
- nav.innerHTML='<div class="qn-main"><label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" autocomplete="off" placeholder="Buscar tela" aria-label="Buscar tela"></label><div class="qn-list"></div></div><div class="qn-side" hidden><div class="qn-head"><strong></strong><button type="button" aria-label="Fechar lista">×</button></div><div class="qn-list"></div></div>';
+ nav.innerHTML='<div class="qn-main"><label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" autocomplete="off" placeholder="Buscar tela" aria-label="Buscar tela"></label><div class="qn-list"></div></div><div class="qn-side" hidden><div class="qn-head"><strong></strong><button type="button" aria-label="Fechar lista">×</button></div><input class="qn-filter" type="search" autocomplete="off" placeholder="Filtrar neste menu" aria-label="Filtrar neste menu"><div class="qn-list"></div></div>';
  const input=nav.querySelector('input'),[main,list]=nav.querySelectorAll('.qn-list'),side=list.parentElement;
+ const localSearch=side.querySelector('.qn-filter');
  if(side.showPopover)side.popover='manual';
  function position(){
   if(side.hidden)return;
@@ -59,6 +60,7 @@ function mountNav(root){
  let opening,leaving,hovered=false,anchorButton;
  function cancel(){clearTimeout(opening);clearTimeout(leaving)}
  function select(id,button,byMouse){
+  if(active!==id)localSearch.value='';
   cancel();hovered=byMouse;active=id;anchorButton=button;
   for(const el of main.querySelectorAll('[aria-expanded]'))el.setAttribute('aria-expanded',String(el.dataset.group===active));
   results();
@@ -70,6 +72,8 @@ function mountNav(root){
   if(hovered)leaving=setTimeout(()=>{if(hovered)close()},260);
  };
  side.onpointerenter=cancel;
+ localSearch.onfocus=()=>{cancel();hovered=false};
+ localSearch.oninput=results;
  let groups=[],items=[],leaves=[],active='',fav=[];
  const read=()=>{try{return JSON.parse(localStorage.getItem(storage))||{}}catch{return {}}};
  const node=(el,tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;el.append(n);return n};
@@ -127,7 +131,8 @@ function mountNav(root){
   list.replaceChildren();list.scrollTop=0;
   if(side.hidden){lastPanel=null;reveal?.cancel();return}
   if(side.showPopover&&!side.matches(":popover-open"))side.showPopover();
-  const found=term?matchesMenu(leaves,term):leaves.filter(x=>x.path[0]===group.name);
+  const candidates=term?matchesMenu(leaves,term):leaves.filter(x=>x.path[0]===group.name);
+  const found=matchesMenu(candidates,localSearch.value);
   side.querySelector('strong').textContent=term?'Resultados · '+found.length:group.name;
   if(!found.length)node(list,'p','Nenhuma tela encontrada.');
   let previous=null,grid;
@@ -141,6 +146,9 @@ function mountNav(root){
    }
    row(grid,x,!!term);
   }
+  for(const sectionGrid of list.querySelectorAll('.qn-grid')){
+   sectionGrid.style.gridTemplateRows='repeat('+Math.ceil(sectionGrid.children.length/2)+',auto)';
+  }
   position();
   const panel=term?'search':active;
   if(panel!==lastPanel){
@@ -150,11 +158,11 @@ function mountNav(root){
     reveal=side.animate([{opacity:0,filter:'blur(4px)'},{opacity:1,filter:'blur(0px)'}],{duration:145,easing:'ease-out'});
   }
  }
- function close(){input.value='';select('',null,false)}
+ function close(){input.value='';localSearch.value='';select('',null,false)}
  input.oninput=()=>select('',null,false);
  nav.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();close();input.focus()}
-  if(e.target===input&&e.key==='Enter'){e.preventDefault();list.querySelector('.qn-go')?.click()}
+  if((e.target===input||e.target===localSearch)&&e.key==='Enter'){e.preventDefault();list.querySelector('.qn-go')?.click()}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
    const buttons=[...(e.target===input?list:e.target.closest('.qn-list')||list).querySelectorAll('.qn-go')];
    const next=buttons[buttons.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)];
