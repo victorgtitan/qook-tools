@@ -119,12 +119,13 @@ function mountNav(root){
   main.scrollTop=scroll;
   results();
  }
+ let reveal,lastPanel;
  function results(){
   const term=input.value.trim(),group=groups.find(x=>x.id===active);
   side.hidden=!term&&!group;
   if(side.hidden)side.hidePopover?.();
   list.replaceChildren();list.scrollTop=0;
-  if(side.hidden)return;
+  if(side.hidden){lastPanel=null;reveal?.cancel();return}
   if(side.showPopover&&!side.matches(":popover-open"))side.showPopover();
   const found=term?matchesMenu(leaves,term):leaves.filter(x=>x.path[0]===group.name);
   side.querySelector('strong').textContent=term?'Resultados · '+found.length:group.name;
@@ -136,6 +137,13 @@ function mountNav(root){
    row(list,x,!!term);
   }
   position();
+  const panel=term?'search':active;
+  if(panel!==lastPanel){
+   lastPanel=panel;
+   reveal?.cancel();
+   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    reveal=side.animate([{opacity:0,filter:'blur(4px)'},{opacity:1,filter:'blur(0px)'}],{duration:145,easing:'ease-out'});
+  }
  }
  function close(){input.value='';select('',null,false)}
  input.oninput=()=>select('',null,false);
