@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 const read=file=>readFileSync(file,'utf8').trimEnd();
 export const packages=[
-  ['interface','Interface','2.0.4',['menu','linhas-por-pagina','grupos-abertos']],
+  ['interface','Interface','2.1.0',['menu','linhas-por-pagina','grupos-abertos']],
   ['dashboard','Dashboard','0.2.3',['painel']],
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
@@ -23,7 +23,7 @@ function content(group,name){
     get('consultas.js'),get('projecao.js'),get('comparativos.js'),get('paineis.js'),get('fim.js')
   ].join('\n');
   if(name==='menu')return [
-    'if(!HTMLElement.prototype.showPopover)return;', 'syncQookTheme();',
+    'syncQookTheme();',
     "const sheet=document.createElement('style');",
     'sheet.textContent='+style('menu.css')+';',
     'document.head.append(sheet);',get('menu.js')

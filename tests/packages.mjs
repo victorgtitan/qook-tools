@@ -48,24 +48,12 @@ assert.match(read('modules/dashboard/paineis.js'),/function qxOrder\(/);
 // A busca deve preservar os nós nativos, inclusive sob grupos aninhados.
 const menu=read('modules/interface/menu.js');
 assert.doesNotMatch(menu,/alphabetize|ul\.append\(li\)/);
-const filter=vm.runInNewContext(menu.slice(menu.indexOf('const title='),menu.indexOf('function prepareSearch'))+'\nfilterMenu');
-function item(text,children){
-  const a={textContent:text};
-  return {
-    classList:{contains:()=>false,toggle(key,state){this.filtered=state}},
-    querySelector:selector=>selector===':scope > a'?a:children&&{children}
-  };
-}
-const sub=[item('Vendas'),item('Compras')];
-const panel={children:[item('Turnos'),item('Relatórios',sub),item('Caixa')]};
-const labels=term=>Array.from(filter(panel,term),a=>a.textContent);
-assert.deepEqual(labels('compra RELATORIOS'),['Compras']);
-assert.equal(panel.children[1].classList.filtered,false);
-assert.equal(sub[0].classList.filtered,true);
-assert.deepEqual(labels('relatorios'),['Vendas','Compras']);
-assert.deepEqual(labels('ausente'),[]);
-assert.deepEqual(labels(''),['Turnos','Vendas','Compras','Caixa']);
-assert.ok([...panel.children,...sub].every(li=>!li.classList.filtered));
+const search=vm.runInNewContext(menu.slice(menu.indexOf('const fold='),menu.indexOf('function tree'))+'\nmatchesMenu');
+const screens=[{search:'relatorios vendas'},{search:'relatorios compras'}];
+assert.equal(search(screens,'compra RELATÓRIOS')[0],screens[1]);
+assert.equal(search(screens,'relatorios').length,2);
+assert.equal(search(screens,'ausente').length,0);
+assert.doesNotMatch(menu,/showPopover|pointerover|setInterval/);
 console.log('Pesquisa, subgrupos e ordem nativa OK');
 
 // Dados sintéticos. A identificação da filial independe da ordem do retorno.
