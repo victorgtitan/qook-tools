@@ -130,11 +130,16 @@ function mountNav(root){
   const found=term?matchesMenu(leaves,term):leaves.filter(x=>x.path[0]===group.name);
   side.querySelector('strong').textContent=term?'Resultados · '+found.length:group.name;
   if(!found.length)node(list,'p','Nenhuma tela encontrada.');
-  let previous='';
+  let previous=null,grid;
   for(const x of found){
-   const section=x.path.slice(1).join(' / ');
-   if(!term&&section!==previous){if(section)node(list,'h6',section);previous=section}
-   row(list,x,!!term);
+   const section=term?'':x.path.slice(1).join(' / ');
+   if(section!==previous){
+    const container=section?node(list,'section','','qn-subgroup'):list;
+    if(section)node(container,'h6',section);
+    grid=node(container,'div','','qn-grid');
+    previous=section;
+   }
+   row(grid,x,!!term);
   }
   position();
   const panel=term?'search':active;
