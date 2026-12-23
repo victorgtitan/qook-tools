@@ -53,7 +53,7 @@ const screens=[{search:'relatorios vendas'},{search:'relatorios compras'}];
 assert.equal(search(screens,'compra RELATÓRIOS')[0],screens[1]);
 assert.equal(search(screens,'relatorios').length,2);
 assert.equal(search(screens,'ausente').length,0);
-assert.doesNotMatch(menu,/showPopover|pointerover|setInterval/);
+assert.doesNotMatch(menu,/qn-wide|pointerover|setInterval/);
 console.log('Pesquisa, subgrupos e ordem nativa OK');
 
 // Dados sintéticos. A identificação da filial independe da ordem do retorno.

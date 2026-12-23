@@ -45,6 +45,17 @@ function mountNav(root){
  nav.className='qn';nav.setAttribute('aria-label','Navegação Qook');
  nav.innerHTML='<div class="qn-main"><label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" autocomplete="off" placeholder="Buscar tela" aria-label="Buscar tela"></label><div class="qn-list"></div></div><div class="qn-side" hidden><div class="qn-head"><strong></strong><button type="button" aria-label="Fechar lista">×</button></div><div class="qn-list"></div></div>';
  const input=nav.querySelector('input'),[main,list]=nav.querySelectorAll('.qn-list'),side=list.parentElement;
+ if(side.showPopover)side.popover='manual';
+ function position(){
+  if(side.hidden)return;
+  const anchor=(main.querySelector('[aria-expanded=true]')||input).getBoundingClientRect();
+  const edge=nav.getBoundingClientRect();
+  side.style.left=Math.round(edge.right+9)+'px';
+  side.style.top=Math.max(8,edge.top+4,Math.min(anchor.top-4,innerHeight-side.offsetHeight-12))+'px';
+ }
+ function outside(e){if(!side.hidden&&!nav.contains(e.target))close()}
+ document.addEventListener('pointerdown',outside,true);
+ main.addEventListener('scroll',position);
  let groups=[],items=[],leaves=[],active='',fav=[];
  const read=()=>{try{return JSON.parse(localStorage.getItem(storage))||{}}catch{return {}}};
  const node=(el,tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;el.append(n);return n};
@@ -88,9 +99,10 @@ function mountNav(root){
  function results(){
   const term=input.value.trim(),group=groups.find(x=>x.id===active);
   side.hidden=!term&&!group;
-  document.body.classList.toggle('qn-wide',!side.hidden);
+  if(side.hidden)side.hidePopover?.();
   list.replaceChildren();list.scrollTop=0;
   if(side.hidden)return;
+  if(side.showPopover&&!side.matches(":popover-open"))side.showPopover();
   const found=term?matchesMenu(leaves,term):leaves.filter(x=>x.path[0]===group.name);
   side.querySelector('strong').textContent=term?'Resultados · '+found.length:group.name;
   if(!found.length)node(list,'p','Nenhuma tela encontrada.');
@@ -100,6 +112,7 @@ function mountNav(root){
    if(!term&&section!==previous){if(section)node(list,'h6',section);previous=section}
    row(list,x,!!term);
   }
+  position();
  }
  function close(){input.value='';active='';paint()}
  input.oninput=()=>{if(active){active='';paint()}else results()};
@@ -121,13 +134,13 @@ function mountNav(root){
   paint();
  }
  parent.prepend(nav);
- const fit=()=>nav.style.setProperty("--qn-top",Math.max(0,nav.getBoundingClientRect().top)+"px");
+ const fit=()=>{nav.style.setProperty("--qn-top",Math.max(0,nav.getBoundingClientRect().top)+"px");position()};
  window.addEventListener("resize",fit);
  const observer=new MutationObserver(sync);
  observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','hidden']});
  window.addEventListener('hashchange',close);
  sync();fit();
- return ()=>{observer.disconnect();window.removeEventListener("resize",fit);window.removeEventListener('hashchange',close);nav.remove();parent.classList.remove('qn-ready');document.body.classList.remove('qn-live','qn-wide')};
+ return ()=>{observer.disconnect();document.removeEventListener("pointerdown",outside,true);window.removeEventListener("resize",fit);window.removeEventListener('hashchange',close);nav.remove();parent.classList.remove('qn-ready');document.body.classList.remove('qn-live')};
 }
 let current,dispose;
 function connect(){
