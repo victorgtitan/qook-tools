@@ -1,6 +1,7 @@
-.qdx-active>.home-cards-topo>:not(:first-child),
+#page_content_inner #banner-line,
+#page_content_inner .dx-hide,
+.qdx-active>.home-cards-topo,
 .qdx-active>.home-cards-topo~:not(.qdx),.qdx[hidden]{display:none!important}
-.qdx-active>.home-cards-topo>:first-child{width:235px;max-width:100%}
 .qdx{--edge:#dfe6ec;--dim:#556678;--ink:var(--qook-ink);--accent:var(--qook-accent);font:500 14px/1.45 "DM Sans",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;container-type:inline-size;margin:18px 0 32px;clear:both}
 .qdx *{box-sizing:border-box;font-family:inherit}
 .qdx header,.qdx .dx-period{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -42,3 +43,21 @@
 .qdx th{font-size:12px;color:var(--dim)}
 @container (max-width:950px){.qdx article{grid-column:span 6}.qdx section{grid-column:1/-1}}
 @container (max-width:540px){.qdx article{grid-column:1/-1}.qdx .dx-grid{gap:10px}.qdx section,.qdx article{padding:14px}.qdx .dx-bars small{display:none}.qdx .dx-bars>div:nth-child(3n+1) small{display:block}.qdx table{font-size:12px}}
+.qdx .dx-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.qdx [data-slot]:empty{display:none}
+.qdx [data-slot]>div{width:auto!important;padding:0!important;margin:0!important;float:none!important}
+.qdx [data-slot="date"] .md-card{box-shadow:none;background:white;border:1px solid var(--edge);border-radius:8px}
+.qdx [data-slot="date"] .md-card-content{padding:5px 10px}
+.qdx [data-slot="date"] input{min-width:95px}
+.qdx [data-slot="ai"] :is(button,.md-btn,a[ng-click]){max-width:118px;min-height:52px;white-space:normal;line-height:1.2;text-align:center}
+.qdx .dx-projection{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid currentColor;font-size:12px}
+.qdx .dx-projection span{font-weight:500}
+.qdx .dx-payments button{width:100%;display:grid;grid-template-columns:1fr auto;gap:5px 8px;text-align:left;border:0;padding:8px 5px;color:var(--ink)}
+.qdx .dx-payments i{grid-column:1/-1;height:4px;background:var(--qook-chart);border-radius:4px}
+.qdx .dx-other{font-size:12px}
+.qdx .dx-detail>button{margin-bottom:14px}
+.qdx .dx-detail summary,.qdx .dx-detail details>div{display:flex;justify-content:space-between;gap:12px;padding:12px;border-bottom:1px solid var(--edge)}
+.qdx .dx-detail summary{cursor:pointer;background:var(--qook-tint);border-radius:6px}
+.qdx .dx-detail summary span:before{content:'›';display:inline-block;margin-right:8px}
+.qdx .dx-detail details[open] summary span:before{transform:rotate(90deg)}
+.qdx .dx-detail details>div{padding-left:32px}
