@@ -47,7 +47,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   function payments(data){
     const groups=paymentLabels.map(label=>({label,total:0,parts:[]}));
-    let other=0,hasOther=false;
+    groups.push({label:'Outras formas registradas',total:0,parts:[]});
     for(const [name,values] of Object.entries(data||{})){
       const subgroups=new Map();
       let total=0;
@@ -58,29 +58,29 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         subgroups.set(label,(subgroups.get(label)||0)+Number(value));
       }
       if(!subgroups.size)continue;
-      const group=groups[paymentIndex(name)];
-      if(group){
-        group.total+=total;
-        group.parts.push({name,total,subgroups});
-      }else{
-        other+=total;hasOther=true;
-      }
+      const index=paymentIndex(name);
+      const group=groups[index<0?groups.length-1:index];
+      group.total+=total;
+      group.parts.push({name,total,subgroups});
     }
-    return {groups,other,hasOther};
+    return {groups};
   }
   const percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
-  function paymentSummary({groups,other,hasOther}){
-    const rows=groups.map((group,index)=>({...group,index,recorded:group.parts.length>0}));
-    if(hasOther)rows.push({label:'Outras formas registradas',total:other,recorded:true});
+  function barRow(label,value,total,max,{index,quantity}={}){
+    const share=Number.isFinite(value)&&total>0?percent.format(value/total):'—';
+    const width=Number.isFinite(value)?Math.abs(value)*100/max:0;
+    const units=quantity?'<small>'+escape(quantity)+'</small>':'';
+    const content='<span class="dx-bar-label">'+escape(label)+' '+units+'</span>'+
+      '<span class="dx-bar-total"><small aria-label="Participação: '+share+'">'+share+'</small><b>'+money(value)+'</b></span>'+
+      '<i aria-hidden="true" style="width:'+width+'%"></i>';
+    return index===undefined?'<div>'+content+'</div>':'<button type="button" data-payment="'+index+'">'+content+'</button>';
+  }
+  function paymentSummary({groups}){
+    const rows=groups.map((group,index)=>({...group,index})).filter(row=>row.total!==0).sort((a,b)=>b.total-a.total);
+    if(!rows.length)return empty;
     const total=rows.reduce((sum,row)=>sum+row.total,0);
     const max=Math.max(1,...rows.map(row=>Math.abs(row.total)));
-    rows.sort((a,b)=>Number(b.recorded)-Number(a.recorded)||b.total-a.total);
-    return '<div class="dx-payments">'+rows.map(({label,total:value,recorded,index})=>{
-      const share=recorded&&total>0?percent.format(value/total):'—';
-      const content=`<span>${label}</span><span class="dx-payment-total"><small aria-label="Participação: ${share}">${share}</small><b>${recorded?money(value):'—'}</b></span>
-        <i style="width:${100*Math.abs(value)/max}%"></i>`;
-      return index===undefined?`<div>${content}</div>`:`<button type="button" data-payment="${index}">${content}</button>`;
-    }).join('')+'</div>';
+    return '<div class="dx-bar-list">'+rows.map(row=>barRow(row.label,row.total,total,max,{index:row.index})).join('')+'</div>';
   }
   function paymentDetail(group){
     return `<div class="dx-detail">
@@ -99,13 +99,16 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   function ranking(rows,product,total){
     if(!rows?.length)return empty;
-    return '<table><thead><tr><th>'+(product?'Produto</th><th>Qtd.':'Vendedor')+'</th><th>%</th><th>Vendas</th></tr></thead><tbody>'+
-      rows.map(r=>{
-        const value=salesNumber(r.VL_TOT);
-        const share=valid(r.VL_TOT)&&total>0?percent.format(value/total):'—';
-        return '<tr><td>'+escape(r.VC_USR)+'</td>'+(product?'<td>'+escape(r.NR_QTDE)+'</td>':'')+
-          '<td>'+share+'</td><td>'+(valid(r.VL_TOT)?money(value):'—')+'</td></tr>';
-      }).join('')+'</tbody></table>';
+    const values=rows.map(row=>valid(row.VL_TOT)?salesNumber(row.VL_TOT):NaN);
+    const max=Math.max(1,...values.filter(Number.isFinite).map(Math.abs));
+    return '<div class="dx-bar-list">'+rows.map((row,index)=>{
+      const name=String(row.VC_USR??'—');
+      const unit=product?name.match(/\s*[-–—]\s*(UND|KG)\s*$/i):null;
+      const label=unit?name.slice(0,unit.index):name;
+      const quantity=product&&valid(row.NR_QTDE)
+        ?String(row.NR_QTDE)+(unit?(unit[1].toUpperCase()==='UND'?' und.':' kg'):''):'';
+      return barRow(label,values[index],total,max,{quantity});
+    }).join('')+'</div>';
   }
   function rankingCard(s){
     const total=salesNumber(month?s.VL_VNDMES:s.VL_VNDHJ);
