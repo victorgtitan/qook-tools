@@ -150,12 +150,28 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const ratio=valid(bought)&&valid(sold)&&sold>0?(bought/sold).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2}):'—';
     return {sold,bought,ratio};
   }
+  function channelCard({groups}){
+    const delivery=groups.find(group=>group.label==='Pagamento online').total;
+    const total=groups.reduce((sum,group)=>sum+group.total,0);
+    const presencial=total-delivery;
+    const available=total>0&&delivery>=0&&presencial>=0;
+    const share=available?delivery/total:0;
+    return `<article class="dx-channels">Presencial vs Delivery
+      <div class="dx-client-metrics">
+        <div><strong>${available?percent.format(1-share):'—'}</strong><small>Presencial</small></div>
+        <div><strong>${available?percent.format(share):'—'}</strong><small>Delivery</small></div>
+      </div>
+      ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
+      <small>Estimativa por forma de pagamento</small>
+    </article>`;
+  }
   function view(s){
     const hours=(width=8)=>card('Vendas por hora',graph(series(s.ChartVendaHora).find(v=>v.Color==='orange')),width);
     const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),8);
     const reference=String(s.RS?.DataRef??'');
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date()).replaceAll('-','');
     const dayLabel=!reference||reference===today?'Vendas de hoje até então':'Vendas do dia selecionado';
+    const paymentGroups=payments(s.ChartFormaPagamento);
     const sales=metric(dayLabel,s.VL_VNDHJ,'Data de referência',true)+
       metric('Projeção de vendas do dia','—','Em desenvolvimento')+
       clientsCard(s)+
@@ -163,10 +179,14 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         <strong>${purchaseRatio(s.ChartCompras).ratio}</strong><small>Compras ÷ vendas · mês</small></button></article>`+
       metric('Vendas do mês até então',s.VL_VNDMES,'Média diária · '+(s.VL_VNDMED??'—'))+
       metric('Projeção de vendas do mês','—','Em desenvolvimento')+
-      metric('Comandas em aberto',s.IT_CMDABERTAS,'Valor · '+(s.VL_CMDABERTAS??'—'))+
-      metric('Itens em aberto',s.IT_ITENS,'Comandas abertas no dia · '+(s.IT_CMDAABERTDIA??'—'));
+      `<article>Salão nesse momento
+        <div class="dx-client-metrics">
+          <div><strong>${escape(s.IT_CMDABERTAS)}</strong><small>Comandas em aberto</small></div>
+          <div><strong>${escape(s.VL_CMDABERTAS)}</strong><small>Valor em aberto</small></div>
+        </div>
+      </article>`+channelCard(paymentGroups);
     switch(tab){
-      case 0:return sales+daily()+card('Formas de pagamento',paymentSummary(payments(s.ChartFormaPagamento)),4)+hours()+rankingCard(s);
+      case 0:return sales+daily()+card('Formas de pagamento',paymentSummary(paymentGroups),4)+hours()+rankingCard(s);
       case 1:return hours(12)+
         future('Comparativo de 28 dias','Evolução das vendas frente ao período anterior.',4)+
         future('Mapa de calor','Vendas por horário e dia da semana nas últimas 10 semanas.',12);
@@ -396,7 +416,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       schedule();
     };
     function schedule(){if(!frame)frame=requestAnimationFrame(render);}
-    const unwatch=s.$watchGroup(('LoadingChart DashPermissao RS.DataRef BranchName CompanyName VL_VNDHJ IT_CLIHJ VL_TMEDHJ VL_VNDMES VL_VNDMED IT_CLIMES VL_TMEDMES IT_CMDABERTAS VL_CMDABERTAS IT_ITENS IT_CMDAABERTDIA ChartVendaHora ChartVendaDiaria ChartFormaPagamento ChartGrupoProduto ChartCompras TotalProd TotalProdDia TotalVendedor TotalVendedorDia').split(' '),schedule);
+    const unwatch=s.$watchGroup(('LoadingChart DashPermissao RS.DataRef BranchName CompanyName VL_VNDHJ IT_CLIHJ VL_TMEDHJ VL_VNDMES VL_VNDMED IT_CLIMES VL_TMEDMES IT_CMDABERTAS VL_CMDABERTAS ChartVendaHora ChartVendaDiaria ChartFormaPagamento ChartGrupoProduto ChartCompras TotalProd TotalProdDia TotalVendedor TotalVendedorDia').split(' '),schedule);
     schedule();
     return ()=>{unwatch();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
   }
