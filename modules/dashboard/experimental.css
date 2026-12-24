@@ -111,3 +111,8 @@
 .qdx .dx-channels strong{display:flex;align-items:center;gap:7px}
 .qdx .dx-channels .dx-client-metrics>div:last-child strong{justify-content:flex-end}
 .qdx .dx-channels strong>.dx-channel-icon{display:block;width:32px;min-width:32px;height:32px;flex:0 0 32px;color:var(--accent)}
+
+.qdx .dx-channels .dx-channel-icon :is([stroke],g[stroke]>*){stroke:var(--accent)!important}
+.qdx .dx-channels .dx-channel-icon [fill="currentColor"]{fill:var(--accent)!important}
+.qdx .dx-channels .dx-channel-icon :is([fill="none"],g[fill="none"]>*){fill:none!important}
+.qdx .dx-channel-label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
