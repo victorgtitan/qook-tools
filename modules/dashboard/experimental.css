@@ -81,3 +81,11 @@
 .qdx[aria-busy=true] :is(.dx-grid,.dx-detail){opacity:.5;pointer-events:none}
 .qdx[aria-busy=true] .dx-branches{opacity:.65}
 .qdx .dx-loading{position:absolute;top:32%;left:50%;transform:translate(-50%,-12px);background:white;border:1px solid var(--edge);border-radius:8px;padding:8px 14px;color:var(--accent);font-weight:700;white-space:nowrap;z-index:1}
+
+.qdx .dx-rank-controls,.qdx .dx-rank-controls>div{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.qdx .dx-rank-controls{justify-content:space-between;margin-bottom:8px}
+.qdx .dx-rank-controls button{padding:5px 8px;font-size:12px}
+.qdx .dx-rank-track{display:flex;overflow-x:scroll;scroll-snap-type:x mandatory;scrollbar-color:var(--accent) var(--edge);scrollbar-width:thin}
+.qdx .dx-rank-slide{flex:0 0 100%;min-width:0;height:196px;overflow:auto;scroll-snap-align:start;scrollbar-gutter:stable;scrollbar-color:var(--accent) var(--edge);scrollbar-width:thin}
+.qdx .dx-rank-slide :is(th,td):not(:first-child){white-space:nowrap}
+.qdx .dx-rank-slide td{padding-block:6px}
