@@ -64,10 +64,13 @@
 .qdx [data-slot="date"] label{color:var(--dim);font-family:inherit}
 .qdx [data-slot="date"] :is(i,.material-icons){color:var(--accent)}
 .qdx :is(.dx-controls,.dx-branches) button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.qdx .dx-payments>:is(button,div){width:100%;display:grid;grid-template-columns:1fr auto;gap:5px 8px;text-align:left;border:0;padding:8px 5px;color:var(--ink)}
-.qdx .dx-payments i{grid-column:1/-1;height:4px;background:var(--qook-chart);border-radius:4px}
-.qdx .dx-payment-total{display:flex;justify-content:flex-end;align-items:baseline;gap:8px;flex-wrap:wrap}
-.qdx .dx-payment-total small{min-width:5ch;text-align:right;color:var(--dim)}
+.qdx .dx-bar-list>:is(button,div){width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;text-align:left;border:0;padding:8px 5px;color:var(--ink)}
+.qdx .dx-bar-list i{grid-column:1/-1;height:4px;background:var(--qook-chart);border-radius:4px}
+.qdx .dx-bar-total{display:flex;justify-content:flex-end;align-items:baseline;gap:8px;flex-wrap:wrap}
+.qdx .dx-bar-list small{color:var(--dim)}
+.qdx .dx-bar-label small{white-space:nowrap;margin-inline-start:4px}
+.qdx .dx-bar-total b{white-space:nowrap}
+.qdx .dx-bar-total small{min-width:5ch;text-align:right;color:var(--dim)}
 .qdx .dx-detail>button{margin-bottom:14px}
 .qdx .dx-detail summary,.qdx .dx-detail details>div{display:flex;justify-content:space-between;gap:12px;padding:12px;border-bottom:1px solid var(--edge)}
 .qdx .dx-detail summary{cursor:pointer;background:var(--qook-tint);border-radius:6px}
@@ -85,7 +88,5 @@
 .qdx .dx-rank-controls,.qdx .dx-rank-controls>div{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .qdx .dx-rank-controls{justify-content:space-between;margin-bottom:8px}
 .qdx .dx-rank-controls button{padding:5px 8px;font-size:12px}
-.qdx .dx-rank-track{display:flex;overflow-x:scroll;scroll-snap-type:x mandatory;scrollbar-color:var(--accent) var(--edge);scrollbar-width:thin}
-.qdx .dx-rank-slide{flex:0 0 100%;min-width:0;height:196px;overflow:auto;scroll-snap-align:start;scrollbar-gutter:stable;scrollbar-color:var(--accent) var(--edge);scrollbar-width:thin}
-.qdx .dx-rank-slide :is(th,td):not(:first-child){white-space:nowrap}
-.qdx .dx-rank-slide td{padding-block:6px}
+.qdx .dx-rank-track{display:flex;overflow-x:hidden;scroll-snap-type:x mandatory}
+.qdx .dx-rank-slide{flex:0 0 100%;min-width:0;height:196px;overflow-y:auto;overflow-x:hidden;scroll-snap-align:start;scrollbar-gutter:stable;scrollbar-color:var(--accent) var(--edge);scrollbar-width:thin}
