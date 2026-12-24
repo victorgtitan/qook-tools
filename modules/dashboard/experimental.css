@@ -90,3 +90,5 @@
 .qdx .dx-rank-controls button{padding:5px 8px;font-size:12px}
 .qdx .dx-rank-track{display:flex;overflow-x:hidden;scroll-snap-type:x mandatory}
 .qdx .dx-rank-slide{flex:0 0 100%;min-width:0;height:196px;overflow-y:auto;overflow-x:hidden;scroll-snap-align:start;scrollbar-gutter:stable;scrollbar-color:var(--accent) var(--edge);scrollbar-width:thin}
+
+.qdx .dx-rank-controls button:disabled{background:#f1f3f5;color:#737b84;cursor:default}
