@@ -120,6 +120,79 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
 
     }
   }
+  const branchLabel=link=>link.textContent.replace(/[\ue000-\uf8ff]/g,'').trim();
+  function branchChecked(link){
+    const input=link.querySelector('input[type=checkbox]');
+    if(input)return input.checked;
+    const aria=link.querySelector('[aria-checked]')||link.closest('[aria-checked]');
+    if(aria)return aria.getAttribute('aria-checked')==='true';
+    const mark=link.querySelector('.icheckbox_md,.uk-checkbox,.icheckbox');
+    if(mark)return mark.classList.contains('checked');
+    const icon=link.querySelector('i,.material-icons');
+    if(icon&&/[\ue5ca\ue834]|^check$/.test(icon.textContent.trim())){
+      const style=getComputedStyle(icon);
+      return style.visibility!=='hidden'&&style.opacity!=='0'&&style.display!=='none';
+    }
+    return false;
+  }
+  function mountBranches(native,slot){
+    const buttons=new Map();
+    const makeButton=(name,action)=>{
+      if(!buttons.has(name)){
+        const button=document.createElement('button');
+        button.type='button';
+        buttons.set(name,button);
+      }
+      const button=buttons.get(name);
+      button.onclick=action;
+      return button;
+    };
+    const toggle=link=>(link.querySelector('.iCheck-helper,ins,input[type=checkbox],label,.icheckbox_md')||link).click();
+    function render(){
+      const all=[...native.querySelectorAll('a')].find(link=>/todas as filiais$/i.test(branchLabel(link)));
+      const list=all?.closest('ul');
+      if(!list)return;
+      const links=[...list.querySelectorAll('li > a')];
+      const apply=links.find(link=>/^aplicar$/i.test(branchLabel(link)));
+      if(!apply)return;
+      const choices=links.filter(link=>link!==all&&link!==apply&&branchLabel(link));
+      const setPressed=(button,on)=>button.setAttribute('aria-pressed',String(on));
+      const every=makeButton('all',()=>{
+        if(!choices.every(branchChecked))toggle(all);
+      });
+      every.textContent='Todos';
+      setPressed(every,choices.every(branchChecked));
+      const none=makeButton('none',()=>{
+        for(const link of choices.filter(branchChecked))toggle(link);
+      });
+      none.textContent='Nenhuma';
+      setPressed(none,choices.every(link=>!branchChecked(link)));
+      const branches=choices.map((link,index)=>{
+        const button=makeButton(index,()=>toggle(link));
+        button.textContent=branchLabel(link);
+        setPressed(button,branchChecked(link));
+        return button;
+      });
+      const confirm=makeButton('apply',()=>apply.click());
+      confirm.textContent='Aplicar';
+      confirm.className='dx-apply';
+      const desired=[every,none,...branches,confirm];
+      for(const child of [...slot.children])if(!desired.includes(child))child.remove();
+      desired.forEach((child,index)=>{
+        if(slot.children[index]!==child)slot.insertBefore(child,slot.children[index]||null);
+      });
+      if(!native.hidden)native.hidden=true;
+    }
+    const observer=new MutationObserver(render);
+    observer.observe(native,{subtree:true,childList:true,attributes:true,characterData:true});
+    native.addEventListener('click',render);
+    render();
+    return ()=>{
+      observer.disconnect();
+      native.removeEventListener('click',render);
+      native.hidden=false;
+    };
+  }
   function attach(row,s){
     const host=row.parentElement;
     const panel=document.createElement('div');
@@ -137,7 +210,15 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       control.before(marker);
       return {control,slot,marker};
     });
-    const restore=()=>controls.forEach(({control,marker})=>marker.after(control));
+    let releaseBranches;
+    const restore=()=>{
+      releaseBranches?.();
+      releaseBranches=null;
+      controls.forEach(({control,marker})=>{
+        control.classList.remove('dx-native-ai');
+        marker.after(control);
+      });
+    };
     let frame,focusSelector;
     function render(){
       frame=0;
@@ -151,11 +232,27 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           ?`<div class="dx-grid">${view(s)}</div>`
           :paymentDetail(payments(s.ChartFormaPagamento).groups[payment]);
         panel.innerHTML=`<header><div><small>Qook Dashboard · Experimental</small><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
-          <div class="dx-controls">${original?'':'<div data-slot="date"></div><div data-slot="branches"></div><div data-slot="ai"></div>'}
+          <div class="dx-controls">${original?'':'<div data-slot="date"></div><div data-slot="ai"></div>'}
           <button data-toggle>${original?'Voltar ao Experimental':'Visão Cloudfy'}</button></div></header>`+
-          (original?'':`<nav>${tabs.map((t,i)=>`<button data-tab="${i}" aria-pressed="${tab===i&&payment===null}">${t}</button>`).join('')}</nav>${body}`);
+          (original?'':`<div class="dx-branches" role="group" aria-label="Filiais"></div><div data-slot="branches"></div><nav>${tabs.map((t,i)=>`<button data-tab="${i}" aria-pressed="${tab===i&&payment===null}">${t}</button>`).join('')}</nav>${body}`);
         if(!original){
-          for(const {control,slot} of controls)panel.querySelector('[data-slot="'+slot+'"]').append(control);
+          for(const {control,slot} of controls){
+            const target=panel.querySelector('[data-slot="'+slot+'"]');
+            target.append(control);
+            if(slot==='branches')releaseBranches=mountBranches(control,panel.querySelector('.dx-branches'));
+            if(slot==='ai'){
+              const action=control.matches('button,a[ng-click],.md-btn')?control:control.querySelector('button,a[ng-click],.md-btn');
+              if(action){
+                const button=document.createElement('button');
+                button.type='button';
+                button.className='dx-ai';
+                button.textContent='Pergunte para a Claud.IA';
+                button.addEventListener('click',()=>action.click());
+                target.append(button);
+                control.classList.add('dx-native-ai');
+              }
+            }
+          }
           welcome?.classList.add('dx-hide');
           host.classList.add('qdx-active');
         }
