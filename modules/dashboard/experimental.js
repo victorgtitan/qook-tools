@@ -17,13 +17,17 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const points=(s?.DataY||[]).map((v,i)=>({v,label:s.DataX?.[i]})).filter(p=>valid(p.v));
     if(!points.length)return empty;
     const high=points.reduce((a,b)=>+a.v>=+b.v?a:b);
-    const scale=Math.max(1,...points.map(p=>Math.abs(p.v)));
+    const maximum=Math.max(1,...points.map(p=>Math.abs(p.v)));
+    const unit=10**Math.floor(Math.log10(maximum/4));
+    const interval=[1,2,2.5,5,10].map(n=>n*unit).find(n=>n*4>=maximum);
+    const scale=interval*4;
+    const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(interval*i)}</span>`).join('');
     return `<p>Pico de vendas · <b>${escape(high.label)} · ${money(high.v)}</b></p>
-      <div class="dx-bars">${points.map(({v,label},i)=>{
+      <div class="dx-chart"><div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({v,label},i)=>{
         const tip=escape(label)+' · '+money(v);
         return `<div tabindex="0" aria-label="${tip}" data-tip="${tip}" style="--height:${100*Math.abs(v)/scale}%;--shift:${i<points.length/3?'0%':i>=points.length*2/3?'-100%':'-50%'}">
           <i class="${v<0?'negative':v===high.v?'peak':''}"></i><small>${i%Math.ceil(points.length/7)?'':escape(String(label).replace(/^(\d{2}\/\d{2})\/\d{4}$/, '$1'))}</small></div>`;
-      }).join('')}</div>`;
+      }).join('')}</div></div>`;
   }
   function breakdown(data){
     const rows=Object.entries(data||{}).map(([name,s])=>[name,(s.DataY||[]).filter(valid).reduce((sum,v)=>sum+Number(v),0)]).sort((a,b)=>b[1]-a[1]);
@@ -122,7 +126,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   const branchLabel=link=>link.textContent.replace(/[\ue000-\uf8ff]/g,'').trim();
   function branchChecked(link){
-    const input=link.querySelector('input[type=checkbox]');
+    const input=link.control||link.closest('li')?.querySelector('input[type=checkbox]')||link.querySelector('input[type=checkbox]');
     if(input)return input.checked;
     const aria=link.querySelector('[aria-checked]')||link.closest('[aria-checked]');
     if(aria)return aria.getAttribute('aria-checked')==='true';
@@ -137,6 +141,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   function mountBranches(native,slot){
     const buttons=new Map();
+    let popup;
     const makeButton=(name,action)=>{
       if(!buttons.has(name)){
         const button=document.createElement('button');
@@ -147,15 +152,30 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       button.onclick=action;
       return button;
     };
-    const toggle=link=>(link.querySelector('.iCheck-helper,ins,input[type=checkbox],label,.icheckbox_md')||link).click();
+    const toggle=link=>{
+      (link.querySelector('.iCheck-helper,ins,input[type=checkbox],label,.icheckbox_md')||link).click();
+      render();
+    };
     function render(){
-      const all=[...native.querySelectorAll('a')].find(link=>/todas as filiais$/i.test(branchLabel(link)));
+      const page=native.closest('#page_content')||document;
+      const all=[...page.querySelectorAll('a,label')].find(item=>/^todas\s+as\s+filiais$/i.test(branchLabel(item)));
+      const findApply=container=>Array.from(container?.querySelectorAll('a,button,input[type=button],input[type=submit]')||[])
+        .find(item=>/^aplicar$/i.test(item.value||branchLabel(item)));
+      const dropdown=all?.closest('.uk-dropdown,.dropdown-menu')||all?.closest('.uk-dropdown-scrollable');
       const list=all?.closest('ul');
-      if(!list)return;
-      const links=[...list.querySelectorAll('li > a')];
-      const apply=links.find(link=>/^aplicar$/i.test(branchLabel(link)));
-      if(!apply)return;
-      const choices=links.filter(link=>link!==all&&link!==apply&&branchLabel(link));
+      const menu=[dropdown,list,list?.parentElement,native].find(container=>container?.contains(all)&&findApply(container));
+      if(!menu)return;
+      const apply=findApply(menu);
+      const choices=[...menu.querySelectorAll('li > a,label')].filter(item=>item!==all&&item!==apply&&
+        !item.contains(all)&&!item.contains(apply)&&!item.matches('a label')&&branchLabel(item)&&
+        !!(item.control||item.querySelector('input,.iCheck-helper,.icheckbox_md,[aria-checked],i,.material-icons')||item.closest('li')?.querySelector('input[type=checkbox]')||/[\ue5ca\ue834\ue835]/.test(item.textContent)));
+      if(!apply||!choices.length)return;
+      if(menu!==popup){
+        popup?.classList.remove('dx-native-picker');
+        popup=menu;
+        popup.classList.add('dx-native-picker');
+        if(!native.contains(popup))observer.observe(popup,{subtree:true,childList:true,attributes:true,characterData:true});
+      }
       const setPressed=(button,on)=>button.setAttribute('aria-pressed',String(on));
       const every=makeButton('all',()=>{
         if(!choices.every(branchChecked))toggle(all);
@@ -181,15 +201,16 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       desired.forEach((child,index)=>{
         if(slot.children[index]!==child)slot.insertBefore(child,slot.children[index]||null);
       });
-      if(!native.hidden)native.hidden=true;
     }
     const observer=new MutationObserver(render);
     observer.observe(native,{subtree:true,childList:true,attributes:true,characterData:true});
-    native.addEventListener('click',render);
+    native.hidden=true;
+    const refresh=setInterval(render,600);
     render();
     return ()=>{
       observer.disconnect();
-      native.removeEventListener('click',render);
+      clearInterval(refresh);
+      popup?.classList.remove('dx-native-picker');
       native.hidden=false;
     };
   }
