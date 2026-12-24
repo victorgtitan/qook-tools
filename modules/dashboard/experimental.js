@@ -158,8 +158,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const share=available?delivery/total:0;
     return `<article class="dx-channels">Presencial vs Delivery
       <div class="dx-client-metrics">
-        <div><strong>${available?percent.format(1-share):'—'}</strong><small>Presencial</small></div>
-        <div><strong>${available?percent.format(share):'—'}</strong><small>Delivery</small></div>
+        <div><strong>${available?percent.format(1-share):'—'}<svg class="dx-channel-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18v3H3zM6 11v7m12-7v7"/></svg></strong><small>Presencial</small></div>
+        <div><strong><svg class="dx-channel-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16.5" r="2.5"/><circle cx="18.5" cy="16.5" r="2.5"/><path d="M5.5 16.5 9 11h4l2 5.5H10M18.5 16.5 15 7h3M7 10h4"/></svg>${available?percent.format(share):'—'}</strong><small>Delivery</small></div>
       </div>
       ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
     </article>`;
