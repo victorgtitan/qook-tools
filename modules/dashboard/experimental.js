@@ -13,14 +13,17 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
   const metric=(name,value,note,main=false)=>`<article${main?' class="dx-main"':''}>${name}<strong>${escape(value)}</strong><small>${escape(note)}</small></article>`;
   const series=data=>Object.values(data||{}).filter(s=>s?.Tipo==='bar');
+  function chartCeiling(maximum){
+    const step=10**(Math.floor(Math.log10(maximum))-1);
+    return Math.ceil(maximum/step)*step;
+  }
   function graph(s){
     const points=(s?.DataY||[]).map((v,i)=>({v,label:s.DataX?.[i]})).filter(p=>valid(p.v));
     if(!points.length)return empty;
     const high=points.reduce((a,b)=>+a.v>=+b.v?a:b);
     const maximum=Math.max(1,...points.map(p=>Math.abs(p.v)));
-    const unit=10**Math.floor(Math.log10(maximum/4));
-    const interval=[1,2,2.5,5,10].map(n=>n*unit).find(n=>n*4>=maximum);
-    const scale=interval*4;
+    const scale=chartCeiling(maximum);
+    const interval=scale/4;
     const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(interval*i)}</span>`).join('');
     return `<p>Pico de vendas · <b>${escape(high.label)} · ${money(high.v)}</b></p>
       <div class="dx-chart"><div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({v,label},i)=>{
@@ -128,7 +131,25 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       '</div>',4);
   }
   let rankSlide=0;
-  let tab=0,month=false,original=false,payment=null,top,dispose;
+  let tab=0,month=false,clientsMonth=false,original=false,payment=null,top,dispose;
+  function clientsCard(s){
+    return `<article class="dx-clients">
+      <div class="dx-clients-head"><span>Clientes atendidos</span><div role="group" aria-label="Período de clientes atendidos">
+        ${['Dia','Mês'].map((label,i)=>`<button type="button" data-clients-period="${i}" aria-pressed="${i===Number(clientsMonth)}">${label}</button>`).join('')}
+      </div></div>
+      <div class="dx-client-metrics">
+        <div><strong>${escape(clientsMonth?s.IT_CLIMES:s.IT_CLIHJ)}</strong><small>Quantidade atendida</small></div>
+        <div><strong>${escape(clientsMonth?s.VL_TMEDMES:s.VL_TMEDHJ)}</strong><small>Ticket médio</small></div>
+      </div>
+    </article>`;
+  }
+  function purchaseRatio(chart){
+    const data=series(chart);
+    const sold=data.find(r=>r.Color==='#7cb342')?.DataY?.[0];
+    const bought=data.find(r=>r.Color==='#ffa000')?.DataY?.[0];
+    const ratio=valid(bought)&&valid(sold)&&sold>0?(bought/sold).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2}):'—';
+    return {sold,bought,ratio};
+  }
   function view(s){
     const hours=(width=8)=>card('Vendas por hora',graph(series(s.ChartVendaHora).find(v=>v.Color==='orange')),width);
     const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),8);
@@ -137,8 +158,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const dayLabel=!reference||reference===today?'Vendas de hoje até então':'Vendas do dia selecionado';
     const sales=metric(dayLabel,s.VL_VNDHJ,'Data de referência',true)+
       metric('Projeção de vendas do dia','—','Em desenvolvimento')+
-      metric('Atendimentos do dia',s.IT_CLIHJ,'No mês · '+(s.IT_CLIMES??'—'))+
-      metric('Ticket médio do dia',s.VL_TMEDHJ,'No mês · '+(s.VL_TMEDMES??'—'))+
+      clientsCard(s)+
+      `<article class="dx-cmc"><button type="button" data-cmc><span>CMC</span>
+        <strong>${purchaseRatio(s.ChartCompras).ratio}</strong><small>Compras ÷ vendas · mês</small></button></article>`+
       metric('Vendas do mês até então',s.VL_VNDMES,'Média diária · '+(s.VL_VNDMED??'—'))+
       metric('Projeção de vendas do mês','—','Em desenvolvimento')+
       metric('Comandas em aberto',s.IT_CMDABERTAS,'Valor · '+(s.VL_CMDABERTAS??'—'))+
@@ -149,10 +171,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         future('Comparativo de 28 dias','Evolução das vendas frente ao período anterior.',4)+
         future('Mapa de calor','Vendas por horário e dia da semana nas últimas 10 semanas.',12);
       case 2:{
-        const data=series(s.ChartCompras);
-        const sold=data.find(r=>r.Color==='#7cb342')?.DataY?.[0];
-        const bought=data.find(r=>r.Color==='#ffa000')?.DataY?.[0];
-        const ratio=valid(bought)&&valid(sold)&&sold>0?(bought/sold).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2}):'—';
+        const {sold,bought,ratio}=purchaseRatio(s.ChartCompras);
         return card('Compras em relação às vendas · mês',`<div class="dx-ratio"><strong>${ratio}</strong>Compras ÷ vendas</div><p>O percentual compara os totais do mês. O cálculo de margem exige dados de estoque e custos.</p>`)+
           card('Valores do mês',`<p>Vendas <b>${money(sold)}</b></p><p>Compras <b>${money(bought)}</b></p>`)+
           future('Histórico de CMC','Acompanhe a relação entre compras e vendas ao longo de 13 meses.',12);
@@ -364,6 +383,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         track.scrollTo({left:index*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
         return;
       }
+      else if('clientsPeriod' in dataset){
+        clientsMonth=dataset.clientsPeriod==='1';
+        focusSelector=`[data-clients-period="${dataset.clientsPeriod}"]`;
+      }
+      else if('cmc' in dataset){tab=tabs.indexOf('Compras e CMC');focusSelector=`[data-tab="${tab}"]`;}
       else if('period' in dataset){month=!!Number(dataset.period);focusSelector=`[data-period="${dataset.period}"]`;}
       else if('payment' in dataset){payment=Number(dataset.payment);focusSelector='[data-payment-back]';}
       else if('paymentBack' in dataset){focusSelector=`[data-payment="${payment}"]`;payment=null;}
