@@ -162,7 +162,6 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         <div><strong>${available?percent.format(share):'—'}</strong><small>Delivery</small></div>
       </div>
       ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
-      <small>Estimativa por forma de pagamento</small>
     </article>`;
   }
   function view(s){
@@ -391,7 +390,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       const button=e.target.closest('button');
       if(!button||button.closest('[data-slot]')||panel.hasAttribute('aria-busy')&&!button.hasAttribute('data-toggle'))return;
       const {dataset}=button;
-      if('toggle' in dataset){original=!original;focusSelector='[data-toggle]';}
+      if('toggle' in dataset){original=!original;syncNativeLoading();focusSelector='[data-toggle]';}
       else if('rank' in dataset){
         const track=panel.querySelector('.dx-rank-track');
         const index=Number(dataset.rank);
@@ -420,7 +419,41 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     schedule();
     return ()=>{unwatch();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
   }
+  let nativeRoot,nativeObserver;
+  function syncNativeLoading(){
+    if(!nativeRoot)return;
+    nativeRoot.classList.toggle('dx-experimental-view',!original);
+    if(original)return;
+    const isLoading=text=>/^carregando dashboards\s*(?:\.{3}|…)?$/i.test(text.trim());
+    const walker=document.createTreeWalker(nativeRoot,NodeFilter.SHOW_TEXT);
+    for(let node=walker.nextNode();node;node=walker.nextNode()){
+      if(!isLoading(node.nodeValue))continue;
+      let box=node.parentElement;
+      if(box.closest('.qdx,script,style'))continue;
+      while(box.parentElement!==nativeRoot&&!box.parentElement.querySelector('.qdx,.home-cards-topo')&&
+        isLoading(box.parentElement.textContent))box=box.parentElement;
+      box.classList.add('dx-native-loading');
+    }
+  }
+  function releaseNativeLoading(){
+    nativeObserver?.disconnect();
+    nativeRoot?.classList.remove('dx-experimental-view');
+    nativeRoot?.querySelectorAll('.dx-native-loading').forEach(box=>box.classList.remove('dx-native-loading'));
+    nativeRoot=null;
+  }
   function discover(){
+    const root=document.querySelector('#page_content_inner');
+    if(root!==nativeRoot){
+      releaseNativeLoading();
+      if(root){
+        nativeRoot=root;
+        nativeObserver=new MutationObserver(records=>{
+          if(records.some(record=>!record.target.parentElement?.closest('.qdx')&&!record.target.closest?.('.qdx')))syncNativeLoading();
+        });
+        nativeObserver.observe(root,{subtree:true,childList:true,characterData:true});
+        syncNativeLoading();
+      }
+    }
     if(top?.isConnected)return;
     dispose?.(); dispose=top=null;
     const row=document.querySelector('#page_content_inner .home-cards-topo');
@@ -430,7 +463,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     if(!s?.$watchGroup)return;
     dispose=attach(row,s);top=row;
   }
-  onExit(()=>dispose?.());
+  onExit(()=>{dispose?.();releaseNativeLoading();});
   every(discover,900);
   discover();
 });
