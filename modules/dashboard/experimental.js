@@ -11,7 +11,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const empty='<p>Sem dados para a seleção atual.</p>';
   const card=(name,body,width=6)=>`<section style="--span:${width}"><h3>${name}</h3>${body}</section>`;
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
-  const metric=(name,value,note,main=false,projection='')=>`<article class="${main?'dx-main':''}">${name}<strong>${escape(value)}</strong><small>${escape(note)}</small>${projection?`<div class="dx-projection"><b>${projection}</b><span>Em desenvolvimento</span></div>`:''}</article>`;
+  const metric=(name,value,note,main=false)=>`<article${main?' class="dx-main"':''}>${name}<strong>${escape(value)}</strong><small>${escape(note)}</small></article>`;
   const series=data=>Object.values(data||{}).filter(s=>s?.Tipo==='bar');
   function graph(s){
     const points=(s?.DataY||[]).map((v,i)=>({v,label:s.DataX?.[i]})).filter(p=>valid(p.v));
@@ -97,16 +97,18 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const reference=String(s.RS?.DataRef??'');
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date()).replaceAll('-','');
     const dayLabel=!reference||reference===today?'Vendas de hoje até então':'Vendas do dia selecionado';
-    const sales=metric(dayLabel,s.VL_VNDHJ,'Data de referência',true,'Projeção do dia')+
-      metric('Vendas do mês',s.VL_VNDMES,'Média diária · '+(s.VL_VNDMED??'—'),false,'Projeção do mês')+
+    const sales=metric(dayLabel,s.VL_VNDHJ,'Data de referência',true)+
+      metric('Projeção de vendas do dia','—','Em desenvolvimento')+
       metric('Atendimentos do dia',s.IT_CLIHJ,'No mês · '+(s.IT_CLIMES??'—'))+
-      metric('Ticket médio do dia',s.VL_TMEDHJ,'No mês · '+(s.VL_TMEDMES??'—'));
+      metric('Ticket médio do dia',s.VL_TMEDHJ,'No mês · '+(s.VL_TMEDMES??'—'))+
+      metric('Vendas do mês até então',s.VL_VNDMES,'Média diária · '+(s.VL_VNDMED??'—'))+
+      metric('Projeção de vendas do mês','—','Em desenvolvimento')+
+      metric('Comandas em aberto',s.IT_CMDABERTAS,'Valor · '+(s.VL_CMDABERTAS??'—'))+
+      metric('Itens em aberto',s.IT_ITENS,'Comandas abertas no dia · '+(s.IT_CMDAABERTDIA??'—'));
     switch(tab){
       case 0:return sales+hours()+card('Formas de pagamento',paymentSummary(payments(s.ChartFormaPagamento)),4)+
         metric('Recebimentos do dia',s.VL_RECHJ,'No mês · '+(s.VL_RECMES??'—'))+
-        metric('Vendas a prazo',s.VL_PRZMES,'Mês de referência')+
-        metric('Comandas em aberto',s.IT_CMDABERTAS,'Valor · '+(s.VL_CMDABERTAS??'—'))+
-        metric('Itens em aberto',s.IT_ITENS,'Comandas abertas no dia · '+(s.IT_CMDAABERTDIA??'—'));
+        metric('Vendas a prazo',s.VL_PRZMES,'Mês de referência');
       case 1:return daily()+card('Grupos de produtos',breakdown(s.ChartGrupoProduto),4)+hours()+
         future('Comparativo de 28 dias','Evolução das vendas frente ao período anterior.',4)+
         future('Mapa de calor','Vendas por horário e dia da semana nas últimas 10 semanas.',12);
@@ -163,7 +165,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       const menu=[dropdown,list,list?.parentElement,native].find(container=>container?.contains(all)&&findApply(container));
       if(!menu)return;
       const apply=findApply(menu);
-      const choices=[...menu.querySelectorAll('li > a,label')].filter(item=>item!==all&&item!==apply&&
+      const choices=[...(list||menu).querySelectorAll('li > a,label')].filter(item=>item!==all&&item!==apply&&
         !item.contains(all)&&!item.contains(apply)&&!item.matches('a label')&&branchLabel(item)&&
         !!(item.control||item.querySelector('input,.iCheck-helper,.icheckbox_md,[aria-checked],i,.material-icons')||item.closest('li')?.querySelector('input[type=checkbox]')||/[\ue5ca\ue834\ue835]/.test(item.textContent)));
       if(!apply||!choices.length)return;
@@ -174,6 +176,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         if(!native.contains(popup))observer.observe(popup,{subtree:true,childList:true,attributes:true,characterData:true});
       }
       const select=target=>{
+        if(slot.closest('[aria-busy=true]'))return;
         const selected=target?[target]:choices;
         for(const link of selected)if(!branchChecked(link))toggle(link);
         for(const link of choices)if(!selected.includes(link)&&branchChecked(link))toggle(link);
@@ -213,6 +216,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const host=row.parentElement;
     const panel=document.createElement('div');
     panel.className='qdx';
+    panel.hidden=true;
     row.after(panel);
     const page=host.parentElement;
     const date=row.firstElementChild;
@@ -236,13 +240,26 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       });
     };
     let frame,focusSelector;
+    const loading=document.createElement('div');
+    loading.className='dx-loading';
+    loading.setAttribute('role','status');
+    loading.textContent='Atualizando dados…';
     function render(){
       frame=0;
+      if(!original&&s.DashPermissao&&(s.LoadingChart||s.VL_VNDHJ==null)){
+        if(!panel.hidden&&host.classList.contains('qdx-active')){
+          panel.setAttribute('aria-busy','true');
+          if(!loading.isConnected)panel.append(loading);
+        }
+        return;
+      }
+      panel.removeAttribute('aria-busy');
+      loading.remove();
       restore();
       welcome?.classList.remove('dx-hide');
       host.classList.remove('qdx-active');
       panel.hidden=true;
-      if(!s.DashPermissao||s.LoadingChart||s.VL_VNDHJ==null)return;
+      if(!s.DashPermissao)return;
       try{
         const body=original?'':payment===null
           ?`<div class="dx-grid">${view(s)}</div>`
@@ -279,7 +296,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     }
     panel.onclick=e=>{
       const button=e.target.closest('button');
-      if(!button||button.closest('[data-slot]'))return;
+      if(!button||button.closest('[data-slot]')||panel.hasAttribute('aria-busy')&&!button.hasAttribute('data-toggle'))return;
       const {dataset}=button;
       if('toggle' in dataset){original=!original;focusSelector='[data-toggle]';}
       else if('period' in dataset){month=!!Number(dataset.period);focusSelector=`[data-period="${dataset.period}"]`;}
