@@ -107,3 +107,7 @@
 .qdx .dx-channels .dx-client-metrics>div:last-child{text-align:right}
 
 .dx-experimental-view .dx-native-loading{display:none!important}
+
+.qdx .dx-channels strong{display:flex;align-items:center;gap:7px}
+.qdx .dx-channels .dx-client-metrics>div:last-child strong{justify-content:flex-end}
+.qdx .dx-channel-icon{width:.85em;height:.85em;flex:none;color:var(--accent)}
