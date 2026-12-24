@@ -29,11 +29,6 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           <i class="${v<0?'negative':v===high.v?'peak':''}"></i><small>${i%Math.ceil(points.length/7)?'':escape(String(label).replace(/^(\d{2}\/\d{2})\/\d{4}$/, '$1'))}</small></div>`;
       }).join('')}</div></div>`;
   }
-  function breakdown(data){
-    const rows=Object.entries(data||{}).map(([name,s])=>[name,(s.DataY||[]).filter(valid).reduce((sum,v)=>sum+Number(v),0)]).sort((a,b)=>b[1]-a[1]);
-    const max=Math.max(1,...rows.map(r=>Math.abs(r[1])));
-    return rows.length?'<div class="dx-list">'+rows.map(([name,v])=>`<div><span>${escape(name)}</span><b>${money(v)}</b><i style="width:${Math.abs(v)*100/max}%"></i></div>`).join('')+'</div>':empty;
-  }
   const paymentLabels=['Dinheiro','Cartão de débito','Cartão de crédito','Pix','Voucher','Pagamento online'];
   function paymentIndex(label){
     const name=label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
@@ -66,11 +61,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     return {groups};
   }
   const percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
-  function barRow(label,value,total,max,{index,quantity}={}){
+  function barRow(label,value,total,max,{index,quantity,position}={}){
     const share=Number.isFinite(value)&&total>0?percent.format(value/total):'—';
     const width=Number.isFinite(value)?Math.abs(value)*100/max:0;
     const units=quantity?'<small>'+escape(quantity)+'</small>':'';
-    const content='<span class="dx-bar-label">'+escape(label)+' '+units+'</span>'+
+    const content='<span class="dx-bar-label">'+position+'. '+escape(label)+' '+units+'</span>'+
       '<span class="dx-bar-total"><small aria-label="Participação: '+share+'">'+share+'</small><b>'+money(value)+'</b></span>'+
       '<i aria-hidden="true" style="width:'+width+'%"></i>';
     return index===undefined?'<div>'+content+'</div>':'<button type="button" data-payment="'+index+'">'+content+'</button>';
@@ -80,7 +75,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     if(!rows.length)return empty;
     const total=rows.reduce((sum,row)=>sum+row.total,0);
     const max=Math.max(1,...rows.map(row=>Math.abs(row.total)));
-    return '<div class="dx-bar-list">'+rows.map(row=>barRow(row.label,row.total,total,max,{index:row.index})).join('')+'</div>';
+    return '<div class="dx-bar-list">'+rows.map((row,index)=>barRow(row.label,row.total,total,max,{index:row.index,position:index+1})).join('')+'</div>';
   }
   function paymentDetail(group){
     return `<div class="dx-detail">
@@ -99,33 +94,43 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   function ranking(rows,product,total){
     if(!rows?.length)return empty;
-    const values=rows.map(row=>valid(row.VL_TOT)?salesNumber(row.VL_TOT):NaN);
-    const max=Math.max(1,...values.filter(Number.isFinite).map(Math.abs));
-    return '<div class="dx-bar-list">'+rows.map((row,index)=>{
+    const ranked=rows.map(row=>({row,value:valid(row.VL_TOT)?salesNumber(row.VL_TOT):NaN}))
+      .sort((a,b)=>(Number.isFinite(b.value)?b.value:-Infinity)-(Number.isFinite(a.value)?a.value:-Infinity));
+    const max=Math.max(1,...ranked.map(item=>item.value).filter(Number.isFinite).map(Math.abs));
+    return '<div class="dx-bar-list">'+ranked.map(({row,value},index)=>{
       const name=String(row.VC_USR??'—');
       const unit=product?name.match(/\s*[-–—]\s*(UND|KG)\s*$/i):null;
       const label=unit?name.slice(0,unit.index):name;
       const quantity=product&&valid(row.NR_QTDE)
         ?String(row.NR_QTDE)+(unit?(unit[1].toUpperCase()==='UND'?' und.':' kg'):''):'';
-      return barRow(label,values[index],total,max,{quantity});
+      return barRow(label,value,total,max,{quantity,position:index+1});
     }).join('')+'</div>';
   }
+  const rankingLabels=['Produtos','Grupo de produtos','Vendedores'];
   function rankingCard(s){
+    const groups=Object.entries(s.ChartGrupoProduto||{}).flatMap(([name,series])=>{
+      const values=(series?.DataY||[]).filter(valid);
+      return values.length?[{VC_USR:name,VL_TOT:values.reduce((sum,value)=>sum+Number(value),0)}]:[];
+    });
     const total=salesNumber(month?s.VL_VNDMES:s.VL_VNDHJ);
     const switches=(labels,key,selected)=>labels.map((label,i)=>
-      '<button type="button" data-'+key+'="'+i+'" aria-pressed="'+(i===selected)+'">'+label+'</button>').join('');
+      '<button type="button" data-'+key+'="'+i+'" aria-pressed="'+(i===selected)+'"'+
+      (key==='period'&&i===0&&rankSlide===1?' disabled':'')+'>'+label+'</button>').join('');
     return card('Ranking de vendas',
-      '<div class="dx-rank-controls"><div role="group" aria-label="Ranking">'+switches(['Produtos','Vendedores'],'rank',rankSlide)+
+      '<div class="dx-rank-controls"><div role="group" aria-label="Ranking">'+switches(rankingLabels,'rank',rankSlide)+
       '</div><div role="group" aria-label="Período">'+switches(['Dia','Mês'],'period',Number(month))+
       '</div></div><div class="dx-rank-track" tabindex="0" aria-label="Rankings com rolagem horizontal">'+
-      '<div class="dx-rank-slide" tabindex="0" role="region" aria-label="Produtos">'+ranking(month?s.TotalProd:s.TotalProdDia,true,total)+
-      '</div><div class="dx-rank-slide" tabindex="0" role="region" aria-label="Vendedores">'+ranking(month?s.TotalVendedor:s.TotalVendedorDia,false,total)+
-      '</div></div>',4);
+      [
+        ranking(month?s.TotalProd:s.TotalProdDia,true,total),
+        ranking(groups,false,salesNumber(s.VL_VNDMES)),
+        ranking(month?s.TotalVendedor:s.TotalVendedorDia,false,total)
+      ].map((body,index)=>'<div class="dx-rank-slide" tabindex="0" role="region" aria-label="'+rankingLabels[index]+'">'+body+'</div>').join('')+
+      '</div>',4);
   }
   let rankSlide=0;
   let tab=0,month=false,original=false,payment=null,top,dispose;
   function view(s){
-    const hours=()=>card('Vendas por hora',graph(series(s.ChartVendaHora).find(v=>v.Color==='orange')),8);
+    const hours=(width=8)=>card('Vendas por hora',graph(series(s.ChartVendaHora).find(v=>v.Color==='orange')),width);
     const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),8);
     const reference=String(s.RS?.DataRef??'');
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date()).replaceAll('-','');
@@ -140,7 +145,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       metric('Itens em aberto',s.IT_ITENS,'Comandas abertas no dia · '+(s.IT_CMDAABERTDIA??'—'));
     switch(tab){
       case 0:return sales+daily()+card('Formas de pagamento',paymentSummary(payments(s.ChartFormaPagamento)),4)+hours()+rankingCard(s);
-      case 1:return card('Grupos de produtos',breakdown(s.ChartGrupoProduto),4)+hours()+
+      case 1:return hours(12)+
         future('Comparativo de 28 dias','Evolução das vendas frente ao período anterior.',4)+
         future('Mapa de calor','Vendas por horário e dia da semana nas últimas 10 semanas.',12);
       case 2:{
@@ -322,16 +327,26 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         const track=panel.querySelector('.dx-rank-track');
         if(track){
           track.scrollLeft=rankSlide*track.clientWidth;
-          track.addEventListener('scroll',()=>{
+          track.addEventListener('scrollend',()=>{
             if(!track.clientWidth)return;
-            rankSlide=Math.min(1,Math.round(track.scrollLeft/track.clientWidth));
-            panel.querySelectorAll('[data-rank]').forEach(button=>
-              button.setAttribute('aria-pressed',String(Number(button.dataset.rank)===rankSlide)));
+            setRank(Math.round(track.scrollLeft/track.clientWidth));
           });
         }
         if(focusSelector)panel.querySelector(focusSelector)?.focus({preventScroll:true});
         focusSelector=null;
       }catch(error){restore();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');console.error('[Qook Dashboard]',error);}
+    }
+    function setRank(index){
+      rankSlide=index;
+      const day=panel.querySelector('[data-period="0"]');
+      if(day)day.disabled=index===1;
+      if(index===1&&!month){
+        month=true;
+        focusSelector='[data-rank="1"]';
+        schedule();
+      }
+      panel.querySelectorAll('[data-rank]').forEach(button=>
+        button.setAttribute('aria-pressed',String(Number(button.dataset.rank)===index)));
     }
     panel.onclick=e=>{
       const button=e.target.closest('button');
@@ -340,7 +355,13 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       if('toggle' in dataset){original=!original;focusSelector='[data-toggle]';}
       else if('rank' in dataset){
         const track=panel.querySelector('.dx-rank-track');
-        track.scrollTo({left:Number(dataset.rank)*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+        const index=Number(dataset.rank);
+        if(index===1&&!month){
+          setRank(index);
+          return;
+        }
+        setRank(index);
+        track.scrollTo({left:index*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
         return;
       }
       else if('period' in dataset){month=!!Number(dataset.period);focusSelector=`[data-period="${dataset.period}"]`;}
