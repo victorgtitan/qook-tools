@@ -152,10 +152,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       button.onclick=action;
       return button;
     };
-    const toggle=link=>{
-      (link.querySelector('.iCheck-helper,ins,input[type=checkbox],label,.icheckbox_md')||link).click();
-      render();
-    };
+    const toggle=link=>(link.querySelector('.iCheck-helper,ins,input[type=checkbox],label,.icheckbox_md')||link).click();
     function render(){
       const page=native.closest('#page_content')||document;
       const all=[...page.querySelectorAll('a,label')].find(item=>/^todas\s+as\s+filiais$/i.test(branchLabel(item)));
@@ -176,27 +173,25 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         popup.classList.add('dx-native-picker');
         if(!native.contains(popup))observer.observe(popup,{subtree:true,childList:true,attributes:true,characterData:true});
       }
-      const setPressed=(button,on)=>button.setAttribute('aria-pressed',String(on));
-      const every=makeButton('all',()=>{
-        if(!choices.every(branchChecked))toggle(all);
-      });
-      every.textContent='Todos';
-      setPressed(every,choices.every(branchChecked));
-      const none=makeButton('none',()=>{
-        for(const link of choices.filter(branchChecked))toggle(link);
-      });
-      none.textContent='Nenhuma';
-      setPressed(none,choices.every(link=>!branchChecked(link)));
+      const select=target=>{
+        const selected=target?[target]:choices;
+        for(const link of selected)if(!branchChecked(link))toggle(link);
+        for(const link of choices)if(!selected.includes(link)&&branchChecked(link))toggle(link);
+        apply.click();
+        render();
+      };
+      const allSelected=choices.every(branchChecked);
       const branches=choices.map((link,index)=>{
-        const button=makeButton(index,()=>toggle(link));
+        const button=makeButton(index,()=>select(link));
         button.textContent=branchLabel(link);
-        setPressed(button,branchChecked(link));
+        button.setAttribute('aria-pressed',String(!allSelected&&branchChecked(link)));
         return button;
       });
-      const confirm=makeButton('apply',()=>apply.click());
-      confirm.textContent='Aplicar';
-      confirm.className='dx-apply';
-      const desired=[every,none,...branches,confirm];
+      const every=makeButton('all',()=>select(null));
+      every.className='dx-all-branches';
+      every.textContent='Todas';
+      every.setAttribute('aria-pressed',String(allSelected));
+      const desired=[...branches,every];
       for(const child of [...slot.children])if(!desired.includes(child))child.remove();
       desired.forEach((child,index)=>{
         if(slot.children[index]!==child)slot.insertBefore(child,slot.children[index]||null);
