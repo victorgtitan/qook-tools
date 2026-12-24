@@ -7,7 +7,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const valid=n=>n!=null && n!=='' && Number.isFinite(Number(n));
   const money=n=>valid(n)?currency.format(n):'—';
   const escape=v=>String(v??'—').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-  const tabs=['Visão geral','Vendas','Desempenho','Compras e CMC'];
+  const tabs=['Visão geral','Vendas','Compras e CMC'];
   const empty='<p>Sem dados para a seleção atual.</p>';
   const card=(name,body,width=6)=>`<section style="--span:${width}"><h3>${name}</h3>${body}</section>`;
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
@@ -68,17 +68,16 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     }
     return {groups,other,hasOther};
   }
+  const percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
   function paymentSummary({groups,other,hasOther}){
     const rows=groups.map((group,index)=>({...group,index,recorded:group.parts.length>0}));
     if(hasOther)rows.push({label:'Outras formas registradas',total:other,recorded:true});
     const total=rows.reduce((sum,row)=>sum+row.total,0);
     const max=Math.max(1,...rows.map(row=>Math.abs(row.total)));
-    const percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
     rows.sort((a,b)=>Number(b.recorded)-Number(a.recorded)||b.total-a.total);
     return '<div class="dx-payments">'+rows.map(({label,total:value,recorded,index})=>{
       const share=recorded&&total>0?percent.format(value/total):'—';
-      const content=`<span>${label}</span><span class="dx-payment-total"><b>${recorded?money(value):'—'}</b>
-        <small aria-label="Participação: ${share}">${share}</small></span>
+      const content=`<span>${label}</span><span class="dx-payment-total"><small aria-label="Participação: ${share}">${share}</small><b>${recorded?money(value):'—'}</b></span>
         <i style="width:${100*Math.abs(value)/max}%"></i>`;
       return index===undefined?`<div>${content}</div>`:`<button type="button" data-payment="${index}">${content}</button>`;
     }).join('')+'</div>';
@@ -93,15 +92,38 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           `<div><span>${escape(label)}</span><b>${money(value)}</b></div>`).join('')}</details>`).join(''):empty}
       </section></div>`;
   }
-  function ranking(rows,product){
-    if(!rows?.length)return empty;
-    return '<table><thead><tr><th>'+(product?'Produto</th><th>Qtd.':'Vendedor')+'</th><th>Vendas</th></tr></thead><tbody>'+
-      rows.map(r=>`<tr><td>${escape(r.VC_USR)}</td>${product?'<td>'+escape(r.NR_QTDE)+'</td>':''}<td>${money(r.VL_TOT)}</td></tr>`).join('')+'</tbody></table>';
+  function salesNumber(value){
+    if(typeof value==='number')return value;
+    const clean=String(value??'').replace(/[^\d,.-]/g,'');
+    return Number(clean.includes(',')?clean.replace(/\./g,'').replace(',','.'):clean);
   }
+  function ranking(rows,product,total){
+    if(!rows?.length)return empty;
+    return '<table><thead><tr><th>'+(product?'Produto</th><th>Qtd.':'Vendedor')+'</th><th>%</th><th>Vendas</th></tr></thead><tbody>'+
+      rows.map(r=>{
+        const value=salesNumber(r.VL_TOT);
+        const share=valid(r.VL_TOT)&&total>0?percent.format(value/total):'—';
+        return '<tr><td>'+escape(r.VC_USR)+'</td>'+(product?'<td>'+escape(r.NR_QTDE)+'</td>':'')+
+          '<td>'+share+'</td><td>'+(valid(r.VL_TOT)?money(value):'—')+'</td></tr>';
+      }).join('')+'</tbody></table>';
+  }
+  function rankingCard(s){
+    const total=salesNumber(month?s.VL_VNDMES:s.VL_VNDHJ);
+    const switches=(labels,key,selected)=>labels.map((label,i)=>
+      '<button type="button" data-'+key+'="'+i+'" aria-pressed="'+(i===selected)+'">'+label+'</button>').join('');
+    return card('Ranking de vendas',
+      '<div class="dx-rank-controls"><div role="group" aria-label="Ranking">'+switches(['Produtos','Vendedores'],'rank',rankSlide)+
+      '</div><div role="group" aria-label="Período">'+switches(['Dia','Mês'],'period',Number(month))+
+      '</div></div><div class="dx-rank-track" tabindex="0" aria-label="Rankings com rolagem horizontal">'+
+      '<div class="dx-rank-slide" tabindex="0" role="region" aria-label="Produtos">'+ranking(month?s.TotalProd:s.TotalProdDia,true,total)+
+      '</div><div class="dx-rank-slide" tabindex="0" role="region" aria-label="Vendedores">'+ranking(month?s.TotalVendedor:s.TotalVendedorDia,false,total)+
+      '</div></div>',4);
+  }
+  let rankSlide=0;
   let tab=0,month=false,original=false,payment=null,top,dispose;
   function view(s){
     const hours=()=>card('Vendas por hora',graph(series(s.ChartVendaHora).find(v=>v.Color==='orange')),8);
-    const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),12);
+    const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),8);
     const reference=String(s.RS?.DataRef??'');
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date()).replaceAll('-','');
     const dayLabel=!reference||reference===today?'Vendas de hoje até então':'Vendas do dia selecionado';
@@ -114,13 +136,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       metric('Comandas em aberto',s.IT_CMDABERTAS,'Valor · '+(s.VL_CMDABERTAS??'—'))+
       metric('Itens em aberto',s.IT_ITENS,'Comandas abertas no dia · '+(s.IT_CMDAABERTDIA??'—'));
     switch(tab){
-      case 0:return sales+daily()+hours()+card('Formas de pagamento',paymentSummary(payments(s.ChartFormaPagamento)),4);
+      case 0:return sales+daily()+card('Formas de pagamento',paymentSummary(payments(s.ChartFormaPagamento)),4)+hours()+rankingCard(s);
       case 1:return card('Grupos de produtos',breakdown(s.ChartGrupoProduto),4)+hours()+
         future('Comparativo de 28 dias','Evolução das vendas frente ao período anterior.',4)+
         future('Mapa de calor','Vendas por horário e dia da semana nas últimas 10 semanas.',12);
-      case 2:return '<div class="dx-period"><b>Rankings de vendas</b>'+['Dia','Mês'].map((t,i)=>`<button data-period="${i}" aria-pressed="${+month===i}">${t}</button>`).join('')+'</div>'+
-        card('Produtos',ranking(month?s.TotalProd:s.TotalProdDia,true))+card('Vendedores',ranking(month?s.TotalVendedor:s.TotalVendedorDia,false));
-      case 3:{
+      case 2:{
         const data=series(s.ChartCompras);
         const sold=data.find(r=>r.Color==='#7cb342')?.DataY?.[0];
         const bought=data.find(r=>r.Color==='#ffa000')?.DataY?.[0];
@@ -296,6 +316,16 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           host.classList.add('qdx-active');
         }
         panel.hidden=false;
+        const track=panel.querySelector('.dx-rank-track');
+        if(track){
+          track.scrollLeft=rankSlide*track.clientWidth;
+          track.addEventListener('scroll',()=>{
+            if(!track.clientWidth)return;
+            rankSlide=Math.min(1,Math.round(track.scrollLeft/track.clientWidth));
+            panel.querySelectorAll('[data-rank]').forEach(button=>
+              button.setAttribute('aria-pressed',String(Number(button.dataset.rank)===rankSlide)));
+          });
+        }
         if(focusSelector)panel.querySelector(focusSelector)?.focus({preventScroll:true});
         focusSelector=null;
       }catch(error){restore();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');console.error('[Qook Dashboard]',error);}
@@ -305,6 +335,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       if(!button||button.closest('[data-slot]')||panel.hasAttribute('aria-busy')&&!button.hasAttribute('data-toggle'))return;
       const {dataset}=button;
       if('toggle' in dataset){original=!original;focusSelector='[data-toggle]';}
+      else if('rank' in dataset){
+        const track=panel.querySelector('.dx-rank-track');
+        track.scrollTo({left:Number(dataset.rank)*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+        return;
+      }
       else if('period' in dataset){month=!!Number(dataset.period);focusSelector=`[data-period="${dataset.period}"]`;}
       else if('payment' in dataset){payment=Number(dataset.payment);focusSelector='[data-payment-back]';}
       else if('paymentBack' in dataset){focusSelector=`[data-payment="${payment}"]`;payment=null;}
