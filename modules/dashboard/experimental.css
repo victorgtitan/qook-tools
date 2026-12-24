@@ -110,4 +110,4 @@
 
 .qdx .dx-channels strong{display:flex;align-items:center;gap:7px}
 .qdx .dx-channels .dx-client-metrics>div:last-child strong{justify-content:flex-end}
-.qdx .dx-channel-icon{width:.85em;height:.85em;flex:none;color:var(--accent)}
+.qdx .dx-channels strong>.dx-channel-icon{display:block;width:32px;min-width:32px;height:32px;flex:0 0 32px;color:var(--accent)}
