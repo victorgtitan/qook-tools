@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Tools Manager
 // @namespace    qook.cloudfy
-// @version      2.1.0
+// @version      2.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -171,6 +171,14 @@
     anchor.rel = 'noopener noreferrer';
     return anchor;
   }
+  function installerLink(parent, text, path, version, cls) {
+    const url = base + path + '?v=' + encodeURIComponent(version);
+    const anchor = link(parent, text, url, cls);
+    anchor.addEventListener('click', () => {
+      anchor.href = url + '&t=' + Date.now();
+    });
+    return anchor;
+  }
   function selectChannel(id, channel) {
     localStorage.setItem('qook.channel.' + id, channel);
     notice.textContent = 'Canal escolhido: ' + labels[channel] + '. Recarregue a página com F5 quando terminar.';
@@ -219,7 +227,7 @@
         const line = node(details, 'div', labels[channel] + ' ' + tool.channels[channel] + ' · ' + updated(tool, channel) +
           (versions[channel] ? ' · detectada ' + versions[channel].version : '') + ' · ');
         link(line, 'Histórico', 'https://github.com/victorgtitan/qook-tools/commits/main/' + path);
-        if (versions[channel]) link(line, ' Reinstalar', base + path);
+        if (versions[channel]) installerLink(line, ' Reinstalar', path, tool.channels[channel]);
       }
       const state = node(row, 'td', current ? labels[current] + ' ' + version : 'Não detectada');
       if (active.length > 1) node(state, 'small', 'Conflito de canais', 'warn');
@@ -241,8 +249,8 @@
       }
       const detected = versions[wanted];
       if (!detected || newer(available, detected.version)) {
-        const url = base + wanted + '/' + id + '.user.js';
-        const install = link(action, detected ? 'Atualizar agora' : 'Instalar', url, detected ? 'action update' : 'action');
+        const path = wanted + '/' + id + '.user.js';
+        const install = installerLink(action, detected ? 'Atualizar agora' : 'Instalar', path, available, detected ? 'action update' : 'action');
         install.onclick = () => {
           if (wanted !== 'manager') selectChannel(id, wanted);
           notice.textContent = 'Confirme no Tampermonkey e pressione F5 para conferir a versão ativa.';
