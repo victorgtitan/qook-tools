@@ -46,10 +46,20 @@
 .qdx .dx-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .qdx [data-slot]:empty{display:none}
 .qdx [data-slot]>div{width:auto!important;padding:0!important;margin:0!important;float:none!important}
-.qdx [data-slot="date"] .md-card{box-shadow:none;background:white;border:1px solid var(--edge);border-radius:8px}
-.qdx [data-slot="date"] .md-card-content{padding:5px 10px}
-.qdx [data-slot="date"] input{min-width:95px}
-.qdx [data-slot="ai"] :is(button,.md-btn,a[ng-click]){max-width:118px;min-height:52px;white-space:normal;line-height:1.2;text-align:center}
+.qdx .dx-branches{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.qdx .dx-branches:empty,.qdx .dx-native-ai,.qdx [data-slot="branches"]>[hidden]{display:none!important}
+.qdx .dx-branches button,.qdx .dx-ai{white-space:nowrap}
+.qdx .dx-branches button[aria-pressed=true],.qdx .dx-ai,.qdx .dx-ai:hover{background:var(--accent);color:white;border-color:transparent}
+.qdx .dx-ai{min-height:40px}
+.qdx .dx-ai:hover{filter:brightness(.9)}
+.qdx .dx-ai::before{content:'✦';margin-right:7px}
+.qdx .dx-apply{margin-inline-start:4px;border-color:var(--accent);color:var(--accent)}
+.qdx [data-slot="date"] .md-card{box-shadow:none;background:white;border:1px solid var(--edge);border-radius:8px;margin:0}
+.qdx [data-slot="date"] .md-card-content{padding:6px 12px}
+.qdx [data-slot="date"] input{min-width:100px;color:var(--ink);font:650 14px "DM Sans",sans-serif}
+.qdx [data-slot="date"] label{color:var(--dim);font-family:inherit}
+.qdx [data-slot="date"] :is(i,.material-icons){color:var(--accent)}
+.qdx :is(.dx-controls,.dx-branches) button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .qdx .dx-projection{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid currentColor;font-size:12px}
 .qdx .dx-projection span{font-weight:500}
 .qdx .dx-payments button{width:100%;display:grid;grid-template-columns:1fr auto;gap:5px 8px;text-align:left;border:0;padding:8px 5px;color:var(--ink)}
