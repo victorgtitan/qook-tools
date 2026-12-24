@@ -69,11 +69,19 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     return {groups,other,hasOther};
   }
   function paymentSummary({groups,other,hasOther}){
-    const max=Math.max(1,...groups.map(group=>Math.abs(group.total)));
-    return '<div class="dx-payments">'+groups.map(({label,total,parts},index)=>
-      `<button type="button" data-payment="${index}"><span>${label}</span><b>${parts.length?money(total):'—'}</b>
-        <i style="width:${100*Math.abs(total)/max}%"></i></button>`).join('')+'</div>'+
-      (hasOther?`<p class="dx-other">Outras formas registradas · <b>${money(other)}</b></p>`:'');
+    const rows=groups.map((group,index)=>({...group,index,recorded:group.parts.length>0}));
+    if(hasOther)rows.push({label:'Outras formas registradas',total:other,recorded:true});
+    const total=rows.reduce((sum,row)=>sum+row.total,0);
+    const max=Math.max(1,...rows.map(row=>Math.abs(row.total)));
+    const percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
+    rows.sort((a,b)=>Number(b.recorded)-Number(a.recorded)||b.total-a.total);
+    return '<div class="dx-payments">'+rows.map(({label,total:value,recorded,index})=>{
+      const share=recorded&&total>0?percent.format(value/total):'—';
+      const content=`<span>${label}</span><span class="dx-payment-total"><b>${recorded?money(value):'—'}</b>
+        <small aria-label="Participação: ${share}">${share}</small></span>
+        <i style="width:${100*Math.abs(value)/max}%"></i>`;
+      return index===undefined?`<div>${content}</div>`:`<button type="button" data-payment="${index}">${content}</button>`;
+    }).join('')+'</div>';
   }
   function paymentDetail(group){
     return `<div class="dx-detail">
@@ -93,7 +101,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   let tab=0,month=false,original=false,payment=null,top,dispose;
   function view(s){
     const hours=()=>card('Vendas por hora',graph(series(s.ChartVendaHora).find(v=>v.Color==='orange')),8);
-    const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),8);
+    const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),12);
     const reference=String(s.RS?.DataRef??'');
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date()).replaceAll('-','');
     const dayLabel=!reference||reference===today?'Vendas de hoje até então':'Vendas do dia selecionado';
@@ -106,10 +114,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       metric('Comandas em aberto',s.IT_CMDABERTAS,'Valor · '+(s.VL_CMDABERTAS??'—'))+
       metric('Itens em aberto',s.IT_ITENS,'Comandas abertas no dia · '+(s.IT_CMDAABERTDIA??'—'));
     switch(tab){
-      case 0:return sales+hours()+card('Formas de pagamento',paymentSummary(payments(s.ChartFormaPagamento)),4)+
-        metric('Recebimentos do dia',s.VL_RECHJ,'No mês · '+(s.VL_RECMES??'—'))+
-        metric('Vendas a prazo',s.VL_PRZMES,'Mês de referência');
-      case 1:return daily()+card('Grupos de produtos',breakdown(s.ChartGrupoProduto),4)+hours()+
+      case 0:return sales+daily()+hours()+card('Formas de pagamento',paymentSummary(payments(s.ChartFormaPagamento)),4);
+      case 1:return card('Grupos de produtos',breakdown(s.ChartGrupoProduto),4)+hours()+
         future('Comparativo de 28 dias','Evolução das vendas frente ao período anterior.',4)+
         future('Mapa de calor','Vendas por horário e dia da semana nas últimas 10 semanas.',12);
       case 2:return '<div class="dx-period"><b>Rankings de vendas</b>'+['Dia','Mês'].map((t,i)=>`<button data-period="${i}" aria-pressed="${+month===i}">${t}</button>`).join('')+'</div>'+
@@ -307,7 +313,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       schedule();
     };
     function schedule(){if(!frame)frame=requestAnimationFrame(render);}
-    const unwatch=s.$watchGroup(('LoadingChart DashPermissao RS.DataRef BranchName CompanyName VL_VNDHJ VL_RECHJ IT_CLIHJ VL_TMEDHJ VL_VNDMES VL_VNDMED IT_CLIMES VL_TMEDMES VL_PRZMES VL_RECMES IT_CMDABERTAS VL_CMDABERTAS IT_ITENS IT_CMDAABERTDIA ChartVendaHora ChartVendaDiaria ChartFormaPagamento ChartGrupoProduto ChartCompras TotalProd TotalProdDia TotalVendedor TotalVendedorDia').split(' '),schedule);
+    const unwatch=s.$watchGroup(('LoadingChart DashPermissao RS.DataRef BranchName CompanyName VL_VNDHJ IT_CLIHJ VL_TMEDHJ VL_VNDMES VL_VNDMED IT_CLIMES VL_TMEDMES IT_CMDABERTAS VL_CMDABERTAS IT_ITENS IT_CMDAABERTDIA ChartVendaHora ChartVendaDiaria ChartFormaPagamento ChartGrupoProduto ChartCompras TotalProd TotalProdDia TotalVendedor TotalVendedorDia').split(' '),schedule);
     schedule();
     return ()=>{unwatch();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
   }
