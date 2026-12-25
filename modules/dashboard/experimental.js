@@ -506,7 +506,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       if(!s.DashPermissao)return;
       try{
         const body=original?'':payment===null
-          ?`<div class="dx-grid">${view(s)}</div>`
+          ?`<div class="dx-grid${tab===0?' dx-overview':''}">${view(s)}</div>`
           :paymentDetail(payments(s.ChartFormaPagamento).groups[payment]);
         panel.innerHTML=`<header><div><small>Qook Dashboard · Experimental</small><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
           <div class="dx-controls">${original?'':'<div data-slot="date"></div><div data-slot="ai"></div>'}
