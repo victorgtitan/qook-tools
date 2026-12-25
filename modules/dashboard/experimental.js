@@ -25,20 +25,87 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const step=10**(Math.floor(Math.log10(maximum))-1);
     return Math.ceil(maximum/step)*step;
   }
-  function graph(s){
-    const points=(s?.DataY||[]).map((v,i)=>({v,label:s.DataX?.[i]})).filter(p=>valid(p.v));
-    if(!points.length)return empty;
-    const high=points.reduce((a,b)=>+a.v>=+b.v?a:b);
-    const maximum=Math.max(1,...points.map(p=>Math.abs(p.v)));
+  function chartValues(series){
+    const values=new Map();
+    (series?.DataY||[]).forEach((value,index)=>{
+      const label=String(series.DataX?.[index]??'').trim();
+      const match=label.match(/^(\d{1,2})(?:[:/]\d{2}(?::\d{2}|\/\d{4})?|h)?$/i);
+      const iso=label.match(/^\d{4}-\d{2}-(\d{2})$/);
+      if((match||iso)&&valid(value))values.set(Number((match||iso)[1]),Number(value));
+    });
+    return values;
+  }
+  function annualSeries(data){
+    return Object.entries(data||{}).find(([key,item])=>
+      item?.DataY&&/media|mean|annual|anual/i.test(
+        [key,item.Label,item.Name,item.Title,item.Legend,item.Descricao].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'')))?.[1];
+  }
+  function dashboardDate(s){
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date());
+    const reference=String(s.RS?.DataRef??'').trim()
+      .replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3-$2-$1')
+      .replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3')
+      .replace(/^(\d{4}-\d{2}-\d{2})T.*$/,'$1');
+    return /^\d{4}-\d{2}-\d{2}$/.test(reference)?reference:today;
+  }
+  function chartPoints(s,mode,result){
+    const reference=dashboardDate(s), dateDay=Number(reference.slice(-2));
+    const nativeHours=series(s.ChartVendaHora);
+    const avgHour=annualSeries(s.ChartVendaHora)||
+      (nativeHours.length===2?nativeHours.find(v=>v.Color!=='orange'):null);
+    const nativeAnnual=chartValues(avgHour), hourly=result?.hourly;
+    const hourlyMean=Array.from({length:24},(_,i)=>
+      hourly?.annual?.[i]==null?nativeAnnual.get((i+5)%24)??null:hourly.annual[i]/100);
+    if(mode==='hour'){
+      const native=chartValues(nativeHours.find(v=>v.Color==='orange'));
+      return Array.from({length:24},(_,i)=>{
+        const hour=(i+5)%24;
+        return {label:String(hour).padStart(2,'0')+'h',
+          actual:hourly?.actual?hourly.actual[i]/100:native.get(hour)??null,
+          forecast:hourly?.forecast?.[i]==null?null:hourly.forecast[i]/100,
+          annual:hourlyMean[i]};
+      });
+    }
+    const native=chartValues(series(s.ChartVendaDiaria)[0]);
+    const annualDay=chartValues(annualSeries(s.ChartVendaDiaria));
+    const knownMeans=hourlyMean.filter(Number.isFinite);
+    const dailyMean=knownMeans.length?knownMeans.reduce((sum,value)=>sum+value,0):null;
+    const monthly=result?.daily, date=new Date(reference+'T12:00:00Z');
+    const last=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+    return Array.from({length:last},(_,i)=>{
+      const day=i+1, forecast=day===dateDay?monthly?.today:monthly?.forecast?.[day-dateDay-1];
+      return {label:String(day).padStart(2,'0'),
+        actual:day<=dateDay?(monthly?.actual?monthly.actual[i]/100:native.get(day)??null):null,
+        forecast:forecast==null?null:forecast/100,
+        annual:annualDay.get(day)??dailyMean};
+    });
+  }
+  function graph(points,mode,period){
+    const hasForecast=points.some(p=>p.forecast!=null);
+    const hasAnnual=points.some(p=>p.annual!=null);
+    const high=points.reduce((a,b)=>b.actual!=null&&(!a||b.actual>a.actual)?b:a,null);
+    const maximum=Math.max(1,...points.map(p=>Math.max(Math.abs(p.actual??0)+(p.forecast??0),p.annual??0)));
     const scale=chartCeiling(maximum);
-    const interval=scale/4;
-    const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(interval*i)}</span>`).join('');
-    return `<p>Pico de vendas · <b>${escape(high.label)} · ${money(high.v)}</b></p>
-      <div class="dx-chart"><div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({v,label},i)=>{
-        const tip=escape(label)+' · '+money(v);
-        return `<div tabindex="0" aria-label="${tip}" data-tip="${tip}" style="--height:${100*Math.abs(v)/scale}%;--shift:${i<points.length/3?'0%':i>=points.length*2/3?'-100%':'-50%'}">
-          <i class="${v<0?'negative':v===high.v?'peak':''}"></i><small>${i%Math.ceil(points.length/7)?'':escape(String(label).replace(/^(\d{2}\/\d{2})\/\d{4}$/, '$1'))}</small></div>`;
-      }).join('')}</div></div>`;
+    const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(scale*i/4)}</span>`).join('');
+    const path=points.map((p,i)=>p.annual==null?'':`${i&&points[i-1].annual!=null?'L':'M'}${i+.5},${100-p.annual*100/scale}`).join(' ');
+    const averageLabel=mode==='day'?'Média diária do ano':'Média do ano';
+    return '<div class="dx-chart-meta">'+
+      (high?`<p>Pico de vendas · <b>${high.label} · ${money(high.actual)}</b></p>`:'<p>Sem vendas registradas para a seleção.</p>')+
+      '<div class="dx-chart-legend"><span>Realizado</span>'+
+      (hasForecast?`<span class="dx-key-forecast"${period?' title="'+escape(period)+'"':''}>Previsto</span>`:'')+
+      (hasAnnual?'<span class="dx-key-annual">'+averageLabel+'</span>':'')+
+      '</div></div>'+
+      `<div class="dx-chart-window"><div class="dx-chart" style="--slots:${points.length}">
+      <div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({actual,forecast,annual,label},i)=>{
+        const tip=[label,actual==null?'':'Realizado: '+money(actual),
+          forecast==null?'':'Previsto: '+money(forecast),annual==null?'':averageLabel+': '+money(annual)].filter(Boolean).join(' · ');
+        const actualHeight=100*Math.abs(actual??0)/scale, forecastHeight=100*(forecast??0)/scale;
+        return `<div tabindex="0" aria-label="${tip}" data-tip="${tip}" style="--shift:${i<points.length/3?'0%':i>=points.length*2/3?'-100%':'-50%'}">
+          <i class="dx-realized${actual<0?' negative':high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
+          ${forecastHeight>0?`<i class="dx-forecast-bar" style="bottom:${actualHeight}%;height:${forecastHeight}%"></i>`:''}
+          <small>${label}</small></div>`;
+      }).join('')}${hasAnnual?`<svg class="dx-annual-line" viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" vector-effect="non-scaling-stroke"/></svg>`:''}
+      </div></div></div>`;
   }
   const paymentLabels=['Dinheiro','Cartão de débito','Cartão de crédito','Pix','Voucher','Pagamento online'];
   function paymentIndex(label){
@@ -173,8 +240,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     </article>`;
   }
   function view(s){
-    const hours=(width=8)=>card('Vendas por hora',graph(series(s.ChartVendaHora).find(v=>v.Color==='orange')),width);
-    const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),8);
+    const hours=(width=8)=>card('Vendas por hora','<div data-sales-chart="hour"></div>',width);
+    const daily=()=>card('Vendas por dia','<div data-sales-chart="day"></div>',8);
     const reference=String(s.RS?.DataRef??'').trim()
       .replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3$2$1')
       .replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/,'$1$2$3');
@@ -330,6 +397,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const paintForecast=(result=forecastValue,status=forecastStatus)=>{
       forecastValue=result;
       forecastStatus=status;
+      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date());
+      for(const chart of panel.querySelectorAll('[data-sales-chart]')){
+        const mode=chart.dataset.salesChart;
+        const projection=dashboardDate(s)===today?result:null;
+        chart.innerHTML=graph(chartPoints(s,mode,projection),mode,projection?.period);
+      }
       for(const card of panel.querySelectorAll('[data-forecast]')){
         const value=result?.[card.dataset.forecast];
         card.querySelector('strong').textContent=value==null?'—':money(value/100);

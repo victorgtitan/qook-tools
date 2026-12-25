@@ -31,8 +31,8 @@ const experimentalForecast=(()=>{
     return null;
   }
 
-  function forecastDay(actual,base,cut,sales,fraction=0){
-    let remaining=0;
+  function hourForecast(actual,base,cut,fraction=0){
+    const remaining=Array(24).fill(0);
     for(const [start,end] of [[0,11],[11,24]]){
       if(cut>=end)continue;
       const done=Math.max(start,cut);
@@ -46,22 +46,33 @@ const experimentalForecast=(()=>{
       const factor=Math.max(0,1+weight*(pace-1));
       for(let i=done;i<end;i++){
         const estimate=base[i]*factor;
-        remaining+=partial&&i===cut?estimate*(1-fraction):Math.max(0,estimate-actual[i]);
+        remaining[i]=partial&&i===cut?estimate*(1-fraction):Math.max(0,estimate-actual[i]);
       }
     }
-    return sales+Math.round(remaining);
+    let cumulative=0,rounded=0;
+    return remaining.map(value=>{
+      cumulative+=value;
+      const next=Math.round(cumulative), difference=next-rounded;
+      rounded=next;
+      return difference;
+    });
+  }
+  function forecastDay(actual,base,cut,sales,fraction=0,remaining=hourForecast(actual,base,cut,fraction)){
+    return sales+sum(remaining);
   }
 
-  function forecastMonth(days,covered,today,live,day){
-    if(day==null)return null;
+  function futureDates(days,covered,today){
     const nextMonth=shift(today.slice(0,7)+'-01',32).slice(0,7)+'-01';
-    let amount=live.month-live.sales+day;
+    const amounts=[];
     for(let date=shift(today,1);date<nextMonth;date=shift(date,1)){
       const expected=baseline(days,covered,date,today);
-      if(!expected)return null;
-      amount+=Math.round(sum(expected));
+      amounts.push(expected?Math.round(sum(expected)):null);
     }
-    return amount;
+    return amounts;
+  }
+  function forecastMonth(days,covered,today,live,day,amounts=futureDates(days,covered,today)){
+    if(day==null||amounts.some(value=>value===null))return null;
+    return live.month-live.sales+day+amounts.reduce((amount,value)=>amount+value,0);
   }
 
   function decode(response){
@@ -72,7 +83,7 @@ const experimentalForecast=(()=>{
     return rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key.toLowerCase(),value])));
   }
 
-  function liveSeries(rows,code){
+  function liveSeries(rows,code,date){
     const selected=rows.filter(row=>Number(row.tp_reg)===12&&Number(row.nr_qtvend)===1);
     if(selected.length!==1||String(selected[0].it_camera)!==code)throw Error('Filial diferente');
     if(rows.some(row=>row.cd_erro!=null&&Number(row.cd_erro)!==0))throw Error('Consulta de vendas inválida');
@@ -80,15 +91,44 @@ const experimentalForecast=(()=>{
     const sales=Math.round(numeric(summaries[0]?.vl_vndhj)*100);
     const month=Math.round(numeric(summaries[0]?.vl_vndmes)*100);
     if(summaries.length!==1||!Number.isFinite(sales)||!Number.isFinite(month))throw Error('Resumo indisponível');
-    const actual=Array(24).fill(0), seen=new Set();
+    const actual=Array(24).fill(0), annual=Array(24).fill(null), seen=new Set();
     for(const row of rows.filter(row=>Number(row.tp_reg)===9)){
       const hour=numeric(row.dt_movto), value=numeric(row.vl_vndhj);
       if(!Number.isInteger(hour)||hour<0||hour>=24||!Number.isFinite(value)||seen.has(hour))throw Error('Série horária inválida');
       seen.add(hour);
-      actual[hourIndex(hour)]=Math.round(value*100);
+      const index=hourIndex(hour),mean=numeric(row.vl_vndmes);
+      actual[index]=Math.round(value*100);
+      annual[index]=Number.isFinite(mean)?Math.round(mean*100):null;
     }
     if(Math.abs(sum(actual)-sales)>=5)throw Error('Série horária incompleta');
-    return {actual,sales,month};
+    const delta=sales-sum(actual);
+    if(delta){
+      const last=actual.findLastIndex(value=>value!==0);
+      actual[last<0?0:last]+=delta;
+    }
+    let daily=null;
+    if(date){
+      const count=Number(date.slice(-2)), values=Array(count).fill(null);
+      let complete=true;
+      for(const row of rows.filter(row=>Number(row.tp_reg)===7)){
+        const day=numeric(row.dt_movto), value=numeric(row.vl_totvend);
+        if(!Number.isInteger(day)||day<1||day>count||!Number.isFinite(value)||values[day-1]!==null){
+          complete=false;
+          break;
+        }
+        values[day-1]=Math.round(value*100);
+      }
+      if(complete&&Math.abs(sum(values)-month)<5&&Math.abs((values.at(-1)??0)-sales)<5){
+        values[count-1]=sales;
+        const rounding=month-sum(values);
+        if(rounding&&count>1){
+          const prior=values.slice(0,-1).findLastIndex(value=>value!==null);
+          values[prior<0?0:prior]=(values[prior<0?0:prior]??0)+rounding;
+        }
+        if(sum(values)===month)daily=values;
+      }
+    }
+    return {actual,annual,daily,sales,month};
   }
 
   // Lê o diretório ZIP e os XMLs necessários, sem executar fórmulas.
@@ -280,11 +320,11 @@ const experimentalForecast=(()=>{
       if(!history||!notify()||signal.aborted)return;
       const covered=new Set(history.covered), times=[];
       let day=0,month=0;
+      const charts=[];
       let dayComplete=true,monthComplete=true;
       for(const branch of wanted){
         if(!notify()||signal.aborted)return;
         const days=history.days[branch.code]??{}, base=baseline(days,covered,today,today);
-        if(!base){dayComplete=false;monthComplete=false;continue;}
         const when=new Date();
         if(dateFormat.format(when)!==today)return null;
         const [hour,minute,second]=clockFormat.format(when).split(':').map(Number);
@@ -293,15 +333,19 @@ const experimentalForecast=(()=>{
         let sample=liveCache.get(cacheKey);
         if(!sample){
           const rows=await query('site/Home/QueryGetChartsInfo',{DT_MOVTO:Number(today.replaceAll('-','')),CONSO:branch.code});
-          sample={live:liveSeries(rows,branch.code),fraction:(minute*60+second)/3600};
+          sample={live:liveSeries(rows,branch.code,today),fraction:(minute*60+second)/3600};
           if(liveCache.size>=32)liveCache.delete(liveCache.keys().next().value);
           liveCache.set(cacheKey,sample);
         }
         const {live,fraction}=sample;
         times.push({elapsed:cut*60+minute,label:[hour,minute].map(value=>String(value).padStart(2,'0')).join(':')});
-        const prediction=forecastDay(live.actual,base,cut,live.sales,fraction);
-        const monthly=forecastMonth(days,covered,today,live,prediction);
-        day+=prediction;
+        const hourly=base?hourForecast(live.actual,base,cut,fraction):null;
+        const prediction=hourly?forecastDay(live.actual,base,cut,live.sales,fraction,hourly):null;
+        const future=futureDates(days,covered,today);
+        const monthly=forecastMonth(days,covered,today,live,prediction,future);
+        charts.push({live,hourly,future});
+        if(prediction==null)dayComplete=false;
+        else day+=prediction;
         if(monthly==null)monthComplete=false;
         else month+=monthly;
       }
@@ -310,7 +354,20 @@ const experimentalForecast=(()=>{
       const period=firstTime?.label===lastTime?.label
         ?firstTime&&elapsedLabel(firstTime)+' decorridas · até '+firstTime.label
         :elapsedLabel(firstTime)+'–'+elapsedLabel(lastTime)+' decorridas';
-      return {day:dayComplete?day:null,month:monthComplete?month:null,period};
+      const combine=values=>{
+        if(values.some(value=>!value))return null;
+        return values[0].map((_,i)=>{
+          const cells=values.map(value=>value[i]);
+          return cells.some(value=>value==null)?null:cells.reduce((a,b)=>a+b,0);
+        });
+      };
+      const daily=combine(charts.map(chart=>chart.live.daily?.map(value=>value??0)));
+      return {day:dayComplete?day:null,month:monthComplete?month:null,period,
+        hourly:{actual:combine(charts.map(chart=>chart.live.actual)),
+          forecast:combine(charts.map(chart=>chart.hourly)),annual:combine(charts.map(chart=>chart.live.annual))},
+        daily:{actual:daily,forecast:combine(charts.map(chart=>chart.future)),
+          today:dayComplete?day-charts.reduce((total,chart)=>total+chart.live.sales,0):null}
+      };
     }
 
     function refresh(reference,labels,revision,snapshot){
