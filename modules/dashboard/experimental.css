@@ -80,11 +80,11 @@
 .qdx .dx-detail details[open] summary span:before{transform:rotate(90deg)}
 .qdx .dx-detail details>div{padding-left:32px}
 
-.qdx .dx-grid{--metric-inline:20px;--metric-block:14px}
+.qdx .dx-grid{--metric-inline:20px;--metric-block:10px}
 .qdx .dx-grid>article{padding:var(--metric-block) var(--metric-inline)}
-.qdx .dx-metric-head{display:flex;align-items:center;min-height:27px;line-height:1.35}
+.qdx .dx-metric-head{display:flex;align-items:center;min-height:21px;line-height:1.25}
 @container (max-width:540px){.qdx .dx-grid{--metric-inline:14px}}
-.qdx .dx-grid>article strong{display:flex;align-items:center;min-height:32px;margin:5px 0 6px;font-size:clamp(19px,1.65cqi,28px)}
+.qdx .dx-grid>article strong{display:flex;align-items:center;min-height:30px;margin:3px 0 0;font-size:clamp(19px,1.65cqi,28px)}
 .qdx[aria-busy=true]{position:relative}
 .qdx[aria-busy=true] :is(.dx-grid,.dx-detail){opacity:.5;pointer-events:none}
 .qdx[aria-busy=true] .dx-branches{opacity:.65}
@@ -98,9 +98,6 @@
 
 .qdx .dx-rank-controls button:disabled{background:#f1f3f5;color:#737b84;cursor:default}
 
-.qdx .dx-clients-head,.qdx .dx-clients-head>div{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.qdx .dx-clients-head{justify-content:space-between}
-.qdx .dx-clients-head button{padding:5px 8px;font-size:12px}
 .qdx .dx-client-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .qdx .dx-grid>article.dx-cmc{padding:0}
 .qdx .dx-cmc button{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:var(--metric-block) var(--metric-inline);background:transparent;border:0;border-radius:inherit}
@@ -121,10 +118,7 @@
 .qdx .dx-channels .dx-channel-icon :is([fill="none"],g[fill="none"]>*){fill:none!important}
 .qdx .dx-channel-label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-.qdx .dx-projection-values{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
-.qdx .dx-grid>article .dx-projection-change strong{font-size:clamp(17px,1.4cqi,24px)}
-.qdx .dx-projection-change small,.qdx .dx-projection-progress small{white-space:nowrap}
-.qdx .dx-projection-progress{display:flex;align-items:center;gap:8px;margin-top:6px}
+.qdx .dx-projection-progress{display:flex;align-items:center;gap:8px;margin-top:4px}
 .qdx .dx-projection-progress progress{flex:1;min-width:0}
 .qdx .dx-projection-progress[hidden]{display:none}
 .qdx .dx-projection-progress progress{width:100%;height:5px;border:0;appearance:none;border-radius:6px;background:var(--edge);accent-color:var(--accent)}
@@ -161,9 +155,16 @@
 
 .qdx .dx-chart-month{font-size:.84em;color:var(--dim);font-weight:650}
 .qdx .dx-chart-tooltip>b small{font-size:.72em;font-weight:650;color:var(--dim)}
-.qdx .dx-cmc-values{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;width:100%}
-.qdx .dx-grid>article.dx-cmc .dx-cmc-values>span strong{font-size:clamp(17px,1.4cqi,24px)}
-.qdx .dx-cmc button>progress{width:100%;height:6px;margin-top:7px;border:0;appearance:none;border-radius:8px;background:var(--edge);accent-color:var(--accent)}
+.qdx .dx-cmc button>progress{width:100%;height:5px;margin-top:6px;border:0;appearance:none;border-radius:8px;background:var(--edge);accent-color:var(--accent)}
 .qdx .dx-cmc progress::-webkit-progress-bar{background:var(--edge);border-radius:8px}
 .qdx .dx-cmc progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
 .qdx .dx-cmc progress::-moz-progress-bar{background:var(--accent);border-radius:8px}
+
+.qdx .dx-metric-pair{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:10px}
+.qdx .dx-metric-pair .dx-metric-secondary{justify-content:flex-end;text-align:right}
+.qdx .dx-grid>article .dx-metric-pair strong.dx-metric-secondary{font-size:clamp(16px,1.4cqi,24px)}
+.qdx .dx-clients .dx-metric-head:first-child,.qdx .dx-forecast-head{gap:4px 8px;flex-wrap:wrap}
+.qdx .dx-forecast-head{justify-content:space-between}
+.qdx .dx-forecast-head small{font-size:11px;color:var(--dim);text-align:right}
+.qdx .dx-clients-period{display:inline-flex;gap:4px}
+.qdx .dx-clients-period button{padding:3px 6px;font-size:11px}
