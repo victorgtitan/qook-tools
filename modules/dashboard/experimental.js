@@ -11,6 +11,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const empty='<p>Sem dados para a seleção atual.</p>';
   const card=(name,body,width=6)=>`<section style="--span:${width}"><h3>${name}</h3>${body}</section>`;
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
+  const projectionDifference=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
+  const actualMetric=(title,value,period,main=false)=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">
+    <div class="dx-metric-head">${title}</div><strong>${escape(value)}</strong>
+    <div class="dx-projection-progress" hidden><progress max="100" aria-label="Avanço da projeção"></progress><small></small></div>
+  </article>`;
   const metric=(name,value,note,main=false)=>`<article${main?' class="dx-main"':''}><div class="dx-metric-head">${name}</div><strong>${escape(value)}</strong>${note?`<small>${escape(note)}</small>`:''}</article>`;
   const series=data=>Object.values(data||{}).filter(s=>s?.Tipo==='bar');
   function chartCeiling(maximum){
@@ -175,12 +180,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const dayLabel=isToday?'Vendas de hoje até então':'Vendas da data de referência';
     const monthLabel=isToday?'Vendas do mês até então':'Vendas do mês até a data de referência';
     const paymentGroups=payments(s.ChartFormaPagamento);
-    const sales=metric(dayLabel,s.VL_VNDHJ,'',true)+
+    const sales=actualMetric(dayLabel,s.VL_VNDHJ,'day',true)+
       '<article data-forecast="day"><div class="dx-metric-head">Projeção de vendas do dia</div><strong>—</strong><small></small></article>'+
       clientsCard(s)+
       `<article class="dx-cmc"><button type="button" data-cmc><span class="dx-metric-head">CMC</span>
         <strong>${purchaseRatio(s.ChartCompras).ratio}</strong><small>Compras ÷ vendas · mês</small></button></article>`+
-      metric(monthLabel,s.VL_VNDMES,'Média diária · '+(s.VL_VNDMED??'—'))+
+      actualMetric(monthLabel,s.VL_VNDMES,'month')+
       '<article data-forecast="month"><div class="dx-metric-head">Projeção de vendas do mês</div><strong>—</strong><small></small></article>'+
       `<article><div class="dx-metric-head">Salão nesse momento</div>
         <div class="dx-client-metrics">
@@ -317,6 +322,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       });
     };
     let frame,focusSelector,forecastValue=null,forecastStatus='Calculando…';
+    let projectionRevision=0,projectionSnapshot='',wasLoading=false;
     let branchLabels=controls.some(control=>control.slot==='branches')?null:[];
     const paintForecast=(result=forecastValue,status=forecastStatus)=>{
       forecastValue=result;
@@ -324,7 +330,22 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       for(const card of panel.querySelectorAll('[data-forecast]')){
         const value=result?.[card.dataset.forecast];
         card.querySelector('strong').textContent=value==null?'—':money(value/100);
-        card.querySelector('small').textContent=value==null?status:'Estimativa por turno';
+        card.querySelector('small').textContent=value==null?status:
+          (result.period?(card.dataset.forecast==='month'?'Hoje: ':'')+result.period:'Estimativa por turno');
+      }
+      for(const card of panel.querySelectorAll('[data-projection-progress]')){
+        const period=card.dataset.projectionProgress;
+        const projected=result?.[period];
+        const raw=period==='day'?s.VL_VNDHJ:s.VL_VNDMES;
+        const actual=raw==null||String(raw).trim()===''?NaN:salesNumber(raw)*100;
+        const content=card.querySelector('.dx-projection-progress');
+        content.hidden=!(Number.isFinite(actual)&&projected>0);
+        if(content.hidden)continue;
+        const ratio=actual/projected;
+        const bar=content.querySelector('progress');
+        bar.value=Math.min(100,Math.max(0,ratio*100));
+        bar.setAttribute('aria-valuetext',percent.format(ratio)+' da projeção');
+        content.querySelector('small').textContent=projectionDifference.format(ratio-1)+' vs. projeção';
       }
     };
     const forecast=experimentalForecast.create(signal,paintForecast);
@@ -335,9 +356,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         paintForecast(null,'Selecione uma filial');
         return;
       }
-      forecast.refresh(s.RS?.DataRef,branchLabels,s.VL_VNDHJ);
+      forecast.refresh(s.RS?.DataRef,branchLabels,projectionRevision,projectionSnapshot);
     };
-    const forecastTimer=setInterval(refreshForecast,5000);
     const loading=document.createElement('div');
     loading.className='dx-loading';
     loading.setAttribute('role','status');
@@ -448,9 +468,19 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       schedule();
     };
     function schedule(){if(!frame)frame=requestAnimationFrame(render);}
-    const unwatch=s.$watchGroup(('LoadingChart DashPermissao RS.DataRef BranchName CompanyName VL_VNDHJ IT_CLIHJ VL_TMEDHJ VL_VNDMES VL_VNDMED IT_CLIMES VL_TMEDMES IT_CMDABERTAS VL_CMDABERTAS ChartVendaHora ChartVendaDiaria ChartFormaPagamento ChartGrupoProduto ChartCompras TotalProd TotalProdDia TotalVendedor TotalVendedorDia').split(' '),schedule);
+    const unwatch=s.$watchGroup(('LoadingChart DashPermissao RS.DataRef BranchName CompanyName VL_VNDHJ IT_CLIHJ VL_TMEDHJ VL_VNDMES VL_VNDMED IT_CLIMES VL_TMEDMES IT_CMDABERTAS VL_CMDABERTAS ChartVendaHora ChartVendaDiaria ChartFormaPagamento ChartGrupoProduto ChartCompras TotalProd TotalProdDia TotalVendedor TotalVendedorDia').split(' '),()=>{
+      if(s.LoadingChart)wasLoading=true;
+      else{
+        const hourly=series(s.ChartVendaHora).find(item=>item.Color==='orange');
+        const snapshot=JSON.stringify([s.RS?.DataRef,s.BranchName,s.CompanyName,s.VL_VNDHJ,s.VL_VNDMES,hourly?.DataX,hourly?.DataY]);
+        if(wasLoading||snapshot!==projectionSnapshot)projectionRevision++;
+        wasLoading=false;
+        projectionSnapshot=snapshot;
+      }
+      schedule();
+    });
     schedule();
-    return ()=>{unwatch();clearInterval(forecastTimer);forecast.invalidate();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
+    return ()=>{unwatch();forecast.invalidate();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
   }
   let nativeRoot,nativeObserver;
   function syncNativeLoading(){
