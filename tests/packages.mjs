@@ -192,7 +192,7 @@ console.log('Financeiro, parâmetros, agrupadores e tolerância após taxa OK');
 
 // Projeções do Experimental mantêm o ritmo restrito ao próprio turno.
 const forecastSource=read('modules/dashboard/experimental-forecast.js')
-  .replace('return {create};','return {baseline,forecastDay,forecastMonth,liveSeries};');
+  .replace('return {create};','return {baseline,forecastDay,forecastMonth,liveSeries,hourForecast,futureDates};');
 const forecast=new Function(forecastSource+'\nreturn experimentalForecast;')();
 const forecastBase=Array(24).fill(0),forecastActual=Array(24).fill(0);
 forecastBase[6]=1000;forecastBase[7]=1000;forecastBase[14]=2000;
@@ -216,3 +216,17 @@ const partialBase=Array(24).fill(0),partialActual=Array(24).fill(0);
 partialBase[11]=1200;partialBase[12]=1200;partialActual[11]=400;
 assert.equal(forecast.forecastDay(partialActual,partialBase,11,400,5/60),2988);
 assert.equal(forecast.forecastDay(partialActual,partialBase,11,400,0),2400);
+
+const hourlyBars=forecast.hourForecast(partialActual,partialBase,11,5/60);
+assert.equal(hourlyBars.reduce((a,b)=>a+b,0)+400,2988);
+assert.equal(hourlyBars[10],0);
+assert.equal(hourlyBars[11],1238);
+const dated=forecast.liveSeries([
+  {tp_reg:12,nr_qtvend:1,it_camera:'1'},
+  {tp_reg:8,vl_vndhj:15,vl_vndmes:100},
+  {tp_reg:9,dt_movto:11,vl_vndhj:15,vl_vndmes:25},
+  {tp_reg:7,dt_movto:1,vl_totvend:85},
+  {tp_reg:7,dt_movto:2,vl_totvend:15}
+],'1','2026-12-02');
+assert.deepEqual(dated.daily,[8500,1500]);
+assert.equal(dated.annual[6],2500);
