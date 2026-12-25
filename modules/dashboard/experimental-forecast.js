@@ -1,7 +1,7 @@
 // Histórico por movimento, sem persistir o XLSX nem dados de clientes.
 const experimentalForecast=(()=>{
   const dateFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'});
-  const hourFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Belem',hour:'2-digit',hourCycle:'h23'});
+  const clockFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Belem',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
   const dateKey=(value)=>String(value??'').trim()
     .replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3-$2-$1')
     .replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3')
@@ -31,18 +31,23 @@ const experimentalForecast=(()=>{
     return null;
   }
 
-  function forecastDay(actual,base,cut,sales){
+  function forecastDay(actual,base,cut,sales,fraction=0){
     let remaining=0;
     for(const [start,end] of [[0,11],[11,24]]){
       if(cut>=end)continue;
       const done=Math.max(start,cut);
       const expected=sum(base,start,end);
       if(expected<=0)continue;
-      const expectedDone=sum(base,start,done);
-      const pace=expectedDone>0?sum(actual,start,done)/expectedDone:1;
+      const partial=cut>=start&&fraction>0;
+      const expectedDone=sum(base,start,done)+(partial?base[cut]*fraction:0);
+      const observed=sum(actual,start,done)+(partial?actual[cut]:0);
+      const pace=expectedDone>0?observed/expectedDone:1;
       const weight=Math.max(0,Math.min(1,expectedDone/expected));
       const factor=Math.max(0,1+weight*(pace-1));
-      for(let i=done;i<end;i++)remaining+=Math.max(0,base[i]*factor-actual[i]);
+      for(let i=done;i<end;i++){
+        const estimate=base[i]*factor;
+        remaining+=partial&&i===cut?estimate*(1-fraction):Math.max(0,estimate-actual[i]);
+      }
     }
     return sales+Math.round(remaining);
   }
@@ -209,18 +214,25 @@ const experimentalForecast=(()=>{
 
   const memory=new Map();
   function create(signal,paint){
-    let pending, requested='', token=0, retryAt=0;
-    function invalidate(){requested='';retryAt=0;token++;}
-    async function run(today,labels,notify){
+    let pending=false,requested='',token=0,queued=null,companyBranches;
+    const liveCache=new Map();
+    function invalidate(){requested='';queued=null;token++;}
+    async function run(today,labels,snapshot,notify){
       const injector=window.angular?.element(document.body).injector();
       const user=injector?.get('FacAppParameter').getUser();
       const company=user?.CompanyBranch?.CompanyNumber, current=user?.CompanyBranch?.BranchNumber;
       if(company==null||user.UserNr==null||current==null)throw Error('Sessão indisponível');
       const api=injector.get('FacNodeHttp');
       const query=(path,parameters)=>api.Post('QueryApi',{Query:path,QueryParameter:parameters},false,undefined,20000).then(decode);
-      const branches=(await query('site/Corp/QueryGetFilial',{Transacao:'H02SF0104D'}))
-        .map(row=>({code:String(row.ad002_nr_filial??''),label:String(row.ad002_vc_filial??'').trim()}))
-        .filter(branch=>/^\d+$/.test(branch.code)&&branch.label);
+      const companyKey=user.UserNr+'/'+company+'/'+today;
+      if(companyBranches?.key!==companyKey){
+        const list=(await query('site/Corp/QueryGetFilial',{Transacao:'H02SF0104D'}))
+          .map(row=>({code:String(row.ad002_nr_filial??''),label:String(row.ad002_vc_filial??'').trim()}))
+          .filter(branch=>/^\d+$/.test(branch.code)&&branch.label);
+        companyBranches={key:companyKey,list};
+        liveCache.clear();
+      }
+      const branches=companyBranches.list;
       if(signal.aborted||!notify())return;
       if(!branches.length||new Set(branches.map(b=>name(b.label))).size!==branches.length||
         new Set(branches.map(b=>b.code)).size!==branches.length)throw Error('Filiais indisponíveis');
@@ -266,50 +278,74 @@ const experimentalForecast=(()=>{
       const history=navigator.locks
         ?await navigator.locks.request(storageKey,buildHistory):await buildHistory();
       if(!history||!notify()||signal.aborted)return;
-      const covered=new Set(history.covered), cut=hourIndex(Number(hourFormat.format(new Date())));
+      const covered=new Set(history.covered), times=[];
       let day=0,month=0;
       let dayComplete=true,monthComplete=true;
       for(const branch of wanted){
         if(!notify()||signal.aborted)return;
         const days=history.days[branch.code]??{}, base=baseline(days,covered,today,today);
         if(!base){dayComplete=false;monthComplete=false;continue;}
-        const rows=await query('site/Home/QueryGetChartsInfo',{DT_MOVTO:Number(today.replaceAll('-','')),CONSO:branch.code});
-        const live=liveSeries(rows,branch.code);
-        const prediction=forecastDay(live.actual,base,cut,live.sales);
+        const when=new Date();
+        if(dateFormat.format(when)!==today)return null;
+        const [hour,minute,second]=clockFormat.format(when).split(':').map(Number);
+        const cut=hourIndex(hour);
+        const cacheKey=JSON.stringify([companyKey,branch.code,snapshot,hour,minute]);
+        let sample=liveCache.get(cacheKey);
+        if(!sample){
+          const rows=await query('site/Home/QueryGetChartsInfo',{DT_MOVTO:Number(today.replaceAll('-','')),CONSO:branch.code});
+          sample={live:liveSeries(rows,branch.code),fraction:(minute*60+second)/3600};
+          if(liveCache.size>=32)liveCache.delete(liveCache.keys().next().value);
+          liveCache.set(cacheKey,sample);
+        }
+        const {live,fraction}=sample;
+        times.push({elapsed:cut*60+minute,label:[hour,minute].map(value=>String(value).padStart(2,'0')).join(':')});
+        const prediction=forecastDay(live.actual,base,cut,live.sales,fraction);
         const monthly=forecastMonth(days,covered,today,live,prediction);
         day+=prediction;
         if(monthly==null)monthComplete=false;
         else month+=monthly;
       }
-      return {day:dayComplete?day:null,month:monthComplete?month:null};
+      const firstTime=times[0],lastTime=times.at(-1);
+      const elapsedLabel=time=>Math.floor(time.elapsed/60)+'h'+String(time.elapsed%60).padStart(2,'0');
+      const period=firstTime?.label===lastTime?.label
+        ?firstTime&&elapsedLabel(firstTime)+' decorridas · até '+firstTime.label
+        :elapsedLabel(firstTime)+'–'+elapsedLabel(lastTime)+' decorridas';
+      return {day:dayComplete?day:null,month:monthComplete?month:null,period};
     }
 
-    function refresh(reference,labels,sales){
+    function refresh(reference,labels,revision,snapshot){
       const today=dateFormat.format(new Date());
-      if(dateKey(reference)&&dateKey(reference)!==today){invalidate();paint(null,'Disponível para hoje');return;}
-      const key=JSON.stringify([today,labels,sales,Math.floor(Date.now()/300000)]);
-      if(key===requested||Date.now()<retryAt)return;
-      if(pending){
-        if(pending.key!==JSON.stringify([today,labels])){
-          invalidate();
-          paint(null,'Calculando…');
-        }
+      if(dateKey(reference)&&dateKey(reference)!==today){
+        invalidate();
+        paint(null,'Disponível para hoje');
         return;
       }
+      const key=JSON.stringify([today,labels,revision]);
+      if(key===requested)return;
       requested=key;
       const id=++token;
-      pending={key:JSON.stringify([today,labels])};
-      paint(null,'Calculando…');
       const valid=()=>!signal.aborted&&id===token;
-      run(today,labels,valid).then(result=>{
-        if(valid()&&result)paint(result,'Histórico insuficiente');
-      }).catch(error=>{
-        if(valid()){
-          retryAt=Date.now()+300000;
-          paint(null,'Dados indisponíveis');
-          console.warn('[Qook Projeções]',error.message);
+      const execute=async()=>{
+        if(!valid())return;
+        pending=true;
+        try{
+          const result=await run(today,labels,snapshot,valid);
+          if(valid()&&result)paint(result,'Histórico insuficiente');
+        }catch(error){
+          if(valid()){
+            paint(null,'Dados indisponíveis');
+            console.warn('[Qook Projeções]',error.message);
+          }
+        }finally{
+          pending=false;
+          const next=queued;
+          queued=null;
+          if(next)void next();
         }
-      }).finally(()=>{pending=null;});
+      };
+      paint(null,'Calculando…');
+      if(pending)queued=execute;
+      else void execute();
     }
     return {refresh,invalidate};
   }

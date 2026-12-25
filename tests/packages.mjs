@@ -210,3 +210,9 @@ assert.throws(()=>forecast.liveSeries([
   {tp_reg:8,vl_vndhj:15,vl_vndmes:100},
   {tp_reg:9,dt_movto:11,vl_vndhj:15}
 ],'2'),/Filial diferente/);
+
+// Às 16h05 só cinco minutos da base das 16h entram no ritmo da janta.
+const partialBase=Array(24).fill(0),partialActual=Array(24).fill(0);
+partialBase[11]=1200;partialBase[12]=1200;partialActual[11]=400;
+assert.equal(forecast.forecastDay(partialActual,partialBase,11,400,5/60),2988);
+assert.equal(forecast.forecastDay(partialActual,partialBase,11,400,0),2400);
