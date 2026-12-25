@@ -260,6 +260,68 @@ const experimentalForecast=(()=>{
   }
 
   const memory=new Map();
+  const annualRequests=new Map();
+  async function annual(reference,labels){
+    const injector=window.angular?.element(document.body).injector();
+    const user=injector?.get('FacAppParameter').getUser();
+    const company=user?.CompanyBranch?.CompanyNumber;
+    if(company==null||user.UserNr==null)return null;
+    const now=new Date(), today=dateFormat.format(now), year=reference.slice(0,4);
+    const lastClosed=shift(today,Number(clockFormat.format(now).slice(0,2))<5?-2:-1);
+    const start=year+'-01-01', end=year+'-12-31'<lastClosed?year+'-12-31':lastClosed;
+    if(!/^\d{4}$/.test(year)||end<start)return null;
+    const key='qook.annual-sales.v1:'+user.UserNr+'/'+company+'/'+year;
+    if(annualRequests.get(key)?.end!==end){
+      const request=(async()=>{
+        try{
+          const cached=JSON.parse(localStorage.getItem(key));
+          if(cached?.end===end&&Array.isArray(cached.rows))return cached.rows;
+        }catch{}
+        const api=injector.get('FacNodeHttp');
+        const reply=await api.Post('QueryApi',{Query:'site/H02SF0104E/RelFechamento',QueryParameter:{
+          ENT_DT_INI:Number(start.replaceAll('-','')),ENT_DT_FIM:end.replaceAll('-','')
+        }},false,undefined,60000);
+        const dates=new Map(), movements=new Set();
+        for(const row of decode(reply)){
+          const date=dateKey(row.cc077_dt_movto), code=String(row.cc077_nr_filial??'');
+          const label=name(row.ad002_vc_filial), sales=numeric(row.cc077_vl_vendas);
+          if(date<start||date>end||Number(row.cc077_it_situac)!==2||
+            !code||!label||!Number.isFinite(sales))continue;
+          const movement=JSON.stringify([code,date,row.cc077_nr_caixa,row.cc077_nr_movto]);
+          if(movements.has(movement))continue;
+          movements.add(movement);
+          const id=JSON.stringify([code,label,date]);
+          dates.set(id,(dates.get(id)??0)+Math.round(sales*100));
+        }
+        const rows=[...dates].map(([id,value])=>[...JSON.parse(id),value]);
+        try{localStorage.setItem(key,JSON.stringify({end,rows}));}catch{}
+        return rows;
+      })();
+      annualRequests.set(key,{end,request});
+      request.catch(()=>{if(annualRequests.get(key)?.request===request)annualRequests.delete(key);});
+    }
+    const rows=await annualRequests.get(key).request;
+    const selected=new Set(labels.map(name)), current=String(user.CompanyBranch.BranchNumber??'');
+    const selectedDates=new Map(), found=new Set();
+    for(const [code,label,date,value] of rows){
+      if(selected.size?!selected.has(label):code!==current)continue;
+      found.add(label);
+      selectedDates.set(date,(selectedDates.get(date)??0)+value);
+    }
+    if(selected.size&&found.size!==selected.size)return null;
+    return averagesByDay(selectedDates);
+  }
+
+  function averagesByDay(dates){
+    const totals=Array(31).fill(0), counts=Array(31).fill(0);
+    for(const [date,cents] of dates){
+      const slot=Number(date.slice(-2))-1;
+      totals[slot]+=cents;
+      counts[slot]++;
+    }
+    return totals.map((value,index)=>counts[index]?value/counts[index]/100:null);
+  }
+
   function create(signal,paint){
     let pending=false,requested='',token=0,queued=null,companyBranches;
     const liveCache=new Map();
@@ -414,5 +476,5 @@ const experimentalForecast=(()=>{
     }
     return {refresh,invalidate};
   }
-  return {create};
+  return {create,annual};
 })();
