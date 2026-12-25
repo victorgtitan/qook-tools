@@ -13,7 +13,10 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
   const projectionDifference=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
   const actualMetric=(title,value,period,main=false)=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">
-    <div class="dx-metric-head">${title}</div><strong>${escape(value)}</strong>
+    <div class="dx-metric-head">${title}</div>
+    <div class="dx-projection-values"><strong>${escape(value)}</strong>
+      <div class="dx-projection-change" hidden><strong></strong><small>Variação vs. projeção</small></div>
+    </div>
     <div class="dx-projection-progress" hidden><progress max="100" aria-label="Avanço da projeção"></progress><small></small></div>
   </article>`;
   const metric=(name,value,note,main=false)=>`<article${main?' class="dx-main"':''}><div class="dx-metric-head">${name}</div><strong>${escape(value)}</strong>${note?`<small>${escape(note)}</small>`:''}</article>`;
@@ -339,13 +342,17 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         const raw=period==='day'?s.VL_VNDHJ:s.VL_VNDMES;
         const actual=raw==null||String(raw).trim()===''?NaN:salesNumber(raw)*100;
         const content=card.querySelector('.dx-projection-progress');
-        content.hidden=!(Number.isFinite(actual)&&projected>0);
-        if(content.hidden)continue;
+        const change=card.querySelector('.dx-projection-change');
+        const available=Number.isFinite(actual)&&projected>0;
+        content.hidden=change.hidden=!available;
+        if(!available)continue;
         const ratio=actual/projected;
+        const reached=percent.format(ratio);
         const bar=content.querySelector('progress');
         bar.value=Math.min(100,Math.max(0,ratio*100));
-        bar.setAttribute('aria-valuetext',percent.format(ratio)+' da projeção');
-        content.querySelector('small').textContent=projectionDifference.format(ratio-1)+' vs. projeção';
+        bar.setAttribute('aria-valuetext',reached+' da projeção');
+        content.querySelector('small').textContent=reached;
+        change.querySelector('strong').textContent=projectionDifference.format(ratio-1);
       }
     };
     const forecast=experimentalForecast.create(signal,paintForecast);

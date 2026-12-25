@@ -119,7 +119,11 @@
 .qdx .dx-channels .dx-channel-icon :is([fill="none"],g[fill="none"]>*){fill:none!important}
 .qdx .dx-channel-label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-.qdx .dx-projection-progress{display:flex;flex-direction:column;gap:4px}
+.qdx .dx-projection-values{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.qdx .dx-grid>article .dx-projection-change strong{font-size:clamp(17px,1.4cqi,24px)}
+.qdx .dx-projection-change small,.qdx .dx-projection-progress small{white-space:nowrap}
+.qdx .dx-projection-progress{display:flex;align-items:center;gap:8px;margin-top:6px}
+.qdx .dx-projection-progress progress{flex:1;min-width:0}
 .qdx .dx-projection-progress[hidden]{display:none}
 .qdx .dx-projection-progress progress{width:100%;height:5px;border:0;appearance:none;border-radius:6px;background:var(--edge);accent-color:var(--accent)}
 .qdx .dx-projection-progress progress::-webkit-progress-bar{background:var(--edge);border-radius:6px}
