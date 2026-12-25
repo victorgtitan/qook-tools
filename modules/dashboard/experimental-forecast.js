@@ -8,6 +8,13 @@ const experimentalForecast=(()=>{
     .replace(/^(\d{4}-\d{2}-\d{2})T.*$/,'$1');
   const shift=(date,days)=>new Date(Date.parse(date+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
   const hourIndex=hour=>(hour+19)%24;
+  function projectionClock(hour,minute,second){
+    const beforeStart=hour<5;
+    const cut=beforeStart?0:hourIndex(hour);
+    return {cut,beforeStart,fraction:beforeStart?0:(minute*60+second)/3600,
+      elapsed:beforeStart?0:cut*60+minute,
+      label:[hour,minute].map(value=>String(value).padStart(2,'0')).join(':')};
+  }
   const sum=(values,start=0,end=24)=>values.slice(start,end).reduce((a,b)=>a+b,0);
   const name=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
   const numeric=value=>value==null||String(value).trim()===''?NaN:Number(value);
@@ -328,17 +335,18 @@ const experimentalForecast=(()=>{
         const when=new Date();
         if(dateFormat.format(when)!==today)return null;
         const [hour,minute,second]=clockFormat.format(when).split(':').map(Number);
-        const cut=hourIndex(hour);
+        const clock=projectionClock(hour,minute,second);
         const cacheKey=JSON.stringify([companyKey,branch.code,snapshot,hour,minute]);
         let sample=liveCache.get(cacheKey);
         if(!sample){
           const rows=await query('site/Home/QueryGetChartsInfo',{DT_MOVTO:Number(today.replaceAll('-','')),CONSO:branch.code});
-          sample={live:liveSeries(rows,branch.code,today),fraction:(minute*60+second)/3600};
+          sample={live:liveSeries(rows,branch.code,today),clock};
           if(liveCache.size>=32)liveCache.delete(liveCache.keys().next().value);
           liveCache.set(cacheKey,sample);
         }
-        const {live,fraction}=sample;
-        times.push({elapsed:cut*60+minute,label:[hour,minute].map(value=>String(value).padStart(2,'0')).join(':')});
+        const {live,clock:sampleClock}=sample;
+        const {cut,fraction}=sampleClock;
+        times.push(sampleClock);
         const hourly=base?hourForecast(live.actual,base,cut,fraction):null;
         const prediction=hourly?forecastDay(live.actual,base,cut,live.sales,fraction,hourly):null;
         const future=futureDates(days,covered,today);
@@ -351,7 +359,7 @@ const experimentalForecast=(()=>{
       }
       const firstTime=times[0],lastTime=times.at(-1);
       const elapsedLabel=time=>Math.floor(time.elapsed/60)+'h'+String(time.elapsed%60).padStart(2,'0');
-      const period=firstTime?.label===lastTime?.label
+      const period=lastTime?.beforeStart?'Dia operacional começa às 05h':firstTime?.label===lastTime?.label
         ?firstTime&&elapsedLabel(firstTime)+' decorridas · até '+firstTime.label
         :elapsedLabel(firstTime)+'–'+elapsedLabel(lastTime)+' decorridas';
       const combine=values=>{

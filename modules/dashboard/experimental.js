@@ -83,7 +83,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   function graph(points,mode,period){
     const hasForecast=points.some(p=>p.forecast!=null);
     const hasAnnual=points.some(p=>p.annual!=null);
-    const high=points.reduce((a,b)=>b.actual!=null&&(!a||b.actual>a.actual)?b:a,null);
+    const high=points.reduce((a,b)=>b.actual>0&&(!a||b.actual>a.actual)?b:a,null);
     const maximum=Math.max(1,...points.map(p=>Math.max(Math.abs(p.actual??0)+(p.forecast??0),p.annual??0)));
     const scale=chartCeiling(maximum);
     const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(scale*i/4)}</span>`).join('');
