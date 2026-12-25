@@ -80,7 +80,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         annual:yearly?.[i]??null};
     });
   }
-  function graph(points,mode,period){
+  function chartMonth(s,format){
+    return new Intl.DateTimeFormat('pt-BR',{month:format,timeZone:'UTC'})
+      .format(new Date(dashboardDate(s)+'T12:00:00Z'));
+  }
+  function graph(points,mode,period,month){
     const hasForecast=points.some(p=>p.forecast!=null);
     const hasAnnual=points.some(p=>p.annual!=null);
     const high=points.reduce((a,b)=>b.actual>0&&(!a||b.actual>a.actual)?b:a,null);
@@ -96,17 +100,17 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       (hasAnnual?'<span class="dx-key-annual">'+averageLabel+'</span>':'')+
       '</div></div>'+
       `<div class="dx-chart-window"><div class="dx-chart" style="--slots:${points.length}">
-      <div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({actual,forecast,annual,label,highlight},i)=>{
-        const title=mode==='day'?'Dia '+label:label;
+      <div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({actual,forecast,annual,label,highlight})=>{
+        const title=mode==='day'?label+' '+month:label;
         const tip=title+' · Realizado: '+money(actual)+' · Previsto: '+money(forecast)+' · '+averageLabel+': '+money(annual);
         const actualHeight=100*Math.abs(actual??0)/scale, forecastHeight=100*(forecast??0)/scale;
         const value=value=>value==null?'—':money(value);
-        return `<div tabindex="0" aria-label="${tip}" style="--shift:${i<points.length/3?'0%':i>=points.length*2/3?'-100%':'-50%'}">
+        return `<div tabindex="0" aria-label="${tip}" data-chart-point>=points.length*2/3?'-100%':'-50%'}">
           <i class="dx-realized${actual<0?' negative':mode==='hour'&&high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
           ${forecastHeight>0?`<i class="dx-forecast-bar" style="bottom:${actualHeight}%;height:${forecastHeight}%"></i>`:''}
           <small${highlight?' class="dx-chart-current"':''}>${label}</small>
-          <div class="dx-chart-tooltip" aria-hidden="true">
-            <b>${title}</b><dl><dt>Realizado</dt><dd>${value(actual)}</dd><dt>Previsto</dt><dd>${value(forecast)}</dd><dt>Média do ano</dt><dd>${value(annual)}</dd></dl>
+          <div class="dx-chart-tooltip" popover="manual" aria-hidden="true">
+            <b>${label}${mode==='day'?` <small>${escape(month)}</small>`:''}</b><dl><dt>Realizado</dt><dd>${value(actual)}</dd><dt>Previsto</dt><dd>${value(forecast)}</dd><dt>Média do ano</dt><dd>${value(annual)}</dd></dl>
           </div></div>`;
       }).join('')}${hasAnnual?`<svg class="dx-annual-line" viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" vector-effect="non-scaling-stroke"/></svg>`:''}
       </div></div></div>`;
@@ -242,15 +246,17 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     </span>`;
     return `<article class="dx-channels"${available?' tabindex="0"':''}><div class="dx-metric-head">Presencial vs Delivery</div>
       <div class="dx-client-metrics">
-        <div><strong>${swap('Presencial',1-share,presencial)}<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></strong></div>
-        <div><strong><svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>${swap('Delivery',share,delivery)}</strong></div>
+        <div><strong><svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>${swap('Presencial',1-share,presencial)}</strong></div>
+        <div><strong>${swap('Delivery',share,delivery)}<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg></strong></div>
       </div>
       ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
     </article>`;
   }
   function view(s){
     const hours=(width=8)=>card('Vendas por hora','<div data-sales-chart="hour"></div>',width);
-    const daily=()=>card('Vendas por dia','<div data-sales-chart="day"></div>',8);
+    const month=chartMonth(s,'long');
+    const daily=()=>card('Vendas por dia <span class="dx-chart-month">| '+escape(month[0].toUpperCase()+month.slice(1))+'</span>',
+      '<div data-sales-chart="day"></div>',8);
     const reference=String(s.RS?.DataRef??'').trim()
       .replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3$2$1')
       .replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/,'$1$2$3');
@@ -259,11 +265,17 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const dayLabel=isToday?'Vendas de hoje até então':'Vendas da data de referência';
     const monthLabel=isToday?'Vendas do mês até então':'Vendas do mês até a data de referência';
     const paymentGroups=payments(s.ChartFormaPagamento);
+    const cmc=purchaseRatio(s.ChartCompras);
     const sales=actualMetric(dayLabel,s.VL_VNDHJ,'day',true)+
       '<article data-forecast="day"><div class="dx-metric-head">Projeção de vendas do dia</div><strong>—</strong><small></small></article>'+
       clientsCard(s)+
       `<article class="dx-cmc"><button type="button" data-cmc><span class="dx-metric-head">CMC</span>
-        <strong>${purchaseRatio(s.ChartCompras).ratio}</strong><small>Compras ÷ vendas · mês</small></button></article>`+
+        <span class="dx-cmc-values"><strong>${cmc.ratio}</strong>
+          <span><strong>${money(cmc.bought)}</strong><small>Compras do mês</small></span></span>
+        ${cmc.ratio==='—'?'':`<progress max="100" value="${Math.max(0,Math.min(100,cmc.bought/cmc.sold*100))}"
+          aria-label="Compras sobre vendas" aria-valuetext="${cmc.ratio} das vendas de ${money(cmc.sold)}"
+          title="Compras ${money(cmc.bought)} · Vendas ${money(cmc.sold)}"></progress>`}
+      </button></article>`+
       actualMetric(monthLabel,s.VL_VNDMES,'month')+
       '<article data-forecast="month"><div class="dx-metric-head">Projeção de vendas do mês</div><strong>—</strong><small></small></article>'+
       `<article><div class="dx-metric-head">Salão nesse momento</div>
@@ -409,7 +421,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       for(const chart of panel.querySelectorAll('[data-sales-chart]')){
         const mode=chart.dataset.salesChart;
         const projection=dashboardDate(s)===today?forecastValue:null;
-        chart.innerHTML=graph(chartPoints(s,mode,projection,yearly),mode,projection?.period);
+        chart.innerHTML=graph(chartPoints(s,mode,projection,yearly),mode,projection?.period,chartMonth(s,'short'));
       }
     };
     const paintForecast=(result=forecastValue,status=forecastStatus)=>{
@@ -546,6 +558,35 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       panel.querySelectorAll('[data-rank]').forEach(button=>
         button.setAttribute('aria-pressed',String(Number(button.dataset.rank)===index)));
     }
+    let activeTip;
+    function hideChartTip(){
+      if(activeTip?.matches(':popover-open'))activeTip.hidePopover();
+      activeTip=null;
+    }
+    function showChartTip(point){
+      const tip=point.querySelector('.dx-chart-tooltip');
+      if(!tip?.showPopover||tip===activeTip)return;
+      hideChartTip();
+      tip.showPopover();
+      activeTip=tip;
+      const slot=point.getBoundingClientRect(), box=tip.getBoundingClientRect();
+      tip.style.left=Math.max(8,Math.min(innerWidth-box.width-8,slot.left+(slot.width-box.width)/2))+'px';
+      tip.style.top=Math.max(8,slot.top-box.height-12)+'px';
+    }
+    panel.addEventListener('pointerover',event=>{
+      const point=event.target.closest('[data-chart-point]');
+      if(point&&event.pointerType!=='touch')showChartTip(point);
+    });
+    panel.addEventListener('pointerout',event=>{
+      const point=event.target.closest('[data-chart-point]');
+      if(point&&!point.contains(event.relatedTarget))hideChartTip();
+    });
+    panel.addEventListener('focusin',event=>{
+      if(event.target.matches('[data-chart-point]:focus-visible'))showChartTip(event.target);
+    });
+    panel.addEventListener('focusout',hideChartTip);
+    window.addEventListener('scroll',hideChartTip,true);
+    window.addEventListener('resize',hideChartTip);
     panel.addEventListener('mousedown',event=>{
       if(event.target.closest('.dx-bars'))event.preventDefault();
     });
@@ -590,7 +631,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       schedule();
     });
     schedule();
-    return ()=>{unwatch();forecast.invalidate();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
+    return ()=>{hideChartTip();window.removeEventListener('scroll',hideChartTip,true);window.removeEventListener('resize',hideChartTip);
+      unwatch();forecast.invalidate();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
   }
   let nativeRoot,nativeObserver;
   function syncNativeLoading(){
