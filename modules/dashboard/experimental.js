@@ -48,8 +48,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       .replace(/^(\d{4}-\d{2}-\d{2})T.*$/,'$1');
     return /^\d{4}-\d{2}-\d{2}$/.test(reference)?reference:today;
   }
-  function chartPoints(s,mode,result){
+  function chartPoints(s,mode,result,yearly){
     const reference=dashboardDate(s), dateDay=Number(reference.slice(-2));
+    const now=new Date(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(now);
+    const currentHour=reference===today
+      ?Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Belem',hour:'2-digit',hourCycle:'h23'}).format(now)):null;
     const nativeHours=series(s.ChartVendaHora);
     const avgHour=annualSeries(s.ChartVendaHora)||
       (nativeHours.length===2?nativeHours.find(v=>v.Color!=='orange'):null);
@@ -60,24 +63,21 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       const native=chartValues(nativeHours.find(v=>v.Color==='orange'));
       return Array.from({length:24},(_,i)=>{
         const hour=(i+5)%24;
-        return {label:String(hour).padStart(2,'0')+'h',
+        return {label:String(hour).padStart(2,'0')+'h',highlight:hour===currentHour,
           actual:hourly?.actual?hourly.actual[i]/100:native.get(hour)??null,
           forecast:hourly?.forecast?.[i]==null?null:hourly.forecast[i]/100,
           annual:hourlyMean[i]};
       });
     }
     const native=chartValues(series(s.ChartVendaDiaria)[0]);
-    const annualDay=chartValues(annualSeries(s.ChartVendaDiaria));
-    const knownMeans=hourlyMean.filter(Number.isFinite);
-    const dailyMean=knownMeans.length?knownMeans.reduce((sum,value)=>sum+value,0):null;
     const monthly=result?.daily, date=new Date(reference+'T12:00:00Z');
     const last=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
     return Array.from({length:last},(_,i)=>{
       const day=i+1, forecast=day===dateDay?monthly?.today:monthly?.forecast?.[day-dateDay-1];
-      return {label:String(day).padStart(2,'0'),
+      return {label:String(day).padStart(2,'0'),highlight:day===dateDay,
         actual:day<=dateDay?(monthly?.actual?monthly.actual[i]/100:native.get(day)??null):null,
         forecast:forecast==null?null:forecast/100,
-        annual:annualDay.get(day)??dailyMean};
+        annual:yearly?.[i]??null};
     });
   }
   function graph(points,mode,period){
@@ -88,22 +88,26 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const scale=chartCeiling(maximum);
     const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(scale*i/4)}</span>`).join('');
     const path=points.map((p,i)=>p.annual==null?'':`${i&&points[i-1].annual!=null?'L':'M'}${i+.5},${100-p.annual*100/scale}`).join(' ');
-    const averageLabel=mode==='day'?'Média diária do ano':'Média do ano';
+    const averageLabel='Média do ano';
     return '<div class="dx-chart-meta">'+
-      (high?`<p>Pico de vendas · <b>${high.label} · ${money(high.actual)}</b></p>`:'<p>Sem vendas registradas para a seleção.</p>')+
+      (high?(mode==='hour'?`<p>Pico de vendas · <b>${high.label} · ${money(high.actual)}</b></p>`:''):'<p>Sem vendas registradas para a seleção.</p>')+
       '<div class="dx-chart-legend"><span>Realizado</span>'+
       (hasForecast?`<span class="dx-key-forecast"${period?' title="'+escape(period)+'"':''}>Previsto</span>`:'')+
       (hasAnnual?'<span class="dx-key-annual">'+averageLabel+'</span>':'')+
       '</div></div>'+
       `<div class="dx-chart-window"><div class="dx-chart" style="--slots:${points.length}">
-      <div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({actual,forecast,annual,label},i)=>{
-        const tip=[label,actual==null?'':'Realizado: '+money(actual),
-          forecast==null?'':'Previsto: '+money(forecast),annual==null?'':averageLabel+': '+money(annual)].filter(Boolean).join(' · ');
+      <div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({actual,forecast,annual,label,highlight},i)=>{
+        const title=mode==='day'?'Dia '+label:label;
+        const tip=title+' · Realizado: '+money(actual)+' · Previsto: '+money(forecast)+' · '+averageLabel+': '+money(annual);
         const actualHeight=100*Math.abs(actual??0)/scale, forecastHeight=100*(forecast??0)/scale;
-        return `<div tabindex="0" aria-label="${tip}" data-tip="${tip}" style="--shift:${i<points.length/3?'0%':i>=points.length*2/3?'-100%':'-50%'}">
-          <i class="dx-realized${actual<0?' negative':high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
+        const value=value=>value==null?'—':money(value);
+        return `<div tabindex="0" aria-label="${tip}" style="--shift:${i<points.length/3?'0%':i>=points.length*2/3?'-100%':'-50%'}">
+          <i class="dx-realized${actual<0?' negative':mode==='hour'&&high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
           ${forecastHeight>0?`<i class="dx-forecast-bar" style="bottom:${actualHeight}%;height:${forecastHeight}%"></i>`:''}
-          <small>${label}</small></div>`;
+          <small${highlight?' class="dx-chart-current"':''}>${label}</small>
+          <div class="dx-chart-tooltip" aria-hidden="true">
+            <b>${title}</b><dl><dt>Realizado</dt><dd>${value(actual)}</dd><dt>Previsto</dt><dd>${value(forecast)}</dd><dt>Média do ano</dt><dd>${value(annual)}</dd></dl>
+          </div></div>`;
       }).join('')}${hasAnnual?`<svg class="dx-annual-line" viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" vector-effect="non-scaling-stroke"/></svg>`:''}
       </div></div></div>`;
   }
@@ -231,10 +235,15 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const presencial=total-delivery;
     const available=total>0&&delivery>=0&&presencial>=0;
     const share=available?delivery/total:0;
-    return `<article class="dx-channels"><div class="dx-metric-head">Presencial vs Delivery</div>
+    const swap=(label,ratio,total)=>`<span class="dx-channel-swap">
+      <span class="dx-channel-percent" aria-hidden="true">${available?percent.format(ratio):'—'}</span>
+      <span class="dx-channel-amount" aria-hidden="true">${available?money(total):'—'}</span>
+      <span class="dx-channel-label">${label}${available?' '+percent.format(ratio)+' · '+money(total):''}</span>
+    </span>`;
+    return `<article class="dx-channels"${available?' tabindex="0"':''}><div class="dx-metric-head">Presencial vs Delivery</div>
       <div class="dx-client-metrics">
-        <div><strong>${available?percent.format(1-share):'—'}<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="dx-channel-label"> Presencial</span></strong></div>
-        <div><strong><svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>${available?percent.format(share):'—'}<span class="dx-channel-label"> Delivery</span></strong></div>
+        <div><strong>${swap('Presencial',1-share,presencial)}<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></strong></div>
+        <div><strong><svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>${swap('Delivery',share,delivery)}</strong></div>
       </div>
       ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
     </article>`;
@@ -394,15 +403,19 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     let frame,focusSelector,forecastValue=null,forecastStatus='Calculando…';
     let projectionRevision=0,projectionSnapshot='',wasLoading=false;
     let branchLabels=controls.some(control=>control.slot==='branches')?null:[];
-    const paintForecast=(result=forecastValue,status=forecastStatus)=>{
-      forecastValue=result;
-      forecastStatus=status;
+    let yearly=null,yearlyKey='';
+    const drawCharts=()=>{
       const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date());
       for(const chart of panel.querySelectorAll('[data-sales-chart]')){
         const mode=chart.dataset.salesChart;
-        const projection=dashboardDate(s)===today?result:null;
-        chart.innerHTML=graph(chartPoints(s,mode,projection),mode,projection?.period);
+        const projection=dashboardDate(s)===today?forecastValue:null;
+        chart.innerHTML=graph(chartPoints(s,mode,projection,yearly),mode,projection?.period);
       }
+    };
+    const paintForecast=(result=forecastValue,status=forecastStatus)=>{
+      forecastValue=result;
+      forecastStatus=status;
+      drawCharts();
       for(const card of panel.querySelectorAll('[data-forecast]')){
         const value=result?.[card.dataset.forecast];
         card.querySelector('strong').textContent=value==null?'—':money(value/100);
@@ -435,6 +448,20 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       if(branchLabels.length===0&&controls.some(control=>control.slot==='branches')){
         paintForecast(null,'Selecione uma filial');
         return;
+      }
+      const reference=dashboardDate(s);
+      const key=JSON.stringify([reference.slice(0,4),branchLabels,new Date().toISOString().slice(0,10)]);
+      if(key!==yearlyKey){
+        yearlyKey=key;
+        yearly=null;
+        drawCharts();
+        experimentalForecast.annual(reference,branchLabels).then(result=>{
+          if(signal.aborted||yearlyKey!==key||!panel.isConnected)return;
+          yearly=result;
+          drawCharts();
+        }).catch(error=>{
+          if(!signal.aborted&&yearlyKey===key)console.warn('[Qook Média anual]',error.message);
+        });
       }
       forecast.refresh(s.RS?.DataRef,branchLabels,projectionRevision,projectionSnapshot);
     };
@@ -519,6 +546,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       panel.querySelectorAll('[data-rank]').forEach(button=>
         button.setAttribute('aria-pressed',String(Number(button.dataset.rank)===index)));
     }
+    panel.addEventListener('mousedown',event=>{
+      if(event.target.closest('.dx-bars'))event.preventDefault();
+    });
     panel.onclick=e=>{
       const button=e.target.closest('button');
       if(!button||button.closest('[data-slot]')||panel.hasAttribute('aria-busy')&&!button.hasAttribute('data-toggle'))return;
