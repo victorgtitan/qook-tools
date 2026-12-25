@@ -192,7 +192,7 @@ console.log('Financeiro, parâmetros, agrupadores e tolerância após taxa OK');
 
 // Projeções do Experimental mantêm o ritmo restrito ao próprio turno.
 const forecastSource=read('modules/dashboard/experimental-forecast.js')
-  .replace('return {create};','return {baseline,forecastDay,forecastMonth,liveSeries,hourForecast,futureDates};');
+  .replace('return {create};','return {baseline,forecastDay,forecastMonth,liveSeries,hourForecast,futureDates,projectionClock};');
 const forecast=new Function(forecastSource+'\nreturn experimentalForecast;')();
 const forecastBase=Array(24).fill(0),forecastActual=Array(24).fill(0);
 forecastBase[6]=1000;forecastBase[7]=1000;forecastBase[14]=2000;
@@ -230,3 +230,12 @@ const dated=forecast.liveSeries([
 ],'1','2026-12-02');
 assert.deepEqual(dated.daily,[8500,1500]);
 assert.equal(dated.annual[6],2500);
+
+const beforeStart=forecast.projectionClock(0,22,0);
+assert.equal(beforeStart.cut,0);
+assert.equal(beforeStart.fraction,0);
+assert.equal(beforeStart.elapsed,0);
+assert.equal(forecast.forecastDay(Array(24).fill(0),partialBase,beforeStart.cut,0,beforeStart.fraction),2400);
+assert.equal(forecast.projectionClock(4,59,59).beforeStart,true);
+assert.equal(forecast.projectionClock(5,0,0).beforeStart,false);
+assert.equal(forecast.projectionClock(16,5,0).fraction,5/60);
