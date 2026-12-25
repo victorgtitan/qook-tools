@@ -12,7 +12,6 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const card=(name,body,width=6)=>`<section style="--span:${width}"><h3>${name}</h3>${body}</section>`;
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
   const projectionDifference=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
-  const projectionDifferenceMoney=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',signDisplay:'exceptZero'});
   const metricPair=(title,value,sideTitle,sideValue,controls='')=>`<span class="dx-metric-pair">
     <span class="dx-metric-head">${escape(title)}${controls}</span>
     <span class="dx-metric-head dx-metric-secondary">${escape(sideTitle)}</span>
@@ -20,7 +19,10 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   </span>`;
   const actualMetric=(title,value,period,main=false)=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">
     ${metricPair(title,value,'Variação','—')}
-    <div class="dx-projection-progress" hidden><progress max="100" aria-label="Avanço da projeção"></progress><small></small></div>
+    <div class="dx-metric-footer dx-projection-progress" hidden>
+      <small>Progresso da projeção <span></span></small>
+      <progress max="100" aria-label="Progresso da projeção"></progress>
+    </div>
   </article>`;
   const forecastMetric=(title,period)=>`<article data-forecast="${period}">
     <div class="dx-metric-head dx-forecast-head"><span>${title}</span><small></small></div><strong>—</strong>
@@ -252,7 +254,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         <div><strong><svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>${swap('Presencial',1-share,presencial)}</strong></div>
         <div><strong>${swap('Delivery',share,delivery)}<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg></strong></div>
       </div>
-      ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
+      ${available?`<div class="dx-metric-footer"><div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div></div>`:''}
     </article>`;
   }
   function view(s){
@@ -274,9 +276,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       clientsCard(s)+
       `<article class="dx-cmc"><button type="button" data-cmc>
         ${metricPair('Compras do mês',money(cmc.bought),'CMC',cmc.ratio)}
-        ${cmc.ratio==='—'?'':`<progress max="100" value="${Math.max(0,Math.min(100,cmc.bought/cmc.sold*100))}"
+        ${cmc.ratio==='—'?'':`<span class="dx-metric-footer"><progress max="100" value="${Math.max(0,Math.min(100,cmc.bought/cmc.sold*100))}"
           aria-label="Compras sobre vendas" aria-valuetext="${cmc.ratio} das vendas de ${money(cmc.sold)}"
-          title="Compras ${money(cmc.bought)} · Vendas ${money(cmc.sold)}"></progress>`}
+          title="Compras ${money(cmc.bought)} · Vendas ${money(cmc.sold)}"></progress></span>`}
       </button></article>`+
       actualMetric(monthLabel,s.VL_VNDMES,'month')+
       forecastMetric('Projeção de vendas do mês','month')+
@@ -453,9 +455,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         const bar=content.querySelector('progress');
         bar.value=Math.min(100,Math.max(0,ratio*100));
         bar.setAttribute('aria-valuetext',reached+' da projeção');
-        content.querySelector('small').textContent=reached;
-        change.textContent=projectionDifferenceMoney.format((Math.round(actual)-projected)/100);
-        change.title=projectionDifference.format(ratio-1)+' vs. projeção';
+        content.querySelector('small span').textContent=' · '+reached;
+        change.textContent=projectionDifference.format(ratio-1);
+        change.title='Variação em relação à projeção de fechamento';
       }
     };
     const forecast=experimentalForecast.create(signal,paintForecast);
