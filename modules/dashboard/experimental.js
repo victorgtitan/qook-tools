@@ -1,6 +1,6 @@
 // A tela inicial continua dona dos filtros, permissões e consultas.
 Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(location.hash),
-({onExit,css,every})=>{
+({onExit,css,every,signal})=>{
   syncQookTheme();
   css(experimentalStyle);
   const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
@@ -176,12 +176,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const monthLabel=isToday?'Vendas do mês até então':'Vendas do mês até a data de referência';
     const paymentGroups=payments(s.ChartFormaPagamento);
     const sales=metric(dayLabel,s.VL_VNDHJ,'',true)+
-      metric('Projeção de vendas do dia','—','Em desenvolvimento')+
+      '<article data-forecast="day"><div class="dx-metric-head">Projeção de vendas do dia</div><strong>—</strong><small></small></article>'+
       clientsCard(s)+
       `<article class="dx-cmc"><button type="button" data-cmc><span class="dx-metric-head">CMC</span>
         <strong>${purchaseRatio(s.ChartCompras).ratio}</strong><small>Compras ÷ vendas · mês</small></button></article>`+
       metric(monthLabel,s.VL_VNDMES,'Média diária · '+(s.VL_VNDMED??'—'))+
-      metric('Projeção de vendas do mês','—','Em desenvolvimento')+
+      '<article data-forecast="month"><div class="dx-metric-head">Projeção de vendas do mês</div><strong>—</strong><small></small></article>'+
       `<article><div class="dx-metric-head">Salão nesse momento</div>
         <div class="dx-client-metrics">
           <div><strong>${escape(s.IT_CMDABERTAS)}</strong><small>Comandas em aberto</small></div>
@@ -217,7 +217,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     }
     return false;
   }
-  function mountBranches(native,slot){
+  function mountBranches(native,slot,onSelection){
     const buttons=new Map();
     let popup;
     const makeButton=(name,action)=>{
@@ -260,6 +260,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         render();
       };
       const allSelected=choices.every(branchChecked);
+      onSelection(choices.filter(branchChecked).map(branchLabel));
       const branches=choices.map((link,index)=>{
         const button=makeButton(index,()=>select(link));
         button.textContent=branchLabel(link);
@@ -315,7 +316,28 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         marker.after(control);
       });
     };
-    let frame,focusSelector;
+    let frame,focusSelector,forecastValue=null,forecastStatus='Calculando…';
+    let branchLabels=controls.some(control=>control.slot==='branches')?null:[];
+    const paintForecast=(result=forecastValue,status=forecastStatus)=>{
+      forecastValue=result;
+      forecastStatus=status;
+      for(const card of panel.querySelectorAll('[data-forecast]')){
+        const value=result?.[card.dataset.forecast];
+        card.querySelector('strong').textContent=value==null?'—':money(value/100);
+        card.querySelector('small').textContent=value==null?status:'Estimativa por turno';
+      }
+    };
+    const forecast=experimentalForecast.create(signal,paintForecast);
+    const refreshForecast=()=>{
+      if(original||tab!==0||payment!==null||panel.hidden||!row.isConnected||
+        !s.DashPermissao||s.LoadingChart||branchLabels===null)return;
+      if(branchLabels.length===0&&controls.some(control=>control.slot==='branches')){
+        paintForecast(null,'Selecione uma filial');
+        return;
+      }
+      forecast.refresh(s.RS?.DataRef,branchLabels,s.VL_VNDHJ);
+    };
+    const forecastTimer=setInterval(refreshForecast,5000);
     const loading=document.createElement('div');
     loading.className='dx-loading';
     loading.setAttribute('role','status');
@@ -348,7 +370,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           for(const {control,slot} of controls){
             const target=panel.querySelector('[data-slot="'+slot+'"]');
             target.append(control);
-            if(slot==='branches')releaseBranches=mountBranches(control,panel.querySelector('.dx-branches'));
+            if(slot==='branches')releaseBranches=mountBranches(control,panel.querySelector('.dx-branches'),labels=>{
+              if(JSON.stringify(branchLabels)===JSON.stringify(labels))return;
+              branchLabels=labels;
+              forecast.invalidate();
+              refreshForecast();
+            });
             if(slot==='ai'){
               const action=control.matches('button,a[ng-click],.md-btn')?control:control.querySelector('button,a[ng-click],.md-btn');
               if(action){
@@ -366,6 +393,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           host.classList.add('qdx-active');
         }
         panel.hidden=false;
+        paintForecast();
+        refreshForecast();
         const track=panel.querySelector('.dx-rank-track');
         if(track){
           track.scrollLeft=rankSlide*track.clientWidth;
@@ -394,7 +423,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       const button=e.target.closest('button');
       if(!button||button.closest('[data-slot]')||panel.hasAttribute('aria-busy')&&!button.hasAttribute('data-toggle'))return;
       const {dataset}=button;
-      if('toggle' in dataset){original=!original;syncNativeLoading();focusSelector='[data-toggle]';}
+      if('toggle' in dataset){original=!original;if(original)forecast.invalidate();syncNativeLoading();focusSelector='[data-toggle]';}
       else if('rank' in dataset){
         const track=panel.querySelector('.dx-rank-track');
         const index=Number(dataset.rank);
@@ -421,7 +450,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     function schedule(){if(!frame)frame=requestAnimationFrame(render);}
     const unwatch=s.$watchGroup(('LoadingChart DashPermissao RS.DataRef BranchName CompanyName VL_VNDHJ IT_CLIHJ VL_TMEDHJ VL_VNDMES VL_VNDMED IT_CLIMES VL_TMEDMES IT_CMDABERTAS VL_CMDABERTAS ChartVendaHora ChartVendaDiaria ChartFormaPagamento ChartGrupoProduto ChartCompras TotalProd TotalProdDia TotalVendedor TotalVendedorDia').split(' '),schedule);
     schedule();
-    return ()=>{unwatch();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
+    return ()=>{unwatch();clearInterval(forecastTimer);forecast.invalidate();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
   }
   let nativeRoot,nativeObserver;
   function syncNativeLoading(){

@@ -22,7 +22,11 @@ for(const [group,title,version,modules,channel='beta'] of packages){
   const id='qook-'+group;
   assert.equal(channel==="experimental"?catalog[id].experimental:catalog[id].channels[channel],version);
   const code=read(channel+'/'+id+'.user.js');
-  if(channel==='experimental')assert.doesNotMatch(code,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|QueryGetChartsInfo)\b/);
+  if(channel==='experimental'){
+    assert.doesNotMatch(code,/\b(?:XMLHttpRequest|GM_xmlhttpRequest)\b/);
+    assert.equal([...code.matchAll(/\bfetch\(/g)].length,1);
+    assert.match(code,/url\.origin!=='https:\/\/api\.cloudfy\.net\.br'/);
+  }
   assert.doesNotMatch(code,/bosque/i);
   page.GM_info={script:{version}};
   vm.runInContext(code,page,{filename:id});
@@ -185,3 +189,24 @@ vm.runInNewContext(bankSource.slice(0,bankSource.indexOf('  function loadTitlesF
   assert.equal(nearbyTitles(rows.slice(0,1),9700,'C',300).length,1);
 `,{assert,localStorage:{getItem:key=>key==='account'?JSON.stringify(bankPrefs):null}});
 console.log('Financeiro, parâmetros, agrupadores e tolerância após taxa OK');
+
+// Projeções do Experimental mantêm o ritmo restrito ao próprio turno.
+const forecastSource=read('modules/dashboard/experimental-forecast.js')
+  .replace('return {create};','return {baseline,forecastDay,forecastMonth,liveSeries};');
+const forecast=new Function(forecastSource+'\nreturn experimentalForecast;')();
+const forecastBase=Array(24).fill(0),forecastActual=Array(24).fill(0);
+forecastBase[6]=1000;forecastBase[7]=1000;forecastBase[14]=2000;
+forecastActual[6]=1500;
+assert.equal(forecast.forecastDay(forecastActual,forecastBase,7,1500),4750);
+forecastActual[7]=900;
+assert.equal(forecast.forecastDay(forecastActual,forecastBase,7,2400),4750);
+const forecastDays=Object.fromEntries(['2026-12-03','2026-12-10','2026-12-17'].map(date=>[date,forecastBase]));
+const forecastCoverage=new Set(Object.keys(forecastDays));
+assert.equal(forecast.baseline(forecastDays,forecastCoverage,'2026-12-24','2026-12-24')[14],2000);
+assert.equal(forecast.baseline(forecastDays,forecastCoverage,'2026-12-23','2026-12-24'),null);
+assert.equal(forecast.forecastMonth(forecastDays,forecastCoverage,'2026-12-31',{month:50000,sales:2500},4750),52250);
+assert.throws(()=>forecast.liveSeries([
+  {tp_reg:12,nr_qtvend:1,it_camera:'1'},
+  {tp_reg:8,vl_vndhj:15,vl_vndmes:100},
+  {tp_reg:9,dt_movto:11,vl_vndhj:15}
+],'2'),/Filial diferente/);
