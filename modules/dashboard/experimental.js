@@ -105,7 +105,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         const tip=title+' · Realizado: '+money(actual)+' · Previsto: '+money(forecast)+' · '+averageLabel+': '+money(annual);
         const actualHeight=100*Math.abs(actual??0)/scale, forecastHeight=100*(forecast??0)/scale;
         const value=value=>value==null?'—':money(value);
-        return `<div tabindex="0" aria-label="${tip}" data-chart-point>=points.length*2/3?'-100%':'-50%'}">
+        return `<div tabindex="0" aria-label="${tip}" data-chart-point>
           <i class="dx-realized${actual<0?' negative':mode==='hour'&&high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
           ${forecastHeight>0?`<i class="dx-forecast-bar" style="bottom:${actualHeight}%;height:${forecastHeight}%"></i>`:''}
           <small${highlight?' class="dx-chart-current"':''}>${label}</small>
