@@ -246,3 +246,19 @@ const annualAverage=forecast.averagesByDay(new Map([
 assert.equal(annualAverage[0],150);
 assert.equal(annualAverage[1],400);
 assert.equal(annualAverage[2],null);
+
+const experimentalSource=read('modules/dashboard/experimental.js');
+const renderExperimentalGraph=new Function('money','escape',
+  experimentalSource.slice(experimentalSource.indexOf('  function chartCeiling'),
+    experimentalSource.indexOf('  function chartValues'))+
+  experimentalSource.slice(experimentalSource.indexOf('  function graph('),
+    experimentalSource.indexOf('  const paymentLabels'))+'\nreturn graph;'
+)(value=>value==null?'—':String(value),String);
+for(const mode of ['day','hour']){
+  const points=Array.from({length:mode==='day'?31:24},(_,i)=>({
+    label:String(i+1).padStart(2,'0'),actual:100,forecast:20,annual:80
+  }));
+  const html=renderExperimentalGraph(points,mode,'até 16:05','dez.');
+  assert.equal([...html.matchAll(/ data-chart-point>\s*<i class="dx-realized/g)].length,points.length);
+  assert.doesNotMatch(html,/points\.length|--shift|100%':'-50%/);
+}
