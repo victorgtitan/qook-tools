@@ -12,21 +12,14 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const card=(name,body,width=6)=>`<section style="--span:${width}"><h3>${name}</h3>${body}</section>`;
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
   const projectionDifference=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
-  const metricPair=(title,value,sideTitle,sideValue,controls='')=>`<span class="dx-metric-pair">
-    <span class="dx-metric-head">${escape(title)}${controls}</span>
-    <span class="dx-metric-head dx-metric-secondary">${escape(sideTitle)}</span>
-    <strong>${escape(value)}</strong><strong class="dx-metric-secondary">${escape(sideValue)}</strong>
-  </span>`;
   const actualMetric=(title,value,period,main=false)=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">
-    ${metricPair(title,value,'Variação','—')}
-    <div class="dx-metric-footer dx-projection-progress" hidden>
-      <small>Progresso da projeção <span></span></small>
-      <progress max="100" aria-label="Progresso da projeção"></progress>
+    <div class="dx-metric-head">${title}</div>
+    <div class="dx-projection-values"><strong>${escape(value)}</strong>
+      <div class="dx-projection-change" hidden><strong></strong><small>Variação vs. projeção</small></div>
     </div>
+    <div class="dx-projection-progress" hidden><progress max="100" aria-label="Avanço da projeção"></progress><small></small></div>
   </article>`;
-  const forecastMetric=(title,period)=>`<article data-forecast="${period}">
-    <div class="dx-metric-head dx-forecast-head"><span>${title}</span><small></small></div><strong>—</strong>
-  </article>`;
+  const metric=(name,value,note,main=false)=>`<article${main?' class="dx-main"':''}><div class="dx-metric-head">${name}</div><strong>${escape(value)}</strong>${note?`<small>${escape(note)}</small>`:''}</article>`;
   const series=data=>Object.values(data||{}).filter(s=>s?.Tipo==='bar');
   function chartCeiling(maximum){
     const step=10**(Math.floor(Math.log10(maximum))-1);
@@ -223,13 +216,15 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   let rankSlide=0;
   let tab=0,month=false,clientsMonth=false,original=false,payment=null,top,dispose;
   function clientsCard(s){
-    const controls=`<span class="dx-clients-period" role="group" aria-label="Período de clientes atendidos">
-      ${['Dia','Mês'].map((label,i)=>`<button type="button" data-clients-period="${i}" aria-pressed="${i===Number(clientsMonth)}">${label}</button>`).join('')}
-    </span>`;
-    return `<article class="dx-clients">${metricPair(
-      'Clientes atendidos',clientsMonth?s.IT_CLIMES:s.IT_CLIHJ,
-      'Ticket médio',clientsMonth?s.VL_TMEDMES:s.VL_TMEDHJ,controls
-    )}</article>`;
+    return `<article class="dx-clients">
+      <div class="dx-clients-head dx-metric-head"><span>Clientes atendidos</span><div role="group" aria-label="Período de clientes atendidos">
+        ${['Dia','Mês'].map((label,i)=>`<button type="button" data-clients-period="${i}" aria-pressed="${i===Number(clientsMonth)}">${label}</button>`).join('')}
+      </div></div>
+      <div class="dx-client-metrics">
+        <div><strong>${escape(clientsMonth?s.IT_CLIMES:s.IT_CLIHJ)}</strong><small>Quantidade atendida</small></div>
+        <div><strong>${escape(clientsMonth?s.VL_TMEDMES:s.VL_TMEDHJ)}</strong><small>Ticket médio</small></div>
+      </div>
+    </article>`;
   }
   function purchaseRatio(chart){
     const data=series(chart);
@@ -254,7 +249,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         <div><strong><svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>${swap('Presencial',1-share,presencial)}</strong></div>
         <div><strong>${swap('Delivery',share,delivery)}<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg></strong></div>
       </div>
-      ${available?`<div class="dx-metric-footer"><div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div></div>`:''}
+      ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
     </article>`;
   }
   function view(s){
@@ -272,17 +267,23 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const paymentGroups=payments(s.ChartFormaPagamento);
     const cmc=purchaseRatio(s.ChartCompras);
     const sales=actualMetric(dayLabel,s.VL_VNDHJ,'day',true)+
-      forecastMetric('Projeção de vendas do dia','day')+
+      '<article data-forecast="day"><div class="dx-metric-head">Projeção de vendas do dia</div><strong>—</strong><small></small></article>'+
       clientsCard(s)+
-      `<article class="dx-cmc"><button type="button" data-cmc>
-        ${metricPair('Compras do mês',money(cmc.bought),'CMC',cmc.ratio)}
-        ${cmc.ratio==='—'?'':`<span class="dx-metric-footer"><progress max="100" value="${Math.max(0,Math.min(100,cmc.bought/cmc.sold*100))}"
+      `<article class="dx-cmc"><button type="button" data-cmc><span class="dx-metric-head">CMC</span>
+        <span class="dx-cmc-values"><strong>${cmc.ratio}</strong>
+          <span><strong>${money(cmc.bought)}</strong><small>Compras do mês</small></span></span>
+        ${cmc.ratio==='—'?'':`<progress max="100" value="${Math.max(0,Math.min(100,cmc.bought/cmc.sold*100))}"
           aria-label="Compras sobre vendas" aria-valuetext="${cmc.ratio} das vendas de ${money(cmc.sold)}"
-          title="Compras ${money(cmc.bought)} · Vendas ${money(cmc.sold)}"></progress></span>`}
+          title="Compras ${money(cmc.bought)} · Vendas ${money(cmc.sold)}"></progress>`}
       </button></article>`+
       actualMetric(monthLabel,s.VL_VNDMES,'month')+
-      forecastMetric('Projeção de vendas do mês','month')+
-      `<article>${metricPair('Comandas em aberto',s.IT_CMDABERTAS,'Valor em aberto',s.VL_CMDABERTAS)}</article>`+channelCard(paymentGroups);
+      '<article data-forecast="month"><div class="dx-metric-head">Projeção de vendas do mês</div><strong>—</strong><small></small></article>'+
+      `<article><div class="dx-metric-head">Salão nesse momento</div>
+        <div class="dx-client-metrics">
+          <div><strong>${escape(s.IT_CMDABERTAS)}</strong><small>Comandas em aberto</small></div>
+          <div><strong>${escape(s.VL_CMDABERTAS)}</strong><small>Valor em aberto</small></div>
+        </div>
+      </article>`+channelCard(paymentGroups);
     switch(tab){
       case 0:return sales+daily()+card('Formas de pagamento',paymentSummary(paymentGroups),4)+hours()+rankingCard(s);
       case 1:return hours(12)+
@@ -430,11 +431,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       for(const card of panel.querySelectorAll('[data-forecast]')){
         const value=result?.[card.dataset.forecast];
         card.querySelector('strong').textContent=value==null?'—':money(value/100);
-        const note=card.querySelector('small');
-        const period=result?.period||'Estimativa por turno';
-        const cutoff=period.match(/até (\d{2}:\d{2})/);
-        note.textContent=value==null?status:cutoff?'Até '+cutoff[1]:period;
-        note.title=value==null?status:period;
+        card.querySelector('small').textContent=value==null?status:
+          (result.period?(card.dataset.forecast==='month'?'Hoje: ':'')+result.period:'Estimativa por turno');
       }
       for(const card of panel.querySelectorAll('[data-projection-progress]')){
         const period=card.dataset.projectionProgress;
@@ -442,22 +440,17 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         const raw=period==='day'?s.VL_VNDHJ:s.VL_VNDMES;
         const actual=raw==null||String(raw).trim()===''?NaN:salesNumber(raw)*100;
         const content=card.querySelector('.dx-projection-progress');
-        const change=card.querySelector('strong.dx-metric-secondary');
+        const change=card.querySelector('.dx-projection-change');
         const available=Number.isFinite(actual)&&projected>0;
-        content.hidden=!available;
-        if(!available){
-          change.textContent='—';
-          change.removeAttribute('title');
-          continue;
-        }
+        content.hidden=change.hidden=!available;
+        if(!available)continue;
         const ratio=actual/projected;
         const reached=percent.format(ratio);
         const bar=content.querySelector('progress');
         bar.value=Math.min(100,Math.max(0,ratio*100));
         bar.setAttribute('aria-valuetext',reached+' da projeção');
-        content.querySelector('small span').textContent=' · '+reached;
-        change.textContent=projectionDifference.format(ratio-1);
-        change.title='Variação em relação à projeção de fechamento';
+        content.querySelector('small').textContent=reached;
+        change.querySelector('strong').textContent=projectionDifference.format(ratio-1);
       }
     };
     const forecast=experimentalForecast.create(signal,paintForecast);
@@ -506,7 +499,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       if(!s.DashPermissao)return;
       try{
         const body=original?'':payment===null
-          ?`<div class="dx-grid${tab===0?' dx-overview':''}">${view(s)}</div>`
+          ?`<div class="dx-grid">${view(s)}</div>`
           :paymentDetail(payments(s.ChartFormaPagamento).groups[payment]);
         panel.innerHTML=`<header><div><small>Qook Dashboard · Experimental</small><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
           <div class="dx-controls">${original?'':'<div data-slot="date"></div><div data-slot="ai"></div>'}
