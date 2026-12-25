@@ -11,7 +11,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const empty='<p>Sem dados para a seleção atual.</p>';
   const card=(name,body,width=6)=>`<section style="--span:${width}"><h3>${name}</h3>${body}</section>`;
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
-  const metric=(name,value,note,main=false)=>`<article${main?' class="dx-main"':''}>${name}<strong>${escape(value)}</strong><small>${escape(note)}</small></article>`;
+  const metric=(name,value,note,main=false)=>`<article${main?' class="dx-main"':''}><div class="dx-metric-head">${name}</div><strong>${escape(value)}</strong>${note?`<small>${escape(note)}</small>`:''}</article>`;
   const series=data=>Object.values(data||{}).filter(s=>s?.Tipo==='bar');
   function chartCeiling(maximum){
     const step=10**(Math.floor(Math.log10(maximum))-1);
@@ -134,7 +134,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   let tab=0,month=false,clientsMonth=false,original=false,payment=null,top,dispose;
   function clientsCard(s){
     return `<article class="dx-clients">
-      <div class="dx-clients-head"><span>Clientes atendidos</span><div role="group" aria-label="Período de clientes atendidos">
+      <div class="dx-clients-head dx-metric-head"><span>Clientes atendidos</span><div role="group" aria-label="Período de clientes atendidos">
         ${['Dia','Mês'].map((label,i)=>`<button type="button" data-clients-period="${i}" aria-pressed="${i===Number(clientsMonth)}">${label}</button>`).join('')}
       </div></div>
       <div class="dx-client-metrics">
@@ -156,7 +156,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const presencial=total-delivery;
     const available=total>0&&delivery>=0&&presencial>=0;
     const share=available?delivery/total:0;
-    return `<article class="dx-channels">Presencial vs Delivery
+    return `<article class="dx-channels"><div class="dx-metric-head">Presencial vs Delivery</div>
       <div class="dx-client-metrics">
         <div><strong>${available?percent.format(1-share):'—'}<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="dx-channel-label"> Presencial</span></strong></div>
         <div><strong><svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>${available?percent.format(share):'—'}<span class="dx-channel-label"> Delivery</span></strong></div>
@@ -167,18 +167,22 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   function view(s){
     const hours=(width=8)=>card('Vendas por hora',graph(series(s.ChartVendaHora).find(v=>v.Color==='orange')),width);
     const daily=()=>card('Vendas por dia',graph(series(s.ChartVendaDiaria)[0]),8);
-    const reference=String(s.RS?.DataRef??'');
+    const reference=String(s.RS?.DataRef??'').trim()
+      .replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3$2$1')
+      .replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/,'$1$2$3');
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date()).replaceAll('-','');
-    const dayLabel=!reference||reference===today?'Vendas de hoje até então':'Vendas do dia selecionado';
+    const isToday=!reference||reference===today;
+    const dayLabel=isToday?'Vendas de hoje até então':'Vendas da data de referência';
+    const monthLabel=isToday?'Vendas do mês até então':'Vendas do mês até a data de referência';
     const paymentGroups=payments(s.ChartFormaPagamento);
-    const sales=metric(dayLabel,s.VL_VNDHJ,'Data de referência',true)+
+    const sales=metric(dayLabel,s.VL_VNDHJ,'',true)+
       metric('Projeção de vendas do dia','—','Em desenvolvimento')+
       clientsCard(s)+
-      `<article class="dx-cmc"><button type="button" data-cmc><span>CMC</span>
+      `<article class="dx-cmc"><button type="button" data-cmc><span class="dx-metric-head">CMC</span>
         <strong>${purchaseRatio(s.ChartCompras).ratio}</strong><small>Compras ÷ vendas · mês</small></button></article>`+
-      metric('Vendas do mês até então',s.VL_VNDMES,'Média diária · '+(s.VL_VNDMED??'—'))+
+      metric(monthLabel,s.VL_VNDMES,'Média diária · '+(s.VL_VNDMED??'—'))+
       metric('Projeção de vendas do mês','—','Em desenvolvimento')+
-      `<article>Salão nesse momento
+      `<article><div class="dx-metric-head">Salão nesse momento</div>
         <div class="dx-client-metrics">
           <div><strong>${escape(s.IT_CMDABERTAS)}</strong><small>Comandas em aberto</small></div>
           <div><strong>${escape(s.VL_CMDABERTAS)}</strong><small>Valor em aberto</small></div>
