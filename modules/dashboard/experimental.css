@@ -180,13 +180,6 @@
 
 .qdx .dx-compare>header{margin:0 0 12px}
 .qdx .dx-compare h3{margin:0 0 12px}
-.qdx .dx-compare-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
-.qdx .dx-compare-filters>label{display:grid;gap:4px;font-size:12px;color:var(--dim)}
-.qdx .dx-compare-filters input[type=date],.qdx .dx-compare-filters summary{background:white;border:1px solid var(--edge);border-radius:8px;padding:8px;color:var(--ink)}
-.qdx .dx-compare-filters details{position:relative;z-index:2}
-.qdx .dx-compare-filters summary{cursor:pointer}
-.qdx .dx-compare-filters fieldset{position:absolute;top:100%;left:0;display:grid;gap:8px;margin:4px 0 0;padding:12px;max-height:280px;overflow:auto;min-width:190px;background:white;border:1px solid var(--edge);border-radius:8px;box-shadow:0 5px 18px #0002}
-.qdx .dx-compare-filters fieldset label{display:flex;align-items:center;gap:8px;color:var(--ink);white-space:nowrap}
 .qdx .dx-compare-status{margin:10px 0;color:var(--dim)}
 .qdx .dx-compare-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
 .qdx section.dx-compare-section{grid-column:span 3;min-width:0}
@@ -220,3 +213,11 @@
 .qdx .dx-compare-hour-labels small,.qdx .dx-compare-section>[data-compare-hours]>small{font-size:11px;color:var(--dim)}
 @container(max-width:1150px){.qdx section.dx-compare-section{grid-column:span 6}.qdx .dx-compare-section.full{grid-column:1/-1}}
 @container(max-width:680px){.qdx section.dx-compare-section{grid-column:1/-1}}
+
+.qdx .dx-compare-start{display:grid;gap:2px;padding:5px 9px;background:white;border:1px solid var(--edge);border-radius:7px;font-size:11px;color:var(--dim)}
+.qdx .dx-compare-start input{font:inherit;font-size:13px;color:var(--ink);border:0;background:transparent;padding:0}
+.qdx .dx-branch-check{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--edge);border-radius:7px;background:white;color:var(--dim);font-weight:650;cursor:pointer}
+.qdx .dx-branch-check input{margin:0;accent-color:var(--accent)}
+.qdx .dx-branch-check:has(input:checked){background:var(--qook-tint);color:var(--ink)}
+.qdx .dx-branches .dx-compare-apply{background:var(--accent);border-color:transparent;color:white}
+.qdx .dx-branches .dx-compare-apply:disabled{opacity:.45;cursor:default}
