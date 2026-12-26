@@ -191,11 +191,12 @@ const experimentalForecast=(()=>{
     return {sheet,text,shared,base1904};
   }
 
-  async function readHistory(buffer,branches,startDate,endDate){
+  async function readHistory(buffer,branches,startDate,endDate,includeCoupons){
     const {sheet,text,shared,base1904}=await readSalesSheet(buffer);
     const fields=['filial','caixa','data','cupom','hora','total cupom'];
     const lookup=new Map(branches.map(branch=>[name(branch.label),branch.code]));
     const history=Object.fromEntries(branches.map(branch=>[branch.code,{}])), seen=new Set();
+    const coupons=Object.fromEntries(branches.map(b=>[b.code,{count:0,sales:0}]));
     let columns;
     for(const row of sheet.querySelectorAll('sheetData row')){
       const cells=new Map();
@@ -228,13 +229,14 @@ const experimentalForecast=(()=>{
       if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<startDate||date>endDate||
         !Number.isInteger(hour)||hour<0||hour>23||!Number.isFinite(value)||seen.has(key))throw Error('Cupom incompleto ou duplicado');
       seen.add(key);
+      if(includeCoupons){coupons[code].count++;coupons[code].sales+=Math.round(value*100);}
       (history[code][date]??=Array(24).fill(0))[hourIndex(hour)]+=Math.round(value*100);
     }
     if(!columns)throw Error('Colunas de vendas indisponíveis');
-    return history;
+    return includeCoupons?{history,coupons}:history;
   }
 
-  async function exportHistory(socket,branches,de,ate,signal){
+  async function exportHistory(socket,branches,de,ate,signal,includeCoupons=false){
     let reply;
     try{
       reply=await socket.OpenApi('ReportApiWs',{
@@ -254,7 +256,7 @@ const experimentalForecast=(()=>{
       throw error;
     }
     const buffer=await fetchSalesExport(reply,signal);
-    return buffer?readHistory(buffer,branches,de,ate):null;
+    return buffer?readHistory(buffer,branches,de,ate,includeCoupons):null;
   }
 
   async function fetchSalesExport(reply,signal){

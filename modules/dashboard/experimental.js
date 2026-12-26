@@ -86,14 +86,16 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     return new Intl.DateTimeFormat('pt-BR',{month:format,timeZone:'UTC'})
       .format(new Date(dashboardDate(s)+'T12:00:00Z'));
   }
+  function chartFrame(slots,maximum,plot,variant=''){
+    const scale=chartCeiling(maximum);
+    const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(scale*i/4)}</span>`).join('');
+    return `<div class="dx-chart-window"><div class="dx-chart ${variant}" style="--slots:${slots}"><div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${plot(scale)}</div></div></div>`;
+  }
   function graph(points,mode,period,month){
     const hasForecast=points.some(p=>p.forecast!=null);
     const hasAnnual=points.some(p=>p.annual!=null);
     const high=points.reduce((a,b)=>b.actual>0&&(!a||b.actual>a.actual)?b:a,null);
     const maximum=Math.max(1,...points.map(p=>Math.max(Math.abs(p.actual??0)+(p.forecast??0),p.annual??0)));
-    const scale=chartCeiling(maximum);
-    const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(scale*i/4)}</span>`).join('');
-    const path=points.map((p,i)=>p.annual==null?'':`${i&&points[i-1].annual!=null?'L':'M'}${i+.5},${100-p.annual*100/scale}`).join(' ');
     const averageLabel='Média do ano';
     return '<div class="dx-chart-meta">'+
       (high?(mode==='hour'?`<p>Pico de vendas · <b>${high.label} · ${money(high.actual)}</b></p>`:''):'<p>Sem vendas registradas para a seleção.</p>')+
@@ -101,8 +103,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       (hasForecast?`<span class="dx-key-forecast"${period?' title="'+escape(period)+'"':''}>Previsto</span>`:'')+
       (hasAnnual?'<span class="dx-key-annual">'+averageLabel+'</span>':'')+
       '</div></div>'+
-      `<div class="dx-chart-window"><div class="dx-chart" style="--slots:${points.length}">
-      <div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${points.map(({actual,forecast,annual,label,highlight})=>{
+      chartFrame(points.length,maximum,scale=>{
+    const path=points.map((p,i)=>p.annual==null?'':`${i&&points[i-1].annual!=null?'L':'M'}${i+.5},${100-p.annual*100/scale}`).join(' ');
+      return `${points.map(({actual,forecast,annual,label,highlight})=>{
         const title=mode==='day'?label+' '+month:label;
         const tip=title+' · Realizado: '+money(actual)+' · Previsto: '+money(forecast)+' · '+averageLabel+': '+money(annual);
         const actualHeight=100*Math.abs(actual??0)/scale, forecastHeight=100*(forecast??0)/scale;
@@ -115,7 +118,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
             <b>${label}${mode==='day'?` <small>${escape(month)}</small>`:''}</b><dl><dt>Realizado</dt><dd>${value(actual)}</dd><dt>Previsto</dt><dd>${value(forecast)}</dd><dt>Média do ano</dt><dd>${value(annual)}</dd></dl>
           </div></div>`;
       }).join('')}${hasAnnual?`<svg class="dx-annual-line" viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" vector-effect="non-scaling-stroke"/></svg>`:''}
-      </div></div></div>`;
+      `;
+    });
   }
   const paymentLabels=['Dinheiro','Cartão de débito','Cartão de crédito','Pix','Voucher','Pagamento online'];
   function paymentIndex(label){
@@ -312,7 +316,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     return false;
   }
   function mountBranches(native,slot,onSelection,draft){
-    const buttons=new Map(), checks=new Map();
+    const buttons=new Map();
     let popup;
     const makeButton=(name,action)=>{
       if(!buttons.has(name)){
@@ -357,23 +361,18 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       let desired;
       if(draft){
         draft.names??=new Set(current);
-        const branches=choices.map(link=>{
+        const branches=choices.map((link,index)=>{
           const name=branchLabel(link);
-          if(!checks.has(name)){
-            const label=document.createElement('label'), input=document.createElement('input');
-            input.type='checkbox';
-            label.className='dx-branch-check';
-            label.append(input,document.createTextNode(name));
-            input.onchange=()=>{
-              if(input.checked)draft.names.add(name);
-              else draft.names.delete(name);
-              render();
-            };
-            checks.set(name,{label,input});
-          }
-          const {label,input}=checks.get(name);
-          input.checked=draft.names.has(name);
-          return label;
+          const button=makeButton(index,event=>{
+            if(event.ctrlKey||event.metaKey){
+              if(draft.names.has(name))draft.names.delete(name);
+              else draft.names.add(name);
+            }else draft.names=new Set([name]);
+            render();
+          });
+          button.textContent=name;
+          button.setAttribute('aria-pressed',String(draft.names.has(name)));
+          return button;
         });
         const allSelected=choices.every(link=>draft.names.has(branchLabel(link)));
         const every=makeButton('all',()=>{
@@ -517,7 +516,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     loading.className='dx-loading';
     loading.setAttribute('role','status');
     loading.textContent='Atualizando dados…';
-    const comparison=branchComparison.create(signal);
+    const comparison=branchComparison.create(signal,chartFrame);
     const compareDraft={names:null};
     const refreshComparison=()=>{
       if(tab===3&&!original&&!panel.hidden&&!s.LoadingChart&&branchLabels!==null){
