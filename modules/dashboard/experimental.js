@@ -239,24 +239,28 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const presencial=total-delivery;
     const available=total>0&&delivery>=0&&presencial>=0;
     const share=available?delivery/total:0;
-    const swap=(label,ratio,total)=>`<span class="dx-channel-swap">
-      <span class="dx-channel-percent" aria-hidden="true">${available?percent.format(ratio):'—'}</span>
-      <span class="dx-channel-amount" aria-hidden="true">${available?money(total):'—'}</span>
-      <span class="dx-channel-label">${label}${available?' '+percent.format(ratio)+' · '+money(total):''}</span>
-    </span>`;
+    const table='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>', bike='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>';
+    const swap=(label,ratio,total,icon,first)=>{
+      const pair=value=>first?icon+value:value+icon;
+      return `<strong class="dx-channel-swap">
+        <span class="dx-channel-percent" aria-hidden="true">${pair(available?percent.format(ratio):'—')}</span>
+        <span class="dx-channel-amount" aria-hidden="true">${pair(available?money(total):'—')}</span>
+        <span class="dx-channel-label">${label}${available?' '+percent.format(ratio)+' · '+money(total):''}</span>
+      </strong>`;
+    };
     return `<article class="dx-channels"${available?' tabindex="0"':''}><div class="dx-metric-head">Presencial vs Delivery</div>
-      <div class="dx-client-metrics">
-        <div><strong><svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>${swap('Presencial',1-share,presencial)}</strong></div>
-        <div><strong>${swap('Delivery',share,delivery)}<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg></strong></div>
-      </div>
+      <div class="dx-client-metrics">${swap('Presencial',1-share,presencial,table,true)}${swap('Delivery',share,delivery,bike,false)}</div>
       ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
     </article>`;
   }
-  function view(s){
-    const hours=(width=8)=>card('Vendas por hora','<div data-sales-chart="hour"></div>',width);
-    const month=chartMonth(s,'long');
-    const daily=()=>card('Vendas por dia <span class="dx-chart-month">| '+escape(month[0].toUpperCase()+month.slice(1))+'</span>',
-      '<div data-sales-chart="day"></div>',8);
+  function animatedPeriod(value,previous){
+    return '<span class="dx-chart-month'+(previous&&previous!==value?' dx-period-changing':'')+'">'+
+      (previous&&previous!==value?'<span aria-hidden="true">'+escape(previous)+'</span>':'')+
+      '<span>'+escape(value)+'</span></span>';
+  }
+  function view(s,period,previous){
+    const hours=(width=8)=>card('Vendas por hora '+animatedPeriod(period.year,previous?.year),'<div data-sales-chart="hour"></div>',width);
+    const daily=()=>card('Vendas por dia '+animatedPeriod(period.month,previous?.month),'<div data-sales-chart="day"></div>',8);
     const reference=String(s.RS?.DataRef??'').trim()
       .replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3$2$1')
       .replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/,'$1$2$3');
@@ -267,7 +271,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const paymentGroups=payments(s.ChartFormaPagamento);
     const cmc=purchaseRatio(s.ChartCompras);
     const sales=actualMetric(dayLabel,s.VL_VNDHJ,'day',true)+
-      '<article data-forecast="day"><div class="dx-metric-head">Projeção de vendas do dia</div><strong>—</strong><small></small></article>'+
+      `<article data-forecast="day">${metricPair('Projeção de vendas do dia','—','Até','—')}</article>`+
       clientsCard(s)+
       `<article class="dx-cmc"><button type="button" data-cmc>
         ${metricPair('Compras do mês',money(cmc.bought),'CMC',cmc.ratio)}
@@ -276,7 +280,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           title="Compras ${money(cmc.bought)} · Vendas ${money(cmc.sold)}"></progress>`}
       </button></article>`+
       actualMetric(monthLabel,s.VL_VNDMES,'month')+
-      '<article data-forecast="month"><div class="dx-metric-head">Projeção de vendas do mês</div><strong>—</strong><small></small></article>'+
+      `<article data-forecast="month">${metricPair('Projeção de vendas do mês','—','Até','—')}</article>`+
       `<article>${metricPair('Comandas em aberto',s.IT_CMDABERTAS,'Valor em aberto',s.VL_CMDABERTAS)}</article>`+channelCard(paymentGroups);
     switch(tab){
       case 0:return sales+daily()+card('Formas de pagamento',paymentSummary(paymentGroups),4)+hours()+rankingCard(s);
@@ -425,8 +429,10 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       for(const card of panel.querySelectorAll('[data-forecast]')){
         const value=result?.[card.dataset.forecast];
         card.querySelector('strong').textContent=value==null?'—':money(value/100);
-        card.querySelector('small').textContent=value==null?status:
-          (result.period?(card.dataset.forecast==='month'?'Hoje: ':'')+result.period:'Estimativa por turno');
+        const cutoff=card.querySelector('strong:last-child');
+        cutoff.textContent=value==null?'—':card.dataset.forecast==='month'
+          ?dashboardDate(s).slice(-2):result.cutoff?.replace(':','h')??'—';
+        card.title=value==null?status:result.period||'';
       }
       for(const card of panel.querySelectorAll('[data-projection-progress]')){
         const period=card.dataset.projectionProgress;
@@ -475,6 +481,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     loading.className='dx-loading';
     loading.setAttribute('role','status');
     loading.textContent='Atualizando dados…';
+    let previousPeriod,previousTab=null;
     function render(){
       frame=0;
       if(!original&&s.DashPermissao&&(s.LoadingChart||s.VL_VNDHJ==null)){
@@ -492,9 +499,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       panel.hidden=true;
       if(!s.DashPermissao)return;
       try{
+        const period={month:chartMonth(s,'long'),year:dashboardDate(s).slice(0,4)};
+        const direction=previousTab===null||previousTab===tab?'':tab>previousTab?' next':' prev';
         const body=original?'':payment===null
-          ?`<div class="dx-grid">${view(s)}</div>`
+          ?`<div class="dx-tab-content${direction}"><div class="dx-grid">${view(s,period,previousPeriod)}</div></div>`
           :paymentDetail(payments(s.ChartFormaPagamento).groups[payment]);
+        if(!original&&payment===null){previousTab=tab;previousPeriod=period;}
         panel.innerHTML=`<header><div><small>Qook Dashboard · Experimental</small><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
           <div class="dx-controls">${original?'':'<div data-slot="date"></div><div data-slot="ai"></div>'}
           <button data-toggle>${original?'Voltar ao Experimental':'Visão Cloudfy'}</button></div></header>`+
@@ -526,6 +536,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           host.classList.add('qdx-active');
         }
         panel.hidden=false;
+        const nav=panel.querySelector('nav'), activeTab=nav?.querySelector('[aria-pressed="true"]');
+        if(activeTab&&nav.scrollWidth>nav.clientWidth){
+          const x=activeTab.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft;
+          nav.scrollTo({left:Math.max(0,x-(nav.clientWidth-activeTab.offsetWidth)/2),
+            behavior:direction&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
+        }
         paintForecast();
         refreshForecast();
         const track=panel.querySelector('.dx-rank-track');

@@ -432,7 +432,7 @@ const experimentalForecast=(()=>{
         });
       };
       const daily=combine(charts.map(chart=>chart.live.daily?.map(value=>value??0)));
-      return {day:dayComplete?day:null,month:monthComplete?month:null,period,
+      return {day:dayComplete?day:null,month:monthComplete?month:null,period,cutoff:lastTime?.label,
         hourly:{actual:combine(charts.map(chart=>chart.live.actual)),
           forecast:combine(charts.map(chart=>chart.hourly)),annual:combine(charts.map(chart=>chart.live.annual))},
         daily:{actual:daily,forecast:combine(charts.map(chart=>chart.future)),

@@ -103,13 +103,13 @@
 .qdx .dx-cmc button{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:var(--metric-block) var(--metric-inline);background:transparent;border:0;border-radius:inherit}
 .qdx .dx-cmc button:hover{background:var(--qook-tint)}
 
-.qdx .dx-channel-bar{display:flex;justify-content:flex-end;height:6px;margin:4px 0 0;background:var(--accent);border-radius:8px;overflow:hidden}
+.qdx .dx-channel-bar{display:flex;justify-content:flex-end;height:5px;margin:4px 0 0;background:var(--accent);border-radius:8px;overflow:hidden}
 .qdx .dx-channel-bar i{display:block;background:#70a9db}
 
 .dx-experimental-view .dx-native-loading{display:none!important}
 
-.qdx .dx-channels strong{display:flex;align-items:center;gap:7px}
-.qdx .dx-channels strong>.dx-channel-icon{display:block;width:32px;min-width:32px;height:32px;flex:0 0 32px;color:var(--accent)}
+.qdx .dx-channels strong.dx-channel-swap{display:grid;align-items:center;justify-items:start;min-width:0}
+.qdx .dx-channels .dx-channel-icon{display:block;width:1em;height:1em;flex:0 0 1em;color:var(--accent)}
 
 .qdx .dx-channels .dx-channel-icon :is([stroke],g[stroke]>*){stroke:var(--accent)!important}
 .qdx .dx-channels .dx-channel-icon [fill="currentColor"]{fill:var(--accent)!important}
@@ -144,7 +144,7 @@
 .qdx .dx-chart-tooltip dt{font-weight:500;color:var(--dim);white-space:nowrap}
 .qdx .dx-chart-tooltip dd{margin:0;text-align:right;font-weight:750;white-space:nowrap}
 .qdx .dx-channel-swap{display:inline-grid;align-items:center;overflow:hidden;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
-.qdx .dx-channel-swap>:is(.dx-channel-percent,.dx-channel-amount){grid-area:1/1;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .36s ease,filter .36s ease}
+.qdx .dx-channel-swap>:is(.dx-channel-percent,.dx-channel-amount){display:flex;align-items:center;justify-content:flex-start;gap:7px;grid-area:1/1;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .36s ease,filter .36s ease}
 .qdx .dx-channel-percent{transform:translateY(0);opacity:1;filter:blur(0)}
 .qdx .dx-channel-amount{transform:translateY(85%);opacity:0;filter:blur(3px);font-size:.83em}
 .qdx .dx-channels:is(:hover,:focus-within) .dx-channel-percent{transform:translateY(-85%);opacity:0;filter:blur(3px)}
@@ -153,7 +153,7 @@
 
 .qdx .dx-chart-month{font-size:.84em;color:var(--dim);font-weight:650}
 .qdx .dx-chart-tooltip>b small{font-size:.72em;font-weight:650;color:var(--dim)}
-.qdx .dx-cmc button>progress{width:100%;height:6px;margin-top:7px;border:0;appearance:none;border-radius:8px;background:var(--edge);accent-color:var(--accent)}
+.qdx .dx-cmc button>progress{width:100%;height:5px;margin-top:7px;border:0;appearance:none;border-radius:8px;background:var(--edge);accent-color:var(--accent)}
 .qdx .dx-cmc progress::-webkit-progress-bar{background:var(--edge);border-radius:8px}
 .qdx .dx-cmc progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
 .qdx .dx-cmc progress::-moz-progress-bar{background:var(--accent);border-radius:8px}
@@ -165,3 +165,15 @@
 .qdx .dx-clients-period{display:inline-flex;gap:4px;margin-inline-start:auto}
 .qdx .dx-clients-period button{padding:3px 6px;font-size:11px}
 .qdx .dx-channel-swap{min-width:0}
+
+.qdx .dx-chart-month{display:inline-grid;overflow:hidden;vertical-align:bottom;line-height:1.35}
+.qdx .dx-chart-month>span{grid-area:1/1}
+.qdx .dx-period-changing>span:first-child{animation:dx-period-out .38s cubic-bezier(.22,1,.36,1) both}
+.qdx .dx-period-changing>span:last-child{animation:dx-period-in .38s cubic-bezier(.22,1,.36,1) both}
+@keyframes dx-period-out{to{transform:translateY(-85%);opacity:0;filter:blur(2px)}}
+@keyframes dx-period-in{from{transform:translateY(85%);opacity:0;filter:blur(2px)}}
+.qdx .dx-tab-content.next,.qdx .dx-tab-content.prev{animation:dx-tab-slide .34s cubic-bezier(.22,1,.36,1) both}
+.qdx .dx-tab-content.next{--dx-tab-offset:24px}
+.qdx .dx-tab-content.prev{--dx-tab-offset:-24px}
+@keyframes dx-tab-slide{from{transform:translateX(var(--dx-tab-offset));opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.qdx .dx-period-changing>span,.qdx .dx-tab-content.next,.qdx .dx-tab-content.prev{animation:none}.qdx .dx-period-changing>span:first-child{display:none}}
