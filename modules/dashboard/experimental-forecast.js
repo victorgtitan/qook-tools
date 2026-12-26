@@ -1,4 +1,3 @@
-// Histórico por movimento, sem persistir o XLSX nem dados de clientes.
 const experimentalForecast=(()=>{
   const dateFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem',year:'numeric',month:'2-digit',day:'2-digit'});
   const clockFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Belem',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -139,7 +138,7 @@ const experimentalForecast=(()=>{
   }
 
   // Lê o diretório ZIP e os XMLs necessários, sem executar fórmulas.
-  async function readHistory(buffer,branches,startDate,endDate){
+  async function readSalesSheet(buffer){
     const bytes=new Uint8Array(buffer), view=new DataView(buffer);
     const u16=offset=>view.getUint16(offset,true), u32=offset=>view.getUint32(offset,true);
     let end=bytes.length-22;
@@ -189,6 +188,11 @@ const experimentalForecast=(()=>{
     const text=node=>[...node.querySelectorAll('t')].map(part=>part.textContent).join('');
     const shared=[...strings?.querySelectorAll('si')||[]].map(text);
     const base1904=/^(1|true)$/.test(book.querySelector('workbookPr')?.getAttribute('date1904')||'');
+    return {sheet,text,shared,base1904};
+  }
+
+  async function readHistory(buffer,branches,startDate,endDate){
+    const {sheet,text,shared,base1904}=await readSalesSheet(buffer);
     const fields=['filial','caixa','data','cupom','hora','total cupom'];
     const lookup=new Map(branches.map(branch=>[name(branch.label),branch.code]));
     const history=Object.fromEntries(branches.map(branch=>[branch.code,{}])), seen=new Set();
@@ -249,6 +253,11 @@ const experimentalForecast=(()=>{
       if(name(error?.message??error).includes('nao ha dados para popular este arquivo excel'))return null;
       throw error;
     }
+    const buffer=await fetchSalesExport(reply,signal);
+    return buffer?readHistory(buffer,branches,de,ate):null;
+  }
+
+  async function fetchSalesExport(reply,signal){
     if(signal.aborted)return null;
     const result=typeof reply==='string'?JSON.parse(reply):reply;
     if(!result?.Finalizar||!result.Retorno)throw Error('Exportação indisponível');
@@ -256,7 +265,61 @@ const experimentalForecast=(()=>{
     if(url.origin!=='https://api.cloudfy.net.br'||!/\.xlsx$/i.test(url.pathname))throw Error('URL de exportação inválida');
     const response=await fetch(url,{cache:'no-store',signal});
     if(!response.ok)throw Error('Falha ao ler o histórico');
-    return readHistory(await response.arrayBuffer(),branches,de,ate);
+    return response.arrayBuffer();
+  }
+
+  async function exportDailySales(socket,code,de,ate,signal){
+    let reply;
+    try{
+      reply=await socket.OpenApi('ReportApiWs',{
+        CaminhoReport:'H02SF0104C/RelPosVendasValores',ReportName:'H02SF0104C_REPORT_NAME',
+        ReportSaveName:'Qook_resumo_vendas_'+code+'_'+de+'_'+ate,TypeExport:2,
+        Parameters:{
+          QueryParameters:{
+            ENT_VC_FILIAL:code,ENT_IT_PERIOD:'02',ENT_IT_EXIB:'01',ENT_VC_CAIXA:'',
+            ENT_DT_INI:de.replaceAll('-',''),ENT_DT_FIM:Number(ate.replaceAll('-',''))
+          },
+          Parameters:{RelSubTitulo:'Resumo diário de vendas',DescricaoTitulo:'Total de vendas',
+            TituloColuna01:'Dia',TituloColuna02:'Total de vendas'},
+          OrderBy:[],TypeExport:2
+        }
+      },null,null,null,false);
+    }catch(error){
+      if(name(error?.message??error).includes('nao ha dados para popular este arquivo excel'))return new Map();
+      throw error;
+    }
+    const buffer=await fetchSalesExport(reply,signal);
+    if(!buffer)return new Map();
+    const {sheet,text,shared,base1904}=await readSalesSheet(buffer);
+    const days=new Map();
+    let dateColumn,valueColumn;
+    for(const row of sheet.querySelectorAll('sheetData row')){
+      const cells=new Map([...row.querySelectorAll('c')].map(cell=>{
+        const column=cell.getAttribute('r')?.match(/^[A-Z]+/)?.[0];
+        const type=cell.getAttribute('t'), value=cell.querySelector('v')?.textContent??'';
+        return [column,String(type==='s'?shared[Number(value)]??'':type==='inlineStr'?text(cell):value).trim()];
+      }));
+      if(!dateColumn||!valueColumn){
+        for(const [column,value] of cells){
+          if(name(value)==='dia')dateColumn=column;
+          if(name(value)==='total de vendas')valueColumn=column;
+        }
+        continue;
+      }
+      const rawDate=cells.get(dateColumn)??'';
+      if(!rawDate||/^total\b/i.test(rawDate))continue;
+      const date=/^\d{5}(?:\.\d+)?$/.test(rawDate)
+        ?new Date(Date.UTC(base1904?1904:1899,base1904?0:11,base1904?1:30)+Math.floor(Number(rawDate))*86400000).toISOString().slice(0,10)
+        :dateKey(rawDate);
+      const rawValue=(cells.get(valueColumn)??'').replace(/[R$\s]/g,'');
+      const amount=numeric(/^-?\d{1,3}(?:,\d{3})+\.\d+$/.test(rawValue)?rawValue.replaceAll(',',''):
+        rawValue.includes(',')?rawValue.replaceAll('.','').replace(',','.'):rawValue);
+      if(date<de||date>ate||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(amount)||days.has(date))
+        throw Error('Linha diária inválida ou duplicada no Resumo de Vendas');
+      days.set(date,Math.round(amount*100));
+    }
+    if(!dateColumn||!valueColumn)throw Error('Colunas do Resumo de Vendas indisponíveis');
+    return days;
   }
 
   const memory=new Map();
@@ -476,5 +539,5 @@ const experimentalForecast=(()=>{
     }
     return {refresh,invalidate};
   }
-  return {create,annual,decode,dateKey,shift,name,exportHistory};
+  return {create,annual,decode,dateKey,shift,name,exportHistory,exportDailySales};
 })();
