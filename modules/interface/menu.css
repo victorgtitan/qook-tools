@@ -143,3 +143,9 @@ body.qn-live:not(.sidebar_mini):is(.sidebar_main_active,.sidebar_main_open) #hea
 #sidebar_main .qn .qn-star[aria-pressed=true]{color:#bf7500}
 #sidebar_main .qn .qn-star:hover,#sidebar_main .qn-head button:hover{background:#e0eaf4;color:#124c80}
 }
+
+/* Tipografia de texto da retaguarda. Os ícones mantêm suas famílias. */
+body,
+body :is(button,input,select,textarea,option,label,a,p,h1,h2,h3,h4,h5,h6,th,td,legend,summary,.md-input,.md-btn,.uk-button,.selectize-input,.selectize-dropdown,.uk-modal-title,.md-list-heading):not(:is([class*="icon-"],[class*="-icon"],[class*="material-icons"],[class*="material-symbols"],[class*="glyphicon"],.fa,.fas,.far,.fab,.fal,.fad,[class^="fa-"],[class*=" fa-"],[data-icon],svg *,pre *,code *,kbd *,samp *)){
+  font-family:"DM Sans",sans-serif !important;
+}
