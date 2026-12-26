@@ -44,6 +44,237 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   function dashboardDate(s){
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date());
+    const reference=String(s.RS?.DataRef??'').trim()
+      .replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3-$2-$1')
+      .replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3')
+      .replace(/^(\d{4}-\d{2}-\d{2})T.*$/,'$1');
+    return /^\d{4}-\d{2}-\d{2}$/.test(reference)?reference:today;
+  }
+  function chartPoints(s,mode,result,yearly){
+    const reference=dashboardDate(s), dateDay=Number(reference.slice(-2));
+    const now=new Date(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(now);
+    const currentHour=reference===today
+      ?Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Belem',hour:'2-digit',hourCycle:'h23'}).format(now)):null;
+    const nativeHours=series(s.ChartVendaHora);
+    const avgHour=annualSeries(s.ChartVendaHora)||
+      (nativeHours.length===2?nativeHours.find(v=>v.Color!=='orange'):null);
+    const nativeAnnual=chartValues(avgHour), hourly=result?.hourly;
+    const hourlyMean=Array.from({length:24},(_,i)=>
+      hourly?.annual?.[i]==null?nativeAnnual.get((i+5)%24)??null:hourly.annual[i]/100);
+    if(mode==='hour'){
+      const native=chartValues(nativeHours.find(v=>v.Color==='orange'));
+      return Array.from({length:24},(_,i)=>{
+        const hour=(i+5)%24;
+        return {label:String(hour).padStart(2,'0')+'h',highlight:hour===currentHour,
+          actual:hourly?.actual?hourly.actual[i]/100:native.get(hour)??null,
+          forecast:hourly?.forecast?.[i]==null?null:hourly.forecast[i]/100,
+          annual:hourlyMean[i]};
+      });
+    }
+    const native=chartValues(series(s.ChartVendaDiaria)[0]);
+    const monthly=result?.daily, date=new Date(reference+'T12:00:00Z');
+    const last=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+    return Array.from({length:last},(_,i)=>{
+      const day=i+1, forecast=day===dateDay?monthly?.today:monthly?.forecast?.[day-dateDay-1];
+      return {label:String(day).padStart(2,'0'),highlight:day===dateDay,
+        actual:day<=dateDay?(monthly?.actual?monthly.actual[i]/100:native.get(day)??null):null,
+        forecast:forecast==null?null:forecast/100,
+        annual:yearly?.[i]??null};
+    });
+  }
+  function chartMonth(s,format){
+    return new Intl.DateTimeFormat('pt-BR',{month:format,timeZone:'UTC'})
+      .format(new Date(dashboardDate(s)+'T12:00:00Z'));
+  }
+  function salesLabels(reference){
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date());
+    const isToday=!reference||reference===today;
+    return {
+      day:isToday?'Vendas de hoje até então':'Vendas da data de referência',
+      month:isToday?'Vendas do mês até então':'Vendas do mês até a data de referência'
+    };
+  }
+  function chartPoint(label,entries,bars='',detail='',highlight=false){
+    const description=[label,detail,...entries.map(([name,value])=>name+' '+money(value))].filter(Boolean).join(' · ');
+    return `<div tabindex="0" aria-label="${escape(description)}" data-chart-point>${bars}
+      <small${highlight?' class="dx-chart-current"':''}>${escape(label)}</small>
+      <div class="dx-chart-tooltip" popover="manual" aria-hidden="true">
+        <b>${escape(label)}${detail?` <small>${escape(detail)}</small>`:''}</b>
+        <dl>${entries.map(([name,value])=>`<dt>${escape(name)}</dt><dd>${money(value)}</dd>`).join('')}</dl>
+      </div></div>`;
+  }
+  function chartFrame(slots,maximum,plot,variant=''){
+    const scale=chartCeiling(maximum);
+    const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(scale*i/4)}</span>`).join('');
+    return `<div class="dx-chart-window"><div class="dx-chart ${variant}" style="--slots:${slots}"><div class="dx-axis" aria-hidden="true">${ticks}</div><div class="dx-bars">${plot(scale)}</div></div></div>`;
+  }
+  function graph(points,mode,period,month){
+    const hasForecast=points.some(p=>p.forecast!=null);
+    const hasAnnual=points.some(p=>p.annual!=null);
+    const high=points.reduce((a,b)=>b.actual>0&&(!a||b.actual>a.actual)?b:a,null);
+    const maximum=Math.max(1,...points.map(p=>Math.max(Math.abs(p.actual??0)+(p.forecast??0),p.annual??0)));
+    const averageLabel='Média do ano';
+    return '<div class="dx-chart-meta">'+
+      (high?(mode==='hour'?`<p>Pico de vendas · <b>${high.label} · ${money(high.actual)}</b></p>`:''):'<p>Sem vendas registradas para a seleção.</p>')+
+      '<div class="dx-chart-legend"><span>Realizado</span>'+
+      (hasForecast?`<span class="dx-key-forecast"${period?' title="'+escape(period)+'"':''}>Previsto</span>`:'')+
+      (hasAnnual?'<span class="dx-key-annual">'+averageLabel+'</span>':'')+
+      '</div></div>'+
+      chartFrame(points.length,maximum,scale=>{
+    const path=points.map((p,i)=>p.annual==null?'':`${i&&points[i-1].annual!=null?'L':'M'}${i+.5},${100-p.annual*100/scale}`).join(' ');
+      return `${points.map(({actual,forecast,annual,label,highlight})=>{
+        const actualHeight=100*Math.abs(actual??0)/scale, forecastHeight=100*(forecast??0)/scale;
+        const bars=`<i class="dx-realized${actual<0?' negative':mode==='hour'&&high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
+          ${forecastHeight>0?`<i class="dx-forecast-bar" style="bottom:${actualHeight}%;height:${forecastHeight}%"></i>`:''}`;
+        return chartPoint(label,[['Realizado',actual],['Previsto',forecast],[averageLabel,annual]],bars,mode==='day'?month:'',highlight);
+      }).join('')}${hasAnnual?`<svg class="dx-annual-line" viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" vector-effect="non-scaling-stroke"/></svg>`:''}
+      `;
+    });
+  }
+  const paymentLabels=['Dinheiro','Cartão de débito','Cartão de crédito','Pix','Voucher','Pagamento online'];
+  function paymentIndex(label){
+    const name=label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+    if(/\b(ONLINE|IFOOD|99\s?FOOD|BRENDI|GOOMER)\b/.test(name))return 5;
+    if(/\bPIX\b/.test(name))return 3;
+    if(/\b(VOUCHER|VALE)\b/.test(name))return 4;
+    if(/\bDINHEIRO\b/.test(name))return 0;
+    if(/\bDEBITO\b/.test(name))return 1;
+    if(/\bCREDITO\b/.test(name)&&!/CREDITO (DE CLIENTE|LOJA)/.test(name))return 2;
+    return -1;
+  }
+  function payments(data){
+    const groups=paymentLabels.map(label=>({label,total:0,parts:[]}));
+    groups.push({label:'Outras formas registradas',total:0,parts:[]});
+    for(const [name,values] of Object.entries(data||{})){
+      const subgroups=new Map();
+      let total=0;
+      for(const [index,value] of (values.DataY||[]).entries()){
+        if(!valid(value))continue;
+        total+=Number(value);
+        const label=String(values.DataX?.[index]??name).trim()||name;
+        subgroups.set(label,(subgroups.get(label)||0)+Number(value));
+      }
+      if(!subgroups.size)continue;
+      const index=paymentIndex(name);
+      const group=groups[index<0?groups.length-1:index];
+      group.total+=total;
+      group.parts.push({name,total,subgroups});
+    }
+    return {groups};
+  }
+  const percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
+  function barRow(label,value,total,max,{index,quantity,position}={}){
+    const share=Number.isFinite(value)&&total>0?percent.format(value/total):'—';
+    const width=Number.isFinite(value)?Math.abs(value)*100/max:0;
+    const units=quantity?'<small>'+escape(quantity)+'</small>':'';
+    const content='<span class="dx-bar-label">'+position+'. '+escape(label)+' '+units+'</span>'+
+      '<span class="dx-bar-total"><small aria-label="Participação: '+share+'">'+share+'</small><b>'+money(value)+'</b></span>'+
+      '<i aria-hidden="true" style="width:'+width+'%"></i>';
+    return index===undefined?'<div>'+content+'</div>':'<button type="button" data-payment="'+index+'">'+content+'</button>';
+  }
+  function paymentSummary({groups}){
+    const rows=groups.map((group,index)=>({...group,index})).filter(row=>row.total!==0).sort((a,b)=>b.total-a.total);
+    if(!rows.length)return empty;
+    const total=rows.reduce((sum,row)=>sum+row.total,0);
+    const max=Math.max(1,...rows.map(row=>Math.abs(row.total)));
+    return '<div class="dx-bar-list">'+rows.map((row,index)=>barRow(row.label,row.total,total,max,{index:row.index,position:index+1})).join('')+'</div>';
+  }
+  function paymentDetail(group){
+    return `<div class="dx-detail">
+      <button type="button" data-payment-back>‹ Voltar à visão geral</button>
+      <section><h3>${group.label}</h3><strong>${group.parts.length?money(group.total):'—'}</strong>
+      ${group.parts.length?group.parts.map(({name,total,subgroups})=>
+        `<details open><summary><span>${escape(name)}</span><b>${money(total)}</b></summary>
+        ${[...subgroups].filter(([label])=>label!==name||subgroups.size>1).map(([label,value])=>
+          `<div><span>${escape(label)}</span><b>${money(value)}</b></div>`).join('')}</details>`).join(''):empty}
+      </section></div>`;
+  }
+  function salesNumber(value){
+    if(typeof value==='number')return value;
+    const clean=String(value??'').replace(/[^\d,.-]/g,'');
+    return Number(clean.includes(',')?clean.replace(/\./g,'').replace(',','.'):clean);
+  }
+  function ranking(rows,product,total){
+    if(!rows?.length)return empty;
+    const ranked=rows.map(row=>({row,value:valid(row.VL_TOT)?salesNumber(row.VL_TOT):NaN}))
+      .sort((a,b)=>(Number.isFinite(b.value)?b.value:-Infinity)-(Number.isFinite(a.value)?a.value:-Infinity));
+    const max=Math.max(1,...ranked.map(item=>item.value).filter(Number.isFinite).map(Math.abs));
+    return '<div class="dx-bar-list">'+ranked.map(({row,value},index)=>{
+      const name=String(row.VC_USR??'—');
+      const unit=product?name.match(/\s*[-–—]\s*(UND|KG)\s*$/i):null;
+      const label=unit?name.slice(0,unit.index):name;
+      const quantity=product&&valid(row.NR_QTDE)
+        ?String(row.NR_QTDE)+(unit?(unit[1].toUpperCase()==='UND'?' und.':' kg'):''):'';
+      return barRow(label,value,total,max,{quantity,position:index+1});
+    }).join('')+'</div>';
+  }
+  const rankingLabels=['Produtos','Grupo de produtos','Vendedores'];
+  function rankingCard(s){
+    const groups=Object.entries(s.ChartGrupoProduto||{}).flatMap(([name,series])=>{
+      const values=(series?.DataY||[]).filter(valid);
+      return values.length?[{VC_USR:name,VL_TOT:values.reduce((sum,value)=>sum+Number(value),0)}]:[];
+    });
+    const total=salesNumber(month?s.VL_VNDMES:s.VL_VNDHJ);
+    const switches=(labels,key,selected)=>labels.map((label,i)=>
+      '<button type="button" data-'+key+'="'+i+'" aria-pressed="'+(i===selected)+'"'+
+      (key==='period'&&i===0&&rankSlide===1?' disabled':'')+'>'+label+'</button>').join('');
+    return card('Ranking de vendas',
+      '<div class="dx-rank-controls"><div role="group" aria-label="Ranking">'+switches(rankingLabels,'rank',rankSlide)+
+      '</div><div role="group" aria-label="Período">'+switches(['Dia','Mês'],'period',Number(month))+
+      '</div></div><div class="dx-rank-track" tabindex="0" aria-label="Rankings com rolagem horizontal">'+
+      [
+        ranking(month?s.TotalProd:s.TotalProdDia,true,total),
+        ranking(groups,false,salesNumber(s.VL_VNDMES)),
+        ranking(month?s.TotalVendedor:s.TotalVendedorDia,false,total)
+      ].map((body,index)=>'<div class="dx-rank-slide" tabindex="0" role="region" aria-label="'+rankingLabels[index]+'">'+body+'</div>').join('')+
+      '</div>',4);
+  }
+  let rankSlide=0;
+  let tab=0,month=false,clientsMonth=false,original=false,payment=null,top,dispose;
+  function clientsCard(s){
+    const controls=`<span class="dx-clients-period" role="group" aria-label="Período de clientes atendidos">
+      ${['Dia','Mês'].map((label,i)=>`<button type="button" data-clients-period="${i}" aria-pressed="${i===Number(clientsMonth)}">${label}</button>`).join('')}
+    </span>`;
+    return `<article class="dx-clients">${metricPair(
+      'Clientes atendidos',clientsMonth?s.IT_CLIMES:s.IT_CLIHJ,
+      'Ticket médio',clientsMonth?s.VL_TMEDMES:s.VL_TMEDHJ,controls
+    )}</article>`;
+  }
+  function purchaseRatio(chart){
+    const data=series(chart);
+    const sold=data.find(r=>r.Color==='#7cb342')?.DataY?.[0];
+    const bought=data.find(r=>r.Color==='#ffa000')?.DataY?.[0];
+    const ratio=valid(bought)&&valid(sold)&&sold>0?(bought/sold).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2}):'—';
+    return {sold,bought,ratio};
+  }
+  function channelCard({groups}){
+    const delivery=groups.find(group=>group.label==='Pagamento online').total;
+    const total=groups.reduce((sum,group)=>sum+group.total,0);
+    const presencial=total-delivery;
+    const available=total>0&&delivery>=0&&presencial>=0;
+    const share=available?delivery/total:0;
+    const table='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>', bike='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>';
+    const swap=(label,ratio,total,icon,first)=>{
+      const pair=value=>first?icon+value:value+icon;
+      return `<strong class="dx-channel-swap">
+        <span class="dx-channel-percent" aria-hidden="true">${pair(available?percent.format(ratio):'—')}</span>
+        <span class="dx-channel-amount" aria-hidden="true">${pair(available?money(total):'—')}</span>
+        <span class="dx-channel-label">${label}${available?' '+percent.format(ratio)+' · '+money(total):''}</span>
+      </strong>`;
+    };
+    return `<article class="dx-channels"${available?' tabindex="0"':''}><div class="dx-metric-head">Presencial vs Delivery</div>
+      <div class="dx-client-metrics">${swap('Presencial',1-share,presencial,table,true)}${swap('Delivery',share,delivery,bike,false)}</div>
+      ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
+    </article>`;
+  }
+  function animatedPeriod(value,previous){
+    return '<span class="dx-chart-month'+(previous&&previous!==value?' dx-period-changing':'')+'">'+
+      (previous&&previous!==value?'<span aria-hidden="true">'+escape(previous)+'</span>':'')+
+      '<span>'+escape(value)+'</span></span>';
+  }
+  function view(s,period,previous){
+    const hours=(width=8)=>card('Vendas por hora '+animatedPeriod(period.year,previous?.year),'<div data-sales-chart="hour"></div>',width);
+    const daily=()=>card('Vendas por dia '+animatedPeriod(period.month,previous?.month),'<div data-sales-chart="day"></div>',8);
     const {day:dayLabel,month:monthLabel}=salesLabels(dashboardDate(s));
     const paymentGroups=payments(s.ChartFormaPagamento);
     const cmc=purchaseRatio(s.ChartCompras);
