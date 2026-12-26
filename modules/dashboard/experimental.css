@@ -220,7 +220,7 @@
 
 
 .qdx .dx-compare-metrics{margin-bottom:12px}
-.qdx .dx-compare-metrics>article{--span:4}
+.qdx .dx-compare-metrics>article{--span:3}
 .qdx .dx-compare-group{display:flex;align-items:flex-end;gap:2px;width:88%;height:100%}
 .qdx .dx-compare-group>i{flex:1;min-width:0;border-radius:4px 4px 0 0}
 .qdx .dx-comparison-hour .dx-annual-line path{stroke-dasharray:none}
