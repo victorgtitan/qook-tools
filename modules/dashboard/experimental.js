@@ -311,8 +311,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     }
     return false;
   }
-  function mountBranches(native,slot,onSelection){
-    const buttons=new Map();
+  function mountBranches(native,slot,onSelection,draft){
+    const buttons=new Map(), checks=new Map();
     let popup;
     const makeButton=(name,action)=>{
       if(!buttons.has(name)){
@@ -345,27 +345,63 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         popup.classList.add('dx-native-picker');
         if(!native.contains(popup))observer.observe(popup,{subtree:true,childList:true,attributes:true,characterData:true});
       }
-      const select=target=>{
+      const select=selected=>{
         if(slot.closest('[aria-busy=true]'))return;
-        const selected=target?[target]:choices;
         for(const link of selected)if(!branchChecked(link))toggle(link);
         for(const link of choices)if(!selected.includes(link)&&branchChecked(link))toggle(link);
         apply.click();
         render();
       };
-      const allSelected=choices.every(branchChecked);
-      onSelection(choices.filter(branchChecked).map(branchLabel));
-      const branches=choices.map((link,index)=>{
-        const button=makeButton(index,()=>select(link));
-        button.textContent=branchLabel(link);
-        button.setAttribute('aria-pressed',String(!allSelected&&branchChecked(link)));
-        return button;
-      });
-      const every=makeButton('all',()=>select(null));
-      every.className='dx-all-branches';
-      every.textContent='Todas';
-      every.setAttribute('aria-pressed',String(allSelected));
-      const desired=[...branches,every];
+      const current=choices.filter(branchChecked).map(branchLabel);
+      onSelection(current);
+      let desired;
+      if(draft){
+        draft.names??=new Set(current);
+        const branches=choices.map(link=>{
+          const name=branchLabel(link);
+          if(!checks.has(name)){
+            const label=document.createElement('label'), input=document.createElement('input');
+            input.type='checkbox';
+            label.className='dx-branch-check';
+            label.append(input,document.createTextNode(name));
+            input.onchange=()=>{
+              if(input.checked)draft.names.add(name);
+              else draft.names.delete(name);
+              render();
+            };
+            checks.set(name,{label,input});
+          }
+          const {label,input}=checks.get(name);
+          input.checked=draft.names.has(name);
+          return label;
+        });
+        const allSelected=choices.every(link=>draft.names.has(branchLabel(link)));
+        const every=makeButton('all',()=>{
+          draft.names=new Set(allSelected?[]:choices.map(branchLabel));
+          render();
+        });
+        every.className='dx-all-branches';
+        every.textContent='Todas';
+        every.setAttribute('aria-pressed',String(allSelected));
+        const applyButton=makeButton('apply',()=>select(choices.filter(link=>draft.names.has(branchLabel(link)))));
+        applyButton.className='dx-compare-apply';
+        applyButton.textContent='Aplicar';
+        applyButton.disabled=!draft.names.size;
+        desired=[...branches,every,applyButton];
+      }else{
+        const allSelected=choices.every(branchChecked);
+        const branches=choices.map((link,index)=>{
+          const button=makeButton(index,()=>select([link]));
+          button.textContent=branchLabel(link);
+          button.setAttribute('aria-pressed',String(!allSelected&&branchChecked(link)));
+          return button;
+        });
+        const every=makeButton('all',()=>select(choices));
+        every.className='dx-all-branches';
+        every.textContent='Todas';
+        every.setAttribute('aria-pressed',String(allSelected));
+        desired=[...branches,every];
+      }
       for(const child of [...slot.children])if(!desired.includes(child))child.remove();
       desired.forEach((child,index)=>{
         if(slot.children[index]!==child)slot.insertBefore(child,slot.children[index]||null);
@@ -482,9 +518,16 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     loading.setAttribute('role','status');
     loading.textContent='Atualizando dados…';
     const comparison=branchComparison.create(signal);
+    const compareDraft={names:null};
+    const refreshComparison=()=>{
+      if(tab===3&&!original&&!panel.hidden&&!s.LoadingChart&&branchLabels!==null){
+        comparison.show(dashboardDate(s),branchLabels);
+      }
+    };
     let previousPeriod,previousTab=null;
     function render(){
       frame=0;
+      if(tab!==3)compareDraft.names=null;
       if(!original&&s.DashPermissao&&(s.LoadingChart||s.VL_VNDHJ==null)){
         if(!panel.hidden&&host.classList.contains('qdx-active')){
           panel.setAttribute('aria-busy','true');
@@ -507,7 +550,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           :paymentDetail(payments(s.ChartFormaPagamento).groups[payment]);
         if(!original&&payment===null){previousTab=tab;previousPeriod=period;}
         panel.innerHTML=`<header><div><small>Qook Dashboard · Experimental</small><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
-          <div class="dx-controls">${original?'':'<div data-slot="date"></div><div data-slot="ai"></div>'}
+          <div class="dx-controls">${original?'':(tab===3?'<div data-compare-start></div>':'')+'<div data-slot="date"></div><div data-slot="ai"></div>'}
           <button data-toggle>${original?'Voltar ao Experimental':'Visão Cloudfy'}</button></div></header>`+
           (original?'':`<div class="dx-branches" role="group" aria-label="Filiais"></div><div data-slot="branches"></div><nav>${tabs.map((t,i)=>`<button data-tab="${i}" aria-pressed="${tab===i&&payment===null}">${t}</button>`).join('')}</nav>${body}`);
         if(!original){
@@ -519,7 +562,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
               branchLabels=labels;
               forecast.invalidate();
               refreshForecast();
-            });
+              refreshComparison();
+            },tab===3?compareDraft:null);
             if(slot==='ai'){
               const action=control.matches('button,a[ng-click],.md-btn')?control:control.querySelector('button,a[ng-click],.md-btn');
               if(action){
@@ -538,7 +582,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         }
         panel.hidden=false;
         const comparisonSlot=panel.querySelector('[data-branch-comparison]');
-        if(comparisonSlot){comparisonSlot.append(comparison.node);comparison.show();}
+        if(comparisonSlot){
+          comparisonSlot.append(comparison.node);
+          panel.querySelector('[data-compare-start]').append(comparison.start);
+          refreshComparison();
+        }
         const nav=panel.querySelector('nav'), activeTab=nav?.querySelector('[aria-pressed="true"]');
         if(activeTab&&nav.scrollWidth>nav.clientWidth){
           const x=activeTab.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft;
