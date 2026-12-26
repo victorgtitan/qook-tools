@@ -3,6 +3,8 @@ const branchComparison=(()=>{
   const brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
   const pct=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
   const signed=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
+  const signedMoney=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',signDisplay:'exceptZero'});
+  const countFormat=new Intl.NumberFormat('pt-BR');
   const short=new Intl.NumberFormat('pt-BR',{notation:'compact',maximumFractionDigits:1});
   const weekdays=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
   const palette=['#216fbb','#7953b4','#007f78','#ad5a16','#507922','#aa447c','#436781','#785632'];
@@ -120,7 +122,8 @@ const branchComparison=(()=>{
     const {card,metric,metricPair,salesLabels}=ui;
     const node=document.createElement('div');
     node.className='dx-compare';
-    const reports=new Map(), hoursCache=new Map();
+    const reports=new Map(), couponCache=new Map();
+    let clientPeriod='month';
     const dialog=document.createElement('dialog');
     dialog.className='dx-dashboard-audit';
     dialog.setAttribute('aria-label','Auditor Qook Dashboard');
@@ -162,7 +165,7 @@ const branchComparison=(()=>{
       const key=user.UserNr+'/'+company;
       if(initialized&&key===companyKey){void reload?.();return;}
       if(companyKey&&companyKey!==key){audit=null;events.length=0;}
-      companyKey=key;initialized=true;revision++;requested='';reload=null;reports.clear();hoursCache.clear();
+      companyKey=key;initialized=true;revision++;requested='';reload=null;reports.clear();couponCache.clear();clientPeriod='month';
       node.textContent='Consultando filiais…';
 
       const api=injector.get('FacNodeHttp'), socket=injector.get('FacNodeWs');
@@ -179,7 +182,7 @@ const branchComparison=(()=>{
           const range=period(reference),{de,ate}=range;
           const selected=new Set(labels.map(name));
           const chosen=selected.size?branches.filter(branch=>selected.has(name(branch.label)))
-            :branches.filter(branch=>branch.code===String(user.CompanyBranch.BranchNumber));
+            :branches;
           const signature=JSON.stringify([de,ate,reference,chosen.map(b=>b.code),[...selected]]);
           if(signature===requested)return;
           requested=signature;
@@ -192,7 +195,7 @@ const branchComparison=(()=>{
             log(status.textContent);
             return;
           }
-          const hoursKey=de+'|'+ate+'|'+chosen.map(b=>b.code).join(',');
+          const branchKey=chosen.map(b=>b.code).join(',');
           log('Comparativo · '+dateRange(de,ate)+' · '+chosen.length+' filiais');
           status.textContent='Consultando resumo de vendas…';
           results.replaceChildren();
@@ -236,15 +239,23 @@ const branchComparison=(()=>{
             const rows=summarize(chosen,days,range);
             const total=add(rows.map(row=>row.sales??0)), hasCurrent=rows.some(row=>row.sales!=null);
             const comparable=rows.filter(row=>row.sales!=null&&row.previous!=null);
-            const delta=variation(add(comparable.map(row=>row.sales)),add(comparable.map(row=>row.previous)));
+            const comparedSales=add(comparable.map(row=>row.sales));
+            const comparedPrevious=add(comparable.map(row=>row.previous));
+            const delta=variation(comparedSales,comparedPrevious);
+            const pctChange=delta==null?'—':signed.format(delta);
+            const growth=comparable.length?signedMoney.format((comparedSales-comparedPrevious)/100):'—';
+            const daily=chosen.map(branch=>days.get(branch.code).get(ate)).filter(Number.isFinite);
+            const labels=salesLabels(reference);
             audit={reference,range,rows:audited,current:comparable.length};
             log('Comparáveis · '+audit.current+'/'+chosen.length);
             status.textContent=failures?failures+' consultas de vendas falharam. Os totais disponíveis são parciais.':'';
             if(failures)requested='';
             results.innerHTML='<div class="dx-grid dx-compare-metrics">'+
-              metric(salesLabels(reference).month,money(hasCurrent?total:null),dateRange(de,ate),true)+
-              metric('Variação comparável',delta==null?'—':signed.format(delta),comparable.length+' de '+chosen.length+' filiais com dados nos dois períodos')+
-              '<article data-coupons aria-busy="true">'+metricPair('Cupons válidos','—','Ticket médio','—')+'</article></div>'+
+              metric(labels.day,money(daily.length?add(daily):null),null,true)+
+              '<article>'+metricPair(labels.month,money(hasCurrent?total:null),'Período anterior',pctChange)+'</article>'+
+              '<article>'+metricPair('Crescimento em vendas',growth,'Variação',pctChange)+
+                '<small>'+comparable.length+' de '+chosen.length+' filiais comparáveis</small></article>'+
+              '<article class="dx-clients" data-coupons></article></div>'+
               '<div class="dx-grid dx-compare-grid">'+
               card('Vendas por filial',salesBars(rows),6)+
               card('Participação no faturamento',shareChart(rows,total),3)+
@@ -253,41 +264,74 @@ const branchComparison=(()=>{
               card('Vendas por dia da semana',weeklyChart(rows,ui),6)+
               card('Vendas por hora','<div data-compare-hours><p>Carregando histórico por hora…</p></div>',6)+'</div>';
 
-            let hourly=hoursCache.get(hoursKey);
-            if(!hourly){
-              hourly={data:Object.fromEntries(chosen.map(branch=>[branch.code,{}])),partial:false,coupons:{count:0,sales:0}};
-              for(let from=de;from<=ate;){
-                if(!active())return;
-                const to=shift(from,30)<ate?shift(from,30):ate;
-                try{
-                  const exported=await exportHistory(socket,chosen,from,to,signal,true);
-                  if(!active())return;
-                  log('XLSX · '+dateRange(from,to)+(exported?' · recebido':' · sem dados'));
-                  if(exported)for(const {code} of chosen){
-                    Object.assign(hourly.data[code],exported.history[code]);
-                    hourly.coupons.count+=exported.coupons[code].count;
-                    hourly.coupons.sales+=exported.coupons[code].sales;
-                  }
-                }catch(error){
-                  if(!active())return;
-                  hourly.partial=true;
-                  log('XLSX · '+dateRange(from,to)+' · falha');
-                  console.warn('[Qook Comparativo]',error?.message??error);
-                }
-                from=shift(to,1);
+            function loadCoupons(from,to){
+              const cacheKey=branchKey+'|'+from+'|'+to;
+              if(!couponCache.has(cacheKey)){
+                const request=exportHistory(socket,chosen,from,to,signal,true).then(exported=>{
+                  if(active())log('Cupons XLSX · '+dateRange(from,to)+(exported?' · recebido':' · sem dados'));
+                  return exported;
+                });
+                couponCache.set(cacheKey,request);
+                request.catch(()=>{if(couponCache.get(cacheKey)===request)couponCache.delete(cacheKey);});
               }
-              if(!hourly.partial)hoursCache.set(hoursKey,hourly);
+              return couponCache.get(cacheKey);
             }
-            if(active()){
-              const {count,sales}=hourly.coupons;
-              const card=results.querySelector('[data-coupons]');
-              card.removeAttribute('aria-busy');
-              card.innerHTML=metricPair('Cupons válidos',hourly.partial?'—':new Intl.NumberFormat('pt-BR').format(count),
-                'Ticket médio',money(!hourly.partial&&count?sales/count:null))+
-                (hourly.partial?'<small>Consulta de cupons incompleta.</small>':'');
-              results.querySelector('[data-compare-hours]').innerHTML=hourChart(rows,hourly.data,ui)+
-                '<small>'+ (hourly.partial?'Histórico parcial. ':'')+
-                'A média usa o intervalo entre a primeira e a última venda registrada de cada dia.</small>';
+            const monthly=loadCoupons(de,ate);
+            const couponCard=results.querySelector('[data-coupons]');
+            const clientsValues=(count,sales)=>metricPair('Clientes atendidos',count,'Ticket médio',sales,
+              '<span class="dx-clients-period" role="group" aria-label="Período de clientes atendidos">'+
+              ['month','year'].map((value,index)=>'<button type="button" data-compare-client-period="'+value+
+                '" aria-pressed="'+(clientPeriod===value)+'">'+['Mês','Ano'][index]+'</button>').join('')+'</span>');
+            let clientRevision=0;
+            async function updateClients(){
+              if(!active())return;
+              const revision=++clientRevision;
+              const period=clientPeriod;
+              const current=()=>active()&&clientRevision===revision;
+              couponCard.setAttribute('aria-busy','true');
+              couponCard.innerHTML=clientsValues('—','—');
+              try{
+                const totals={count:0,sales:0};
+                const addCoupons=report=>{
+                  if(!report)return;
+                  for(const {count,sales} of Object.values(report.coupons)){
+                    totals.count+=count;
+                    totals.sales+=sales;
+                  }
+                };
+                addCoupons(await monthly);
+                if(period==='year')for(let from=reference.slice(0,4)+'-01-01';from<de;){
+                  if(!current())return;
+                  const next=new Date(Date.UTC(Number(from.slice(0,4)),Number(from.slice(5,7)),1)).toISOString().slice(0,10);
+                  addCoupons(await loadCoupons(from,shift(next,-1)));
+                  from=next;
+                }
+                if(current())couponCard.innerHTML=clientsValues(countFormat.format(totals.count),money(totals.count?totals.sales/totals.count:null));
+              }catch(error){
+                if(current()){
+                  couponCard.insertAdjacentHTML('beforeend','<small>Consulta de cupons incompleta.</small>');
+                  log('Cupons XLSX · falha · '+(error?.message??'erro desconhecido'));
+                  requested='';
+                }
+              }finally{
+                if(current())couponCard.removeAttribute('aria-busy');
+              }
+            }
+            couponCard.addEventListener('click',event=>{
+              const button=event.target.closest('[data-compare-client-period]');
+              if(!button||button.dataset.compareClientPeriod===clientPeriod)return;
+              clientPeriod=button.dataset.compareClientPeriod;
+              void updateClients();
+              couponCard.querySelector('[aria-pressed="true"]')?.focus();
+            });
+            void updateClients();
+            const hours=results.querySelector('[data-compare-hours]');
+            try{
+              const exported=await monthly;
+              if(active())hours.innerHTML=hourChart(rows,exported?.history??{},ui)+
+                '<small>A média usa o intervalo entre a primeira e a última venda registrada de cada dia.</small>';
+            }catch{
+              if(active())hours.textContent='Não foi possível carregar as vendas por hora.';
             }
           }catch(error){
             if(active()){

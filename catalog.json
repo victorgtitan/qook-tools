@@ -37,9 +37,9 @@
     },
     "updated": {
       "beta": "2026-12-20T14:44:36.000Z",
-      "experimental": "2026-12-26T03:16:47.015Z"
+      "experimental": "2026-12-26T03:30:00.039Z"
     },
-    "experimental": "0.1.38"
+    "experimental": "0.1.39"
   },
   "qook-estoque": {
     "name": "Qook Estoque",

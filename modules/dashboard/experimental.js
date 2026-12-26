@@ -319,7 +319,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     }
     return false;
   }
-  function mountBranches(native,slot,onSelection,draft){
+  function mountBranches(native,slot,onSelection,draft,onApply){
     const buttons=new Map();
     let popup;
     const makeButton=(name,action)=>{
@@ -364,7 +364,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       onSelection(current);
       let desired;
       if(draft){
-        draft.names??=new Set(current);
+        draft.names??=new Set(choices.map(branchLabel));
         const branches=choices.map((link,index)=>{
           const name=branchLabel(link);
           const button=makeButton(index,event=>{
@@ -386,7 +386,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         every.className='dx-all-branches';
         every.textContent='Todas';
         every.setAttribute('aria-pressed',String(allSelected));
-        const applyButton=makeButton('apply',()=>select(choices.filter(link=>draft.names.has(branchLabel(link)))));
+        const applyButton=makeButton('apply',()=>onApply([...draft.names]));
         applyButton.className='dx-compare-apply';
         applyButton.textContent='Aplicar';
         applyButton.disabled=!draft.names.size;
@@ -521,16 +521,16 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     loading.setAttribute('role','status');
     loading.textContent='Atualizando dados…';
     const comparison=branchComparison.create(signal,{chartFrame,chartPoint,card,metric,metricPair,salesLabels});
-    const compareDraft={names:null};
+    const compareDraft={names:null,applied:[]};
     const refreshComparison=()=>{
       if(tab===3&&!original&&!panel.hidden&&!s.LoadingChart&&branchLabels!==null){
-        comparison.show(dashboardDate(s),branchLabels);
+        comparison.show(dashboardDate(s),compareDraft.applied);
       }
     };
     let previousPeriod,previousTab=null;
     function render(){
       frame=0;
-      if(tab!==3)compareDraft.names=null;
+      if(tab!==3){compareDraft.names=null;compareDraft.applied=[];}
       if(!original&&s.DashPermissao&&(s.LoadingChart||s.VL_VNDHJ==null)){
         if(!panel.hidden&&host.classList.contains('qdx-active')){
           panel.setAttribute('aria-busy','true');
@@ -566,7 +566,10 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
               forecast.invalidate();
               refreshForecast();
               refreshComparison();
-            },tab===3?compareDraft:null);
+            },tab===3?compareDraft:null,labels=>{
+              compareDraft.applied=labels;
+              refreshComparison();
+            });
             if(slot==='ai'){
               const action=control.matches('button,a[ng-click],.md-btn')?control:control.querySelector('button,a[ng-click],.md-btn');
               if(action){
