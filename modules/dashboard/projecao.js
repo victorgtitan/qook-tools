@@ -1,15 +1,15 @@
 function details(item,origin){
  const dlg=document.createElement('dialog');dlg.className='qm-pay-detail';
  const add=(parent,tag,t)=>{const el=document.createElement(tag);el.textContent=t;parent.append(el);return el};
- const closeBtn=add(dlg,'button','×');closeBtn.setAttribute('aria-label','Fechar');closeBtn.onclick=()=>dlg.close();
+ const closeBtn=add(dlg,'button','�');closeBtn.setAttribute('aria-label','Fechar');closeBtn.onclick=()=>dlg.close();
  dlg.setAttribute('aria-label','Pagamentos em '+item.data.id);
  const money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
- add(dlg,'header',item.data.id+' · Mês de referência');
+ add(dlg,'header',item.data.id+' � M�s de refer�ncia');
  add(dlg,'p',money(item.value));
- add(dlg,'small',item.parts.length?'Participação de cada modalidade no grupo':'Nenhum pagamento neste grupo.');
+ add(dlg,'small',item.parts.length?'Participa��o de cada modalidade no grupo':'Nenhum pagamento neste grupo.');
 const context=document.querySelector('#qm-forecast')?._dash;
 if(context){const prev=context.ledger.map(l=>l.months[1]?.pay),v=sumAll(prev.map(m=>m?.[item.data.id])),s=sumAll(prev.map(m=>m?.total)),cur=context.read?.pay?.total;
-if(v!=null&&s>0&&cur>0)add(dlg,'small','Mês anterior · '+qxPercent(v,s)+'   /   Variação '+((item.value/cur-v/s)*100).toLocaleString('pt-BR',{maximumFractionDigits:2,signDisplay:'exceptZero'})+' p.p.')}
+if(v!=null&&s>0&&cur>0)add(dlg,'small','M�s anterior � '+qxPercent(v,s)+'   /   Varia��o '+((item.value/cur-v/s)*100).toLocaleString('pt-BR',{maximumFractionDigits:2,signDisplay:'exceptZero'})+' p.p.')}
  for(const part of item.parts){
  const r=add(dlg,'section','');
  add(r,'span',String(part.data.id));add(r,'b',money(part.value));add(r,'strong',(part.value/item.value).toLocaleString('pt-BR',{style:'percent',minimumFractionDigits:1}));
@@ -20,7 +20,7 @@ if(v!=null&&s>0&&cur>0)add(dlg,'small','Mês anterior · '+qxPercent(v,s)+'   / 
 }
 function cmc(){
  for(const h of document.querySelectorAll('#page_content .md-card-toolbar-heading-text')){
- if(!/^Vendas\s*x\s*Compras? no m[eê]s/i.test(h.textContent.trim()))continue;
+ if(!/^Vendas\s*x\s*Compras? no m[e�]s/i.test(h.textContent.trim()))continue;
  h.dataset.qkTitle='CMC - '+h.textContent.trim().replace(/Compra no/i,'Compras no');
  const card=h.closest('[data-qk-card]');if(!card)continue;
  const chart=card.querySelector('svg .c3-chart-bars')?.closest('svg');
@@ -39,26 +39,26 @@ function cmc(){
  for(const [label,amount] of [['COMPRAS',cost],['LUCRO BRUTO EST.',profit],['VENDAS',sales]])qxNode(qxNode(box,'span',label),'b',qxMoney(amount));
  for(const [name,n] of [['CMC %',cost],['LUCRO BRUTO EST. %',profit]]){
  const el=document.createElement('span'),v=document.createElement('b');
- el.title=n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' ÷ '+sales.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
- v.textContent=sales?(n/sales).toLocaleString('pt-BR',{style:'percent',minimumFractionDigits:2}):'—';
+ el.title=n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' � '+sales.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ v.textContent=sales?(n/sales).toLocaleString('pt-BR',{style:'percent',minimumFractionDigits:2}):'-';
  el.append(name,v);box.append(el);
  }
- if(sales>0&&cost>=0&&profit>=0){const rail=qxNode(box,"div");rail.style.cssText="height:8px;flex-basis:100%;border-radius:8px;background:linear-gradient(to right,#b38b55 "+cost/sales*100+"%,var(--qook-accent) "+cost/sales*100+"%)";rail.title="Compras e diferença sobre as vendas";}
- qxNode(box,"small","Lucro bruto estimado = vendas − compras, sem ajuste de estoque. CMC = compras ÷ vendas.");
- for(const label of chart.querySelectorAll(".c3-legend-item text,.c3-axis-x text"))if(/^lucro$/i.test(label.textContent.trim()))label.textContent="Diferença";
+ if(sales>0&&cost>=0&&profit>=0){const rail=qxNode(box,"div");rail.style.cssText="height:8px;flex-basis:100%;border-radius:8px;background:linear-gradient(to right,#b38b55 "+cost/sales*100+"%,var(--qook-accent) "+cost/sales*100+"%)";rail.title="Compras e diferen�a sobre as vendas";}
+ qxNode(box,"small","Lucro bruto estimado = vendas - compras, sem ajuste de estoque. CMC = compras � vendas.");
+ for(const label of chart.querySelectorAll(".c3-legend-item text,.c3-axis-x text"))if(/^lucro$/i.test(label.textContent.trim()))label.textContent="Diferen�a";
  }
 }
 function paymentGroups(source){const parts=new Map();
- const map=new Map(['Crédito','Débito','Pix','Dinheiro','Outros'].map(k=>[k,0]));
+ const map=new Map(['Cr�dito','D�bito','Pix','Dinheiro','Outros'].map(k=>[k,0]));
  for(const d of source){
  const name=String(d.data.id).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ');
- const type=/\bPIX\b/.test(name)?'Pix':/\bDINHEIRO\b/.test(name)?'Dinheiro':/\b(?:VOUCHER|VALE|CREDITO LOJA|CREDITO DE CLIENTE)\b/.test(name)?'Outros':/\bCREDITO\b/.test(name)?'Crédito':/\bDEBITO\b/.test(name)?'Débito':'Outros';
+ const type=/\bPIX\b/.test(name)?'Pix':/\bDINHEIRO\b/.test(name)?'Dinheiro':/\b(?:VOUCHER|VALE|CREDITO LOJA|CREDITO DE CLIENTE)\b/.test(name)?'Outros':/\bCREDITO\b/.test(name)?'Cr�dito':/\bDEBITO\b/.test(name)?'D�bito':'Outros';
  map.set(type,map.get(type)+d.value);if(!parts.has(type))parts.set(type,[]);parts.get(type).push(d);
  }
  return [...map].map(([id,value])=>({data:{id},value,parts:parts.get(id)||[]})).sort((a,b)=>b.value-a.value);
 }
 
-const months='janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
+const months='janeiro fevereiro mar�o abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
 
 
 let offset=0,busy=false;
@@ -102,7 +102,7 @@ function calendar(){
  const node=(tag,t,parent)=>{const n=document.createElement(tag);n.textContent=t;parent.append(n);return n};
  const button=(parent,t,label,fn)=>{const n=node('button',t,parent);n.type='button';n.setAttribute('aria-label',label);n.onclick=e=>{e.preventDefault();e.stopPropagation();fn()};return n};
  const wrap=node('div','',pane);wrap.className='qm-months';
- const weekdays=['DOM','SEG','TER','QUA','QUI','SEX','SÁB'];
+ const weekdays=['DOM','SEG','TER','QUA','QUI','SEX','S�B'];
  const start=[0,1,6,2,5,3,4].find(w=>pair.every(m=>(m.getDay()-w+7)%7+new Date(m.getFullYear(),m.getMonth()+1,0).getDate()<=35));
  for(const m of pair){
  const col=node('article','',wrap);
@@ -119,9 +119,9 @@ function calendar(){
  }
  }
  const foot=node('footer','',pane);
- button(foot,'‹ Anterior','Mês anterior',()=>{offset--;calendar()});
+ button(foot,'< Anterior','M�s anterior',()=>{offset--;calendar()});
  button(foot,'Hoje','Selecionar hoje',()=>choose(now));
- button(foot,'Próximo ›','Mês seguinte',()=>{offset++;calendar()});
+ button(foot,'Pr�ximo >','M�s seguinte',()=>{offset++;calendar()});
  picker.classList.add('qm-weeks');picker.append(pane);
  if(picker.getBoundingClientRect().right>innerWidth-8)picker.style.left=Math.max(6,innerWidth-picker.offsetWidth-18)+'px';
 }
@@ -197,7 +197,7 @@ let committed=null,revision=0;
 listen(document,'click',e=>{
  if(e.target.closest?.('[data-qk-apply]')){
  committed=choicesQ(document).names;revision++;
- pendingSummary(document.querySelector('#page_content .qe-head'),'Conferindo vendas por filial…');
+ pendingSummary(document.querySelector('#page_content .qe-head'),'Conferindo vendas por filial.');
  for(const j of [...jobs.values()])j.stop();
  }
 },true);
@@ -230,11 +230,11 @@ function qRunning(card,svg,rows,day,today,hour){
  const future=live&&r.h>hour,partial=live&&r.h===hour;
  const sale=Math.round(r.v*100),mean=Math.round(r.m*100*(partial?minute/60:1));
  v+=sale;m+=mean;
- return {h:r.h,future,partial,sale:future?'—':money(sale),mean:money(mean),v:future?'—':money(v),m:money(m+(future?Math.round((rows.find(x=>x.h===hour)?.m||0)*100*(1-minute/60)):0))};
+ return {h:r.h,future,partial,sale:future?'-':money(sale),mean:money(mean),v:future?'-':money(v),m:money(m+(future?Math.round((rows.find(x=>x.h===hour)?.m||0)*100*(1-minute/60)):0))};
  });
  const last=totals.filter(t=>!t.future).pop();
  bar=document.createElement('div');bar.className='qhr-totals';bar._id=id;bar._svg=svg;
- bar.innerHTML='<b>Até '+time+'</b><div>Vendas acumuladas<strong>'+(last?.v||money(0))+'</strong></div><div>Média anual acumulada<strong>'+(last?.m||money(0))+'</strong></div><small>'+(live?'Leitura do gráfico · média proporcional aos minutos':'Fechamento do dia')+'</small>';
+ bar.innerHTML='<b>At� '+time+'</b><div>Vendas acumuladas<strong>'+(last?.v||money(0))+'</strong></div><div>M�dia anual acumulada<strong>'+(last?.m||money(0))+'</strong></div><small>'+(live?'Leitura do gr�fico � m�dia proporcional aos minutos':'Fechamento do dia')+'</small>';
  const toolbar=card.querySelector('.md-card-toolbar');
  if(toolbar)toolbar.after(bar);else card.prepend(bar);
  const tip=document.createElement('div');tip.className='qhr-tip';tip.hidden=true;tip.setAttribute('role','tooltip');bar.append(tip);
@@ -252,7 +252,7 @@ function qRunning(card,svg,rows,day,today,hour){
  if(tip.dataset.idx!==String(i)){
  tip.dataset.idx=i;
  const clients=[...svg.querySelectorAll('.c3-circle')].map(p=>p.__data__).find(d=>d?.index===i&&/cliente/i.test(d.id));
- tip.innerHTML='<header>'+pad(t.h)+':00 – '+(t.partial?time:pad(t.h)+':59')+(t.partial?' · Parcial':t.future?' · Horário futuro':'')+'</header><div><span></span><span>Na hora</span><span>Acumulado</span><span>Vendas</span><b>'+t.sale+'</b><b>'+t.v+'</b><span>Média anual</span><b>'+t.mean+'</b><b>'+t.m+'</b></div>'+(Number.isFinite(clients?.value)?'<footer>Média de clientes na hora · '+clients.value.toLocaleString('pt-BR',{maximumFractionDigits:2})+'</footer>':'');
+ tip.innerHTML='<header>'+pad(t.h)+':00 - '+(t.partial?time:pad(t.h)+':59')+(t.partial?' � Parcial':t.future?' � Hor�rio futuro':'')+'</header><div><span></span><span>Na hora</span><span>Acumulado</span><span>Vendas</span><b>'+t.sale+'</b><b>'+t.v+'</b><span>M�dia anual</span><b>'+t.mean+'</b><b>'+t.m+'</b></div>'+(Number.isFinite(clients?.value)?'<footer>M�dia de clientes na hora � '+clients.value.toLocaleString('pt-BR',{maximumFractionDigits:2})+'</footer>':'');
  }
  tip.hidden=false;
  const w=tip.offsetWidth,h=tip.offsetHeight;
@@ -273,7 +273,7 @@ function qForecast(){
  const slots=[...new Set([...svg.querySelectorAll('.c3-axis-x .tick text')].map(t=>parseInt(t.textContent,10)))];
  const avg=bars.filter(d=>/vendas? no ano/i.test(d.id)),sales=bars.filter(d=>/vendas? no dia/i.test(d.id));
  const rows=avg.map((d,i)=>({h:slots[i],m:d.value,v:sales[i]?.value??0}));
- if(!rows.length||rows.length!==slots.length||sales.length!==rows.length||rows.some((r,i)=>!Number.isFinite(r.m)||!Number.isFinite(r.v)||!(r.h>=0&&r.h<24)||i&&r.h<=rows[i-1].h)||day>today){pendingSummary(root.querySelector('.qe-head'),day>today?'Data futura sem projeção.':'Aguardando o gráfico de vendas.');box?.remove();card.querySelector('.qhr-totals')?.remove();return}
+ if(!rows.length||rows.length!==slots.length||sales.length!==rows.length||rows.some((r,i)=>!Number.isFinite(r.m)||!Number.isFinite(r.v)||!(r.h>=0&&r.h<24)||i&&r.h<=rows[i-1].h)||day>today){pendingSummary(root.querySelector('.qe-head'),day>today?'Data futura sem proje��o.':'Aguardando o gr�fico de vendas.');box?.remove();card.querySelector('.qhr-totals')?.remove();return}
  qRunning(card,svg,rows,day,today,now.getHours());
  if(!box){box=document.createElement('section');box.id='qm-forecast';card.after(box)}
  const past=day<today;
@@ -287,12 +287,12 @@ function qForecast(){
  const weight=qWeight(cut),money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const snapshot=JSON.stringify([scope,revision,names,date[0],rows]);
  const pending=msg=>{pendingSummary(root.querySelector(".qe-head"),msg);if(box.dataset.key!==msg){box.dataset.key=msg;box.removeAttribute('data-day');box.textContent=msg}};
- if(box._snapshot!==snapshot){for(const j of [...jobs.values()])j.stop();root.querySelectorAll('#qx-month-plan,#qx-quarter').forEach(e=>e.remove());box._dash=null;box._snapshot=snapshot;box._since=Date.now();pending('Conferindo vendas por filial…');return}
+ if(box._snapshot!==snapshot){for(const j of [...jobs.values()])j.stop();root.querySelectorAll('#qx-month-plan,#qx-quarter').forEach(e=>e.remove());box._dash=null;box._snapshot=snapshot;box._since=Date.now();pending('Conferindo vendas por filial.');return}
  if(Date.now()-box._since<1300)return;
  const sumRows=rows.reduce((n,r)=>n+r.v,0);
  const shown=root.querySelector('[data-qk-card="sales"]')?.textContent.match(/R\$\s*([\d.]+,\d{2})/);
  const confirmed=Number(shown?.[1].replace(/\./g,'').replace(',','.'));
- if(Number.isFinite(confirmed)&&Math.abs(confirmed-sumRows)>.05)return pending('Aguardando a atualização das vendas por hora.');
+ if(Number.isFinite(confirmed)&&Math.abs(confirmed-sumRows)>.05)return pending('Aguardando a atualiza��o das vendas por hora.');
  const parts=[];
  for(const name of names){
  const own=storeKey(scope,name,date[0]),wk=storeKey(scope,name,target);
@@ -313,27 +313,27 @@ function qForecast(){
  if(need.length)loadStore(scope,name,need);
  const item=stores.get(own),hist=stores.get(wk);
  if(!item?.data){if(item?.failed){
-   pending('Não foi possível confirmar as vendas de '+name+'. ');
+   pending('N�o foi poss�vel confirmar as vendas de '+name+'. ');
    if(!box.querySelector('button'))control(box,'Tentar novamente',()=>{branchLists.delete(scope);stores.delete(own);qxMonths.delete(own)});
    return;
  }continue}
  const p=projectStore(item.data,hist?.data,cut,past);
  parts.push({...p,name,source:item.data,loading:!hist});
  }
- if(parts.length!==names.length)return pending('Consultando vendas por filial · '+parts.length+' de '+names.length);
-if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>s+r.v,0),0)-sumRows)>.05&&box._lag!==snapshot){box._lag=snapshot;for(const name of names){const k=storeKey(scope,name,date[0]);if(Date.now()-(stores.get(k)?.at||0)>90000){stores.delete(k);qxMonths.delete(k)}}if(names.some(n=>!stores.has(storeKey(scope,n,date[0]))))return pending('Sincronizando horários das filiais…')}
+ if(parts.length!==names.length)return pending('Consultando vendas por filial � '+parts.length+' de '+names.length);
+if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>s+r.v,0),0)-sumRows)>.05&&box._lag!==snapshot){box._lag=snapshot;for(const name of names){const k=storeKey(scope,name,date[0]);if(Date.now()-(stores.get(k)?.at||0)>90000){stores.delete(k);qxMonths.delete(k)}}if(names.some(n=>!stores.has(storeKey(scope,n,date[0]))))return pending('Sincronizando hor�rios das filiais.')}
  const sum=fn=>parts.reduce((s,p)=>s+fn(p),0);
  const at=(p,h)=>p.adjusted.findIndex(r=>r.h===h);
  const mismatch=rows.some(r=>(past||r.h<cut)&&Math.abs(r.v-sum(p=>p.source.find(x=>x.h===r.h)?.v||0))>.05);
  if(mismatch){
- if(box._retry!==snapshot){box._retry=snapshot;for(const name of names)stores.delete(storeKey(scope,name,date[0]));return pending('Atualizando vendas individuais…')}
- return pending('Os valores das lojas ainda não conferem com o painel. Atualize as vendas por hora para recalcular.');
+ if(box._retry!==snapshot){box._retry=snapshot;for(const name of names)stores.delete(storeKey(scope,name,date[0]));return pending('Atualizando vendas individuais.')}
+ return pending('Os valores das lojas ainda n�o conferem com o painel. Atualize as vendas por hora para recalcular.');
  }
  const adjusted=rows.map(r=>({...r,m:sum(p=>p.adjusted[at(p,r.h)]?.m||0)}));
  const values=rows.map(r=>sum(p=>p.values[at(p,r.h)]||0));
  const total= Math.round(sum(p=>Math.round(p.total*100)))/100,actual=sum(p=>p.actual),base=sum(p=>p.base),factor=base>0?actual/base:null;
  const paired=parts.every(p=>p.paired),map=new Map(rows.map(r=>[r.h,sum(p=>p.map.get(r.h)||0)]));
- const note='Modelo dinâmico · '+parts.map(p=>p.name+' '+money(p.total)+' ('+(p.loading?'consultando histórico, provisório':p.paired&&weight?(1-weight)*100+'% anual + '+weight*100+'% de '+target:'100% anual')+')').join(' + ')+(parts.length>1?' · Projeções calculadas separadamente e somadas.':'');
+ const note='Modelo din�mico � '+parts.map(p=>p.name+' '+money(p.total)+' ('+(p.loading?'consultando hist�rico, provis�rio':p.paired&&weight?(1-weight)*100+'% anual + '+weight*100+'% de '+target:'100% anual')+')').join(' + ')+(parts.length>1?' � Proje��es calculadas separadamente e somadas.':'');
  const key=JSON.stringify([day,cut,rows,past,parts.map(p=>p.loading),note,values,adjusted,parts.map(p=>[p.actual,p.base,[...p.map]])]);if(box.dataset.key===key&&!root.querySelector('.qe-head[data-wait]'))return;
  box.dataset.key=key;box.dataset.day=day;
  const hour=n=>String(n).padStart(2,'0')+'h';
@@ -342,22 +342,22 @@ if(!past&&names.length>1&&Math.abs(parts.reduce((t,p)=>t+p.source.reduce((s,r)=>
  const pct=n=>Math.max(0,n/max*100)+'%';
  const change=factor===null?'Sem base':(factor-1).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
  const final=rows.reduce((a,r)=>a+r.v,0);
- const info=past?'Simulação de '+date[0]+' · Fechamento real '+money(final):'Atualizado com as horas encerradas até '+hour(cut);
- box.innerHTML='<div class="qf-top"><div><b>Projeção de faturamento por hora</b><div>'+info+'</div></div>'+
- (past?'<label>Simular às <select>'+rows.map(r=>'<option value="'+r.h+'" '+(cut===r.h?'selected':'')+'>'+hour(r.h)+'</option>').join('')+'</select></label>':'')+'</div>'+
- '<div class="qf-kpis">'+[['Estimativa do dia',money(total)],['Horas encerradas',money(actual)],['Base nas mesmas horas',money(base)],['Variação sobre a base',change]].map(([l,v])=>'<div>'+l+'<strong>'+v+'</strong></div>').join('')+'</div>'+
+ const info=past?'Simula��o de '+date[0]+' � Fechamento real '+money(final):'Atualizado com as horas encerradas at� '+hour(cut);
+ box.innerHTML='<div class="qf-top"><div><b>Proje��o de faturamento por hora</b><div>'+info+'</div></div>'+
+ (past?'<label>Simular �s <select>'+rows.map(r=>'<option value="'+r.h+'" '+(cut===r.h?'selected':'')+'>'+hour(r.h)+'</option>').join('')+'</select></label>':'')+'</div>'+
+ '<div class="qf-kpis">'+[['Estimativa do dia',money(total)],['Horas encerradas',money(actual)],['Base nas mesmas horas',money(base)],['Varia��o sobre a base',change]].map(([l,v])=>'<div>'+l+'<strong>'+v+'</strong></div>').join('')+'</div>'+
  '<div class="qf-scroll"><div class="qf-plot" style="min-width:'+rows.length*42+'px">'+
  [0,1,2,3,4].map(i=>'<div class="qf-rule" style="bottom:'+i*25+'%"><span>'+Math.round(max*i/4).toLocaleString('pt-BR')+'</span></div>').join('')+
- rows.map((r,i)=>'<div class="qf-slot" tabindex="0" data-i="'+i+'" aria-label="'+hour(r.h)+' '+money(values[i])+'"><i style="height:'+pct(values[i])+';background:'+(r.h<cut?'#24292b':'var(--qook-chart)')+'"></i><em style="bottom:'+pct(adjusted[i].m)+'"></em><span>'+hour(r.h)+'</span></div>').join('')+'</div></div>'+
- '<div class="qf-key"><span>Realizado</span><span>Estimativa</span><span>Base horária</span><output></output></div>'+
- '<div class="qf-note">'+note.replaceAll('&','&amp;').replaceAll('<','&lt;')+' · '+(cut<14?'Até 13h59, soma as vendas encerradas à previsão das horas restantes sem extrapolar a manhã.':factor===null?'Sem base encerrada para ajustar o ritmo.':'As horas restantes seguem a proporção entre vendas e base das horas encerradas.')+'</div>';
+ rows.map((r,i)=>'<div class="qf-slot" tabindex="0" data-i="'+i+'" aria-label="'+hour(r.h)+' '+money(values[i])+'"><i style="height:'+pct(values[i])+';background:'+(r.h<cut?'var(--qook-appearance-accent,#24292b)':'var(--qook-projection-series,var(--qook-chart))')+'"></i><em style="bottom:'+pct(adjusted[i].m)+'"></em><span>'+hour(r.h)+'</span></div>').join('')+'</div></div>'+
+ '<div class="qf-key"><span>Realizado</span><span>Estimativa</span><span>Base hor�ria</span><output></output></div>'+
+ '<div class="qf-note">'+note.replaceAll('&','&amp;').replaceAll('<','&lt;')+' � '+(cut<14?'At� 13h59, soma as vendas encerradas � previs�o das horas restantes sem extrapolar a manh�.':factor===null?'Sem base encerrada para ajustar o ritmo.':'As horas restantes seguem a propor��o entre vendas e base das horas encerradas.')+'</div>';
  qxExecutive(box,parts,scope,date[0],cut,total,actual,base,rows,values,adjusted,map,paired,past);
  const select=box.querySelector('select');if(select)select.onchange=()=>{qForecast();box.querySelector('select')?.focus()};
 }
 
 const qxMoney=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const qxPercent=(a,b)=>b>0?(a/b).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1,minimumFractionDigits:1}):'—';
-const qxDiff=(a,b)=>b>0?(a/b-1).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}):'—';
+const qxPercent=(a,b)=>b>0?(a/b).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1,minimumFractionDigits:1}):'-';
+const qxDiff=(a,b)=>b>0?(a/b-1).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}):'-';
 
 function qxSeries(rows,values,adjusted,map,acc){
  let v=0,b=0,w=0;
@@ -395,12 +395,12 @@ if(!n)return;
  plot.querySelectorAll('.qf-slot').forEach((el,i)=>{
 const r=series.find(x=>x.h===rows[i].h);el.style.display=r?'':'none';if(!r)return;const bar=el.querySelector('i');
  bar.style.display=acc?'none':'';bar.style.height=100*r.v/max+'%';
- const description=r.h+'h · '+(r.h<cut?'Realizado ':'Estimativa ')+qxMoney(r.v)+' · Base '+qxMoney(r.b)+(paired?' · Semana anterior '+qxMoney(r.w):'')+(!acc?' · Acumulado '+qxMoney(r.running):'');
+ const description=r.h+'h � '+(r.h<cut?'Realizado ':'Estimativa ')+qxMoney(r.v)+' � Base '+qxMoney(r.b)+(paired?' � Semana anterior '+qxMoney(r.w):'')+(!acc?' � Acumulado '+qxMoney(r.running):'');
  el.setAttribute('aria-label',description);
  const showTip=()=>{
  const tip=box.querySelector('.qx-hour-tip')||qxNode(box,'div',null,'qx-hour-tip');
  tip.setAttribute('role','tooltip');tip.replaceChildren();tip.hidden=false;
- const parts=description.split(' · ');qxNode(tip,'strong',parts.shift());
+ const parts=description.split(' � ');qxNode(tip,'strong',parts.shift());
  parts.forEach(t=>qxNode(tip,'div',t));
  const rect=el.getBoundingClientRect(),ref=box.getBoundingClientRect();
  tip.style.left=Math.max(4,Math.min(ref.width-tip.offsetWidth-5,rect.left+rect.width/2-ref.left-tip.offsetWidth/2))+'px';
@@ -435,18 +435,18 @@ function qxHistory(parts,scope,date,cut){
  return {days:days.filter(d=>d.k<=28),sim,errors:errors.sort((a,b)=>a-b)}
 }
 function qxExplore(box,parts,scope,date,cut,total){
- const area=qxNode(box,'details'),summary=qxNode(area,'summary','Precisão histórica e movimento por hora · Faixa de projeção');
- const info=qxNode(area,'p','Consulta sob demanda das quatro semanas anteriores. Os dados ficam apenas nesta página.');
- const btn=qxNode(area,'button','Consultar histórico');btn.type='button';
+ const area=qxNode(box,'details'),summary=qxNode(area,'summary','Precis�o hist�rica e movimento por hora � Faixa de proje��o');
+ const info=qxNode(area,'p','Consulta sob demanda das quatro semanas anteriores. Os dados ficam apenas nesta p�gina.');
+ const btn=qxNode(area,'button','Consultar hist�rico');btn.type='button';
  const body=qxNode(area,'div',null,'qx-table');
  const ref=JSON.stringify([scope,parts.map(p=>p.name),date,cut]);
  if(box._history!==ref){box._history=ref;box._ready=false}
  function render(){
  const {days,errors,sim}=qxHistory(parts,scope,date,cut);
  body.replaceChildren();
- info.textContent=days.length+' dias disponíveis nas últimas quatro semanas · Média das vendas por hora. Células vazias indicam ausência de dados.';
+ info.textContent=days.length+' dias dispon�veis nas �ltimas quatro semanas � M�dia das vendas por hora. C�lulas vazias indicam aus�ncia de dados.';
  if(!days.length)return;
-const rates=[14,16,18,20,22].map(h=>{const sample=qxHistory(parts,scope,date,h).errors;return [h+'h',sample.length,sample.length?qxPercent(sample.reduce((s,v)=>s+Math.abs(1-1/v),0),sample.length):'—']});qxNode(body,'b','Precisão simulada · últimas quatro semanas');qxGrid(body,['Corte','Dias válidos','Erro absoluto médio (%)'],rates);
+const rates=[14,16,18,20,22].map(h=>{const sample=qxHistory(parts,scope,date,h).errors;return [h+'h',sample.length,sample.length?qxPercent(sample.reduce((s,v)=>s+Math.abs(1-1/v),0),sample.length):'-']});qxNode(body,'b','Precis�o simulada � �ltimas quatro semanas');qxGrid(body,['Corte','Dias v�lidos','Erro absoluto m�dio (%)'],rates);
  const hours=[...new Set(days.flatMap(d=>d.series.flatMap(s=>s.map(r=>r.h))))].sort((a,b)=>a-b);
  const grid=[1,2,3,4,5,6,0].map(i=>hours.map(h=>{
  const samples=days.filter(d=>d.day===i).map(d=>d.series.map(s=>s.find(r=>r.h===h)?.v)).filter(s=>s.every(Number.isFinite));
@@ -458,22 +458,22 @@ const rates=[14,16,18,20,22].map(h=>{const sample=qxHistory(parts,scope,date,h).
  for(const t of ['Dia',...hours.map(h=>h+'h')])qxNode(head,'th',t);
  const tbody=table.createTBody();
  grid.forEach((row,i)=>{
- const tr=tbody.insertRow(),label=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][i];qxNode(tr,'th',label);
+ const tr=tbody.insertRow(),label=['Seg','Ter','Qua','Qui','Sex','S�b','Dom'][i];qxNode(tr,'th',label);
  row.forEach((v,j)=>{
  const cell=tr.insertCell();if(v===null)return;
  cell.style.setProperty('background','color-mix(in srgb,var(--qook-accent) '+Math.round(100*v/highest)+'%,var(--qook-soft))','important');
- cell.tabIndex=0;cell.title=label+' · '+hours[j]+'h · '+qxMoney(v);cell.setAttribute('aria-label',cell.title);
+ cell.tabIndex=0;cell.title=label+' � '+hours[j]+'h � '+qxMoney(v);cell.setAttribute('aria-label',cell.title);
  cell.onfocus=cell.onmouseenter=cell.onclick=()=>tip.textContent=cell.title
  })
  });
  if(sim.length){
  const detail=qxNode(body,'details');
- qxNode(detail,'summary','Precisão às '+cut+'h · erro percentual absoluto médio '+qxPercent(errors.reduce((a,r)=>a+Math.abs(1-1/r),0),errors.length)+' · '+sim.length+' de 28 dias');
+ qxNode(detail,'summary','Precis�o �s '+cut+'h � erro percentual absoluto m�dio '+qxPercent(errors.reduce((a,r)=>a+Math.abs(1-1/r),0),errors.length)+' � '+sim.length+' de 28 dias');
  qxGrid(detail,['Data','Simulado','Real','Desvio'],sim.map(([d,e,r])=>[d,fmtCash(e),fmtCash(r),qxDiff(e,r)]));
- qxNode(detail,'small','Simulações com horas encerradas e movimento antes e depois do corte. Sem previsões arquivadas.')
- }else qxNode(body,'p','Sem dias comparáveis neste horário.');
+ qxNode(detail,'small','Simula��es com horas encerradas e movimento antes e depois do corte. Sem previs�es arquivadas.')
+ }else qxNode(body,'p','Sem dias compar�veis neste hor�rio.');
  const eligible=errors.length>=14&&parts.every(p=>!p.loading&&(!qWeight(cut)||p.paired))&&total>0;
- qxNode(body,'p',eligible?'Faixa indicativa às '+cut+'h · '+qxMoney(total*errors[Math.floor(.1*(errors.length-1))])+' a '+qxMoney(total*errors[Math.ceil(.9*(errors.length-1))])+' · Percentis 10 e 90 da razão entre realizado e projetado em '+errors.length+' simulações retrospectivas com as médias disponíveis. Não é garantia de fechamento.':'Faixa indisponível · '+errors.length+' simulações comparáveis. São necessários ao menos 14 dias válidos e uma projeção completa.');
+ qxNode(body,'p',eligible?'Faixa indicativa �s '+cut+'h � '+qxMoney(total*errors[Math.floor(.1*(errors.length-1))])+' a '+qxMoney(total*errors[Math.ceil(.9*(errors.length-1))])+' � Percentis 10 e 90 da raz�o entre realizado e projetado em '+errors.length+' simula��es retrospectivas com as m�dias dispon�veis. N�o � garantia de fechamento.':'Faixa indispon�vel � '+errors.length+' simula��es compar�veis. S�o necess�rios ao menos 14 dias v�lidos e uma proje��o completa.');
  }
  let timer;
  function next(){
@@ -490,8 +490,8 @@ const rates=[14,16,18,20,22].map(h=>{const sample=qxHistory(parts,scope,date,h).
  pending+=need.length;
  if(need.length)loadStore(scope,p.name,need.slice(0,3))
  }
- if(pending){info.textContent='Consultando histórico · '+pending+' consultas restantes. Feche a seção para pausar.';timer=later(next,1600)}
- else{render();btn.hidden=false;btn.textContent='Revisar consultas indisponíveis'}
+ if(pending){info.textContent='Consultando hist�rico � '+pending+' consultas restantes. Feche a se��o para pausar.';timer=later(next,1600)}
+ else{render();btn.hidden=false;btn.textContent='Revisar consultas indispon�veis'}
  }
  btn.onclick=()=>{
  for(const p of parts)for(let k=1;k<=35;k++){

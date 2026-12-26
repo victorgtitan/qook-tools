@@ -15,14 +15,14 @@
     "channels": {
       "scripts": "1.0.0",
       "beta": "2.1.8",
-      "experimental": "0.1.2"
+      "experimental": "0.1.3"
     },
     "updated": {
       "scripts": "2026-12-19T15:09:38.000Z",
       "beta": "2026-12-26T04:00:36.000Z",
       "experimental": "2026-12-26T14:28:37.000Z"
     },
-    "experimental": "0.1.2"
+    "experimental": "0.1.3"
   },
   "qook-clientes": {
     "name": "Qook Clientes",
@@ -36,13 +36,13 @@
   "qook-dashboard": {
     "name": "Qook Dashboard",
     "channels": {
-      "beta": "0.2.3"
+      "beta": "0.2.4"
     },
     "updated": {
       "beta": "2026-12-20T14:44:36.000Z",
       "experimental": "2026-12-26T04:17:12.220Z"
     },
-    "experimental": "0.1.41"
+    "experimental": "0.1.42"
   },
   "qook-estoque": {
     "name": "Qook Estoque",

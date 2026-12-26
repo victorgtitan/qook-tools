@@ -10,14 +10,21 @@
     ['system','Sistema','#edf2f7','#1c2531']
   ];
   const accents=[
-    ['#9ec5ed','Azul névoa'],['#9bd2bc','Verde menta'],['#c5b2ec','Lavanda'],
-    ['#efbc9f','Pêssego'],['#e9b4ca','Rosa chá'],['#ebce89','Mel']
+    ['blue','Azul','#255fa4','#91bcf4'],
+    ['teal','Petr�leo','#176859','#7acdb5'],
+    ['violet','Violeta','#6749a5','#bea8f0'],
+    ['terracotta','Terracota','#954726','#f0ac88'],
+    ['rose','Framboesa','#943c65','#eaa0c2'],
+    ['amber','�mbar','#795417','#e5bf70']
   ];
-  const legacyAccents=['#1768b7','#087d67','#7450bd','#b55230','#b23765'];
+  const legacyAccents=[
+    ['#1768b7','#9ec5ed'],['#087d67','#9bd2bc'],['#7450bd','#c5b2ec'],
+    ['#b55230','#efbc9f'],['#b23765','#e9b4ca'],['#ebce89']
+  ];
   const system=matchMedia('(prefers-color-scheme: dark)');
   const normalize=value=>({
     theme:themes.some(([key])=>key===value?.theme)?value.theme:'light',
-    accent:accents.find(([hex])=>hex===value?.accent)?.[0]??accents[Math.max(0,legacyAccents.indexOf(value?.accent))][0]
+    accent:accents.find(([key],i)=>key===value?.accent||legacyAccents[i].includes(value?.accent))?.[0]??accents[0][0]
   });
   const read=value=>{try{return normalize(JSON.parse(value));}catch{return normalize(null);}};
   let settings=normalize(null);
@@ -25,21 +32,27 @@
   const panel=document.createElement('section');
   panel.className='qook-theme-panel';
   panel.setAttribute('aria-labelledby','qook-theme-title');
-  panel.innerHTML='<h4 id="qook-theme-title">Temas Qook</h4><fieldset><legend>Aparência</legend><div class="qook-theme-options">'+
+  panel.innerHTML='<h4 id="qook-theme-title">Temas Qook</h4><fieldset><legend>Apar�ncia</legend><div class="qook-theme-options">'+
     themes.map(([key,label,canvas,surface])=>'<label><input type="radio" name="qook-appearance" value="'+key+
       '"><span><i aria-hidden="true" style="--sample-canvas:'+canvas+';--sample-surface:'+surface+
       '"></i>'+label+'</span></label>').join('')+
     '</div></fieldset><fieldset data-qook-accent-controls><legend>Cor de destaque</legend><div class="qook-theme-colors">'+
-    accents.map(([accent,label])=>'<button type="button" data-accent="'+accent+'" aria-label="'+
-      label+'" title="'+label+'" style="--swatch:'+accent+'"></button>').join('')+'</div></fieldset>';
+    accents.map(([key,label,light,dark])=>'<button type="button" data-accent="'+key+'" aria-label="'+
+      label+'" title="'+label+'" style="--swatch-light:'+light+';--swatch-dark:'+dark+'"></button>').join('')+'</div></fieldset>';
 
   function apply(){
     const active=settings.theme==='system'?(system.matches?'dark':'light'):settings.theme;
+    const dark=active==='dark'||active==='black';
+    const [, , lightAccent,darkAccent]=accents.find(([key])=>key===settings.accent);
+    if(active==='original'){
+      root.style.removeProperty('--qook-appearance-accent');
+      root.style.removeProperty('--qook-appearance-on-accent');
+    }else{
+      root.style.setProperty('--qook-appearance-accent',dark?darkAccent:lightAccent);
+      root.style.setProperty('--qook-appearance-on-accent',dark?'#111821':'#fff');
+    }
     root.dataset.qookAppearance=active;
-    const rgb=settings.accent.slice(1).match(/../g).map(part=>parseInt(part,16));
-    const {contrast}=qookPalette(rgb);
-    root.style.setProperty('--qook-appearance-accent',settings.accent);
-    root.style.setProperty('--qook-appearance-on-accent','rgb('+contrast.join(',')+')');
+    if(active==='original')window[Symbol.for('qook.theme.v1')]?.();
     for(const input of panel.querySelectorAll('input[type="radio"]'))input.checked=input.value===settings.theme;
     panel.querySelector('[data-qook-accent-controls]').disabled=active==='original';
     for(const button of panel.querySelectorAll('[data-accent]'))

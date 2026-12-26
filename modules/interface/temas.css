@@ -12,22 +12,20 @@
 .qook-theme-options input:checked+span{border-color:var(--qook-ui-link,#1768b7);background:var(--qook-ui-hover,#e9f1fa)}
 .qook-theme-options input:focus-visible+span,.qook-theme-colors button:focus-visible{outline:2px solid var(--qook-ui-link,#1768b7);outline-offset:2px}
 .qook-theme-colors{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.qook-theme-colors button{width:20px;height:20px;box-sizing:border-box;border:0;border-radius:50%;background:var(--swatch);cursor:pointer}
+.qook-theme-colors button{width:20px;height:20px;box-sizing:border-box;border:0;border-radius:50%;background:var(--swatch-light);cursor:pointer}
 .qook-theme-colors button[aria-pressed=true]{outline:2px solid var(--qook-ui-text,#172338);outline-offset:2px}
 .qook-theme-panel fieldset:disabled{opacity:.55}
 
-/* Superfícies da retaguarda e do Qook */
+/* Superf�cies da retaguarda e do Qook */
 html[data-qook-appearance="light"]{--qook-ui-canvas:#edf2f7;--qook-ui-surface:#fff;--qook-ui-raised:#f7f9fc;--qook-ui-text:#172338;--qook-ui-muted:#526278;--qook-ui-border:#dce3eb;--qook-ui-hover:#e9f1fa;color-scheme:light}
 html[data-qook-appearance="sand"]{--qook-ui-canvas:#f0eae0;--qook-ui-surface:#fffaf2;--qook-ui-raised:#f8f0e5;--qook-ui-text:#30271e;--qook-ui-muted:#6d5a45;--qook-ui-border:#ddcfc0;--qook-ui-hover:#ecdfcf;color-scheme:light}
 html[data-qook-appearance="dark"]{--qook-ui-canvas:#121820;--qook-ui-surface:#1c2531;--qook-ui-raised:#263241;--qook-ui-text:#eaf0f8;--qook-ui-muted:#b7c5d6;--qook-ui-border:#3b4a5b;--qook-ui-hover:#303f51;color-scheme:dark}
 html[data-qook-appearance="black"]{--qook-ui-canvas:#000;--qook-ui-surface:#111;--qook-ui-raised:#1a1a1a;--qook-ui-text:#f0f0f0;--qook-ui-muted:#bcbcbc;--qook-ui-border:#393939;--qook-ui-hover:#242424;color-scheme:dark}
-html[data-qook-appearance]:not([data-qook-appearance="original"]){--qook-ui-link:var(--qook-accent,#1768b7);background:var(--qook-ui-canvas)}
-html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]){--qook-ui-link:var(--qook-light,#98c5ff)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]){--qook-ui-link:var(--qook-appearance-accent);background:var(--qook-ui-canvas)}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) body{background:var(--qook-ui-canvas)!important;color:var(--qook-ui-text)}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main{background-color:var(--qook-appearance-accent)!important;color:var(--qook-appearance-on-accent)}
-html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main :is(a,.material-icons){color:var(--qook-appearance-on-accent)!important}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#page_content,#page_content_inner){background:var(--qook-ui-canvas);color:var(--qook-ui-text)}
-html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#top_bar,#sidebar_main,#sidebar_secondary,#style_switcher,#footer,.qn,.qn-side,.md-card,.md-card-content,.uk-panel-box,.uk-dropdown,.uk-modal-dialog,.selectize-dropdown,.k-grid,.ui-grid,.qdx article:not(.dx-main),.qdx section,.qdx .dx-chart-tooltip,.dx-dashboard-audit){
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#top_bar,#sidebar_main,#sidebar_secondary,#style_switcher,#footer,.qn,.qn-side,.md-card,.md-card-content,.uk-panel-box,.uk-dropdown,.uk-modal-dialog,.selectize-dropdown,.k-grid,.ui-grid){
   background:var(--qook-ui-surface)!important;color:var(--qook-ui-text);border-color:var(--qook-ui-border)
 }
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#page_content,.uk-modal-dialog,#sidebar_main,#sidebar_secondary,#style_switcher,.qdx) :is(h1,h2,h3,h4,h5,h6,.md-card-toolbar-heading-text,.uk-text-muted,.md-card-head-text,label){color:var(--qook-ui-text)}
@@ -37,15 +35,8 @@ html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#page_cont
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#page_content,.uk-modal-dialog) tr:hover>td{background-color:var(--qook-ui-hover)}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#page_content,.uk-modal-dialog) :is(.uk-badge,.uk-label,.md-btn-primary,.md-btn-danger,.md-btn-success,.uk-button-primary,.uk-button-success,.uk-button-danger){color:#fff}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#style_switcher,#page_content) :is(.uk-text-muted,.md-input-wrapper>label){color:var(--qook-ui-muted)}
-html[data-qook-appearance]:not([data-qook-appearance="original"]) .qdx{--edge:var(--qook-ui-border);--dim:var(--qook-ui-muted);--ink:var(--qook-ui-text)}
-html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx :is(header,nav,.dx-branches,.dx-metric-head){color:var(--qook-ui-muted)}
-html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx .dx-main .dx-metric-head{color:white}
-html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx :is(button,.dx-loading,.dx-chart-tooltip){background-color:var(--qook-ui-raised);border-color:var(--qook-ui-border);color:var(--qook-ui-text)}
-html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx button[aria-pressed=true]{background-color:var(--qook-ui-hover);color:var(--qook-ui-link)}
-html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx :is(.dx-main,.dx-ai){background-color:var(--qook-appearance-accent);color:var(--qook-appearance-on-accent)}
-html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx .dx-main :is(strong,.dx-metric-head,small){color:var(--qook-appearance-on-accent)}
 
-/* Navegação e superfícies utilitárias */
+/* Navega��o e superf�cies utilit�rias */
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main .qn,.qn .qn-side){
   color:var(--qook-ui-text);border-color:var(--qook-ui-border)
 }
@@ -57,7 +48,7 @@ html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_m
 }
 html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn :is(input,button,.qn-go){color:inherit}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn input::placeholder{color:var(--qook-ui-muted);opacity:1}
-html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn :is(.qn-go svg,label svg){color:var(--qook-ui-muted)!important}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn label svg{color:var(--qook-ui-muted)!important}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn .qn-row:hover{background:var(--qook-ui-hover);color:var(--qook-ui-text)}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn :is(.qn-row:has([aria-expanded=true]),.qn-row:has([aria-current]),.qn-enter-target,.qn-row:has(.qn-go:focus-visible)){
   background:color-mix(in srgb,var(--qook-appearance-accent) 18%,var(--qook-ui-surface));
@@ -82,7 +73,7 @@ html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.md-card-t
   color:var(--qook-appearance-on-accent)!important
 }
 
-/* Campo de referência e calendários nativos, inclusive os portais fora do dashboard. */
+/* Campo de refer�ncia e calend�rios nativos, inclusive os portais fora do dashboard. */
 html[data-qook-appearance]:not([data-qook-appearance="original"]) .qdx [data-slot="date"] :is(.md-card,.md-card-content){
   background:var(--qook-ui-surface)!important;border-radius:9px
 }
@@ -115,7 +106,7 @@ html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.uk-datepi
   color:var(--qook-ui-muted)!important
 }
 
-/* O carregamento nativo usa a mesma superfície da página. */
+/* O carregamento nativo usa a mesma superf�cie da p�gina. */
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#main_view,#page_content,#page_content_inner,.page_loading,#page_loading,.page-loading,.view-loading,.dx-native-loading,.k-loading-mask,.k-loading-color,.blockUI.blockOverlay,.block-ui-overlay){
   background-color:var(--qook-ui-canvas)!important;color:var(--qook-ui-text)
 }
@@ -125,8 +116,9 @@ html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.page_load
 
 html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn .qn-subgroup :is(h5,h6){color:var(--qook-ui-muted)}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.md-card-toolbar,.md-card-head):not([class*="md-bg-"],[class*="uk-background-"]){
-  background-color:var(--qook-ui-raised);border-color:var(--qook-ui-border)
+  background-color:var(--qook-ui-raised)!important;color:var(--qook-ui-text);border-color:var(--qook-ui-border)
 }
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.md-card-toolbar,.md-card-head):not([class*="md-bg-"],[class*="uk-background-"]) :is(.md-card-toolbar-heading-text,.md-card-toolbar-actions i){color:var(--qook-ui-text)!important}
 html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.mddtp-picker,.md-calendar,.md-calendar-scroll-container,.md-datepicker-calendar-pane,#ui-datepicker-div){
   background:var(--qook-ui-surface)!important;color:var(--qook-ui-text);border-color:var(--qook-ui-border);border-radius:10px
 }
@@ -140,17 +132,17 @@ html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.mddtp-pic
   background:var(--qook-appearance-accent)!important;color:var(--qook-appearance-on-accent)!important
 }
 
-/* Barra de navegação com uma cor de primeiro plano por superfície. */
+/* Barra de navega��o com uma cor de primeiro plano por superf�cie. */
 html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main{
   --qook-header-ink:var(--qook-appearance-on-accent);
   color:var(--qook-header-ink)
 }
 html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) #header_main{
-  --qook-header-ink:#fff;
-  background-color:color-mix(in srgb,var(--qook-appearance-accent) 18%,var(--qook-ui-surface))!important;
+  --qook-header-ink:var(--qook-ui-text);
+  background-color:color-mix(in srgb,var(--qook-appearance-accent) 8%,var(--qook-ui-surface))!important;
   box-shadow:inset 0 -2px var(--qook-appearance-accent)
 }
-html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main :is(a,button,i,span,svg):not(.uk-dropdown *,.qook-manager *){
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main :is(a,button,i,span,svg,[class*="icon"]):not(.uk-dropdown *,.qook-manager *){
   color:var(--qook-header-ink)!important
 }
 html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main svg:not(.uk-dropdown *,.qook-manager *):not([fill="none"]){
@@ -162,15 +154,52 @@ html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main s
 html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main svg:not(.uk-dropdown *,.qook-manager *) :is([stroke]:not([stroke="none"])){
   stroke:currentColor!important
 }
+/* O destaque � uma configura��o expl�cita, compartilhada com os dois dashboards.
+   A paleta nativa continua dispon�vel quando a apar�ncia Cloudfy est� selecionada. */
+html[data-qook-appearance]:not([data-qook-appearance="original"]){
+  --qook-theme:var(--qook-appearance-accent)!important;
+  --qook-contrast:var(--qook-appearance-on-accent)!important;
+  --qook-accent:var(--qook-appearance-accent)!important;
+  --qook-chart:var(--qook-appearance-accent)!important;
+  --qook-bright:color-mix(in srgb,var(--qook-appearance-accent) 72%,var(--qook-ui-surface))!important;
+  --qook-projection-series:var(--qook-bright);
+  --qook-selected:color-mix(in srgb,var(--qook-appearance-accent) 55%,#172238)!important;
+  --qook-tint:color-mix(in srgb,var(--qook-appearance-accent) 13%,var(--qook-ui-surface))!important;
+  --qook-soft:color-mix(in srgb,var(--qook-appearance-accent) 8%,var(--qook-ui-surface))!important;
+  --qook-ink:var(--qook-ui-text)!important;
+  --qook-text:var(--qook-ui-muted)!important;
+  --qook-edge:var(--qook-ui-border)!important;
+  --qook-canvas:var(--qook-ui-canvas)!important;
+  --qook-ui-positive:#28694f;
+  --qook-ui-negative:#a43644;
+  --qook-ui-warning:#80570f
+}
 html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]){
-  --qook-ui-link:var(--qook-appearance-accent)
+  --qook-ui-positive:#7fd2aa;
+  --qook-ui-negative:#f2959e;
+  --qook-ui-warning:#f0c779
 }
-html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) :is(#sidebar_main,#sidebar_secondary,.qn .qn-side)
-  :is(.material-icons,.qn-go svg,.qn-row svg,.qn label svg){
-  color:#fff!important
-}
+html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qook-theme-colors button{background:var(--swatch-dark)}
 
-/* Calendário UIkit da Cloudfy. Temas de outros módulos podem ser carregados depois. */
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main,#sidebar_secondary) :is(.menu_icon,.material-icons,[class*="uk-icon-"],.menu_icon svg,.qn svg),
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn .qn-side svg{color:var(--qook-ui-text)!important}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn svg{fill:none;stroke:currentColor}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main,#sidebar_secondary) svg :is([fill]:not([fill="none"])),
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main,#sidebar_secondary) svg[fill]:not([fill="none"]){fill:currentColor!important}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main,#sidebar_secondary) svg :is([stroke]:not([stroke="none"])),
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main,#sidebar_secondary) svg[stroke]:not([stroke="none"]){stroke:currentColor!important}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn :is(h6,p,small){color:var(--qook-ui-muted)!important}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #sidebar_main .qn .qn-filter{background:var(--qook-ui-raised);border-color:var(--qook-ui-border)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #sidebar_main .qn :is(.qn-star,.qn-head button){color:var(--qook-ui-muted)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #sidebar_main .qn :is(.qn-star,.qn-head button):hover{background:var(--qook-ui-hover);color:var(--qook-ui-link)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #sidebar_main .qn .qn-star[aria-pressed=true]{color:var(--qook-ui-warning)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main .sSwitchIcon,
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main .sSwitchIcon::before,
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main .sSwitchIcon::after{background-color:var(--qook-header-ink)!important}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main svg[stroke]:not([stroke="none"],.uk-dropdown *,.qook-manager *){stroke:currentColor!important}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #header_main :is(.uk-dropdown,.qook-manager) :is(.material-icons,[class*="uk-icon-"]){color:inherit}
+
+/* Calend�rio UIkit da Cloudfy. Temas de outros m�dulos podem ser carregados depois. */
 html[data-qook-appearance]:not([data-qook-appearance="original"]) .uk-datepicker .uk-datepicker-table :is(a,button){
   background-color:transparent!important;color:var(--qook-ui-text)!important
 }
@@ -192,7 +221,7 @@ html[data-qook-appearance]:not([data-qook-appearance="original"]) .uk-datepicker
   background:var(--qook-appearance-accent)!important
 }
 
-/* Carregador de navegação da Cloudfy. */
+/* Carregador de navega��o da Cloudfy. */
 html[data-qook-appearance]:not([data-qook-appearance="original"]) #page_preloader.cs-loader{
   background:var(--qook-ui-canvas)!important;color:var(--qook-ui-text)!important
 }
