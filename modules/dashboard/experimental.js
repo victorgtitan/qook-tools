@@ -86,6 +86,23 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     return new Intl.DateTimeFormat('pt-BR',{month:format,timeZone:'UTC'})
       .format(new Date(dashboardDate(s)+'T12:00:00Z'));
   }
+  function salesLabels(reference){
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date());
+    const isToday=!reference||reference===today;
+    return {
+      day:isToday?'Vendas de hoje até então':'Vendas da data de referência',
+      month:isToday?'Vendas do mês até então':'Vendas do mês até a data de referência'
+    };
+  }
+  function chartPoint(label,entries,bars='',detail='',highlight=false){
+    const description=[label,detail,...entries.map(([name,value])=>name+' '+money(value))].filter(Boolean).join(' · ');
+    return `<div tabindex="0" aria-label="${escape(description)}" data-chart-point>${bars}
+      <small${highlight?' class="dx-chart-current"':''}>${escape(label)}</small>
+      <div class="dx-chart-tooltip" popover="manual" aria-hidden="true">
+        <b>${escape(label)}${detail?` <small>${escape(detail)}</small>`:''}</b>
+        <dl>${entries.map(([name,value])=>`<dt>${escape(name)}</dt><dd>${money(value)}</dd>`).join('')}</dl>
+      </div></div>`;
+  }
   function chartFrame(slots,maximum,plot,variant=''){
     const scale=chartCeiling(maximum);
     const ticks=Array.from({length:5},(_,i)=>`<span style="--level:${i*25}%">${money(scale*i/4)}</span>`).join('');
@@ -106,17 +123,10 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       chartFrame(points.length,maximum,scale=>{
     const path=points.map((p,i)=>p.annual==null?'':`${i&&points[i-1].annual!=null?'L':'M'}${i+.5},${100-p.annual*100/scale}`).join(' ');
       return `${points.map(({actual,forecast,annual,label,highlight})=>{
-        const title=mode==='day'?label+' '+month:label;
-        const tip=title+' · Realizado: '+money(actual)+' · Previsto: '+money(forecast)+' · '+averageLabel+': '+money(annual);
         const actualHeight=100*Math.abs(actual??0)/scale, forecastHeight=100*(forecast??0)/scale;
-        const value=value=>value==null?'—':money(value);
-        return `<div tabindex="0" aria-label="${tip}" data-chart-point>
-          <i class="dx-realized${actual<0?' negative':mode==='hour'&&high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
-          ${forecastHeight>0?`<i class="dx-forecast-bar" style="bottom:${actualHeight}%;height:${forecastHeight}%"></i>`:''}
-          <small${highlight?' class="dx-chart-current"':''}>${label}</small>
-          <div class="dx-chart-tooltip" popover="manual" aria-hidden="true">
-            <b>${label}${mode==='day'?` <small>${escape(month)}</small>`:''}</b><dl><dt>Realizado</dt><dd>${value(actual)}</dd><dt>Previsto</dt><dd>${value(forecast)}</dd><dt>Média do ano</dt><dd>${value(annual)}</dd></dl>
-          </div></div>`;
+        const bars=`<i class="dx-realized${actual<0?' negative':mode==='hour'&&high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
+          ${forecastHeight>0?`<i class="dx-forecast-bar" style="bottom:${actualHeight}%;height:${forecastHeight}%"></i>`:''}`;
+        return chartPoint(label,[['Realizado',actual],['Previsto',forecast],[averageLabel,annual]],bars,mode==='day'?month:'',highlight);
       }).join('')}${hasAnnual?`<svg class="dx-annual-line" viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" vector-effect="non-scaling-stroke"/></svg>`:''}
       `;
     });
@@ -265,13 +275,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   function view(s,period,previous){
     const hours=(width=8)=>card('Vendas por hora '+animatedPeriod(period.year,previous?.year),'<div data-sales-chart="hour"></div>',width);
     const daily=()=>card('Vendas por dia '+animatedPeriod(period.month,previous?.month),'<div data-sales-chart="day"></div>',8);
-    const reference=String(s.RS?.DataRef??'').trim()
-      .replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3$2$1')
-      .replace(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/,'$1$2$3');
-    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date()).replaceAll('-','');
-    const isToday=!reference||reference===today;
-    const dayLabel=isToday?'Vendas de hoje até então':'Vendas da data de referência';
-    const monthLabel=isToday?'Vendas do mês até então':'Vendas do mês até a data de referência';
+    const {day:dayLabel,month:monthLabel}=salesLabels(dashboardDate(s));
     const paymentGroups=payments(s.ChartFormaPagamento);
     const cmc=purchaseRatio(s.ChartCompras);
     const sales=actualMetric(dayLabel,s.VL_VNDHJ,'day',true)+
@@ -516,7 +520,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     loading.className='dx-loading';
     loading.setAttribute('role','status');
     loading.textContent='Atualizando dados…';
-    const comparison=branchComparison.create(signal,chartFrame);
+    const comparison=branchComparison.create(signal,{chartFrame,chartPoint,card,metric,metricPair,salesLabels});
     const compareDraft={names:null};
     const refreshComparison=()=>{
       if(tab===3&&!original&&!panel.hidden&&!s.LoadingChart&&branchLabels!==null){

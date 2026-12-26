@@ -51,7 +51,6 @@ const branchComparison=(()=>{
   const empty='<p class="dx-compare-empty">Sem dados para o período selecionado.</p>';
   const legend=rows=>'<div class="dx-compare-legend">'+rows.map(row=>
     '<span style="--branch:'+row.color+'">'+escape(row.label)+'</span>').join('')+'</div>';
-  const section=(title,body,kind='')=>'<section class="dx-compare-section '+kind+'"><h3>'+title+'</h3>'+body+'</section>';
   function salesBars(rows){
     const known=rows.filter(row=>row.sales!=null||row.previous!=null);
     if(!known.length)return empty;
@@ -88,31 +87,37 @@ const branchComparison=(()=>{
         money(row.previous)+'</td><td>'+(row.change==null?'—':signed.format(row.change))+'</td><td>'+
         (total>0?pct.format(row.sales/total):'—')+'</td></tr>').join('')+'</tbody></table></div>';
   }
-  function weeklyChart(rows,chartFrame){
-    const max=Math.max(0,...rows.flatMap(row=>row.weekly.map(value=>value??0)));
-    if(max<=0)return empty;
-    return legend(rows)+chartFrame(7,max,scale=>'<div class="dx-compare-week">'+weekdays.map((day,i)=>
-      '<div><div>'+rows.map(row=>{
-        const value=row.weekly[i];
-        const title=escape(row.label+' · '+day+' · '+money(value));
-        return '<span tabindex="0" title="'+title+'" aria-label="'+title+'" style="height:'+Math.max(0,(value??0)/scale*100)+'%;background:'+row.color+'"></span>';
-      }).join('')+'</div><small>'+day+'</small></div>').join('')+'</div>', 'dx-comparison-week');
-  }
-  function hourChart(rows,hours,chartFrame){
-    const curves=rows.map(row=>({...row,values:hourlyAverage(hours[row.code]??{})})).filter(row=>row.values.some(value=>value!==null));
-    const max=Math.max(0,...curves.flatMap(row=>row.values.map(value=>value??0)));
-    if(max<=0)return empty;
-    return legend(curves)+chartFrame(24,max,scale=>'<div class="dx-compare-hour">'+
-      '<svg viewBox="0 0 720 150" preserveAspectRatio="none" aria-label="Média de vendas por hora">'+curves.map(row=>{
-        const path=row.values.map((value,i)=>value==null?'':(i&&row.values[i-1]!=null?'L':'M')+
-          (i+.5)*30+','+(150-Math.max(0,value/scale)*150)).join(' ');
-        return '<path style="stroke:'+row.color+';fill:none" vector-effect="non-scaling-stroke" stroke-width="2" d="'+path+'"/>'+
-          row.values.map((value,i)=>value==null?'':'<circle style="fill:'+row.color+'" cx="'+((i+.5)*30)+'" cy="'+
-            (150-Math.max(0,value/scale)*150)+'" r="3"><title>'+escape(row.label+' · '+hourLabel(i)+' · '+money(value))+'</title></circle>').join('');
-      }).join('')+'</svg><div class="dx-compare-hour-labels">'+Array.from({length:24},(_,i)=>'<small>'+hourLabel(i)+'</small>').join('')+'</div></div>', 'dx-comparison-hour');
+  const reais=cents=>cents==null?null:cents/100;
+
+  function weeklyChart(rows,{chartFrame,chartPoint}){
+    const maximum=Math.max(0,...rows.flatMap(row=>row.weekly.map(value=>Math.abs(reais(value)??0))));
+    if(!maximum)return empty;
+    return legend(rows)+chartFrame(7,maximum,scale=>weekdays.map((day,index)=>{
+      const values=rows.map(row=>[row.label,reais(row.weekly[index]),row.color]);
+      const bars='<div class="dx-compare-group">'+values.map(([,value,color])=>
+        '<i style="height:'+Math.max(0,(value??0)/scale*100)+'%;background:'+color+'"></i>').join('')+'</div>';
+      return chartPoint(day,values.map(([label,value])=>[label,value]),bars);
+    }).join(''),'dx-comparison-week');
   }
 
-  function create(signal,chartFrame){
+  function hourChart(rows,hours,{chartFrame,chartPoint}){
+    const curves=rows.map(row=>({...row,values:hourlyAverage(hours[row.code]??{}).map(reais)}))
+      .filter(row=>row.values.some(value=>value!==null));
+    const maximum=Math.max(0,...curves.flatMap(row=>row.values.map(value=>Math.abs(value??0))));
+    if(!maximum)return empty;
+    return legend(curves)+chartFrame(24,maximum,scale=>{
+      const y=value=>100-Math.max(0,value/scale)*100;
+      const lines=curves.map(row=>{
+        const path=row.values.map((value,i)=>value==null?'':(i&&row.values[i-1]!=null?'L':'M')+(i+.5)+','+y(value)).join(' ');
+        return '<path style="stroke:'+row.color+'!important;fill:none" vector-effect="non-scaling-stroke" stroke-width="2" d="'+path+'"/>';
+      }).join('');
+      const points=Array.from({length:24},(_,i)=>chartPoint(hourLabel(i),curves.map(row=>[row.label,row.values[i]]))).join('');
+      return points+'<svg class="dx-annual-line" viewBox="0 0 24 100" preserveAspectRatio="none" aria-hidden="true">'+lines+'</svg>';
+    },'dx-comparison-hour');
+  }
+
+  function create(signal,ui){
+    const {card,metric,metricPair,salesLabels}=ui;
     const node=document.createElement('div');
     node.className='dx-compare';
     const reports=new Map(), hoursCache=new Map();
@@ -236,16 +241,17 @@ const branchComparison=(()=>{
             log('Comparáveis · '+audit.current+'/'+chosen.length);
             status.textContent=failures?failures+' consultas de vendas falharam. Os totais disponíveis são parciais.':'';
             if(failures)requested='';
-            results.innerHTML='<div class="dx-compare-grid">'+
-              section('Vendas no período','<strong>'+money(hasCurrent?total:null)+'</strong><small>'+dateRange(de,ate)+'</small>','kpi')+
-              section('Variação comparável','<strong>'+(delta==null?'—':signed.format(delta))+'</strong><small>'+comparable.length+' de '+chosen.length+' filiais com dados nos dois períodos</small>','kpi')+
-              '<div class="dx-compare-section kpi dx-compare-coupons" data-coupons aria-busy="true">Carregando cupons e ticket médio…</div>'+
-              section('Vendas por filial',salesBars(rows),'wide')+
-              section('Participação no faturamento',shareChart(rows,total))+
-              section('Variação por filial',changeChart(rows))+
-              section('Ranking de filiais',ranking(rows,total),'full')+
-              section('Vendas por dia da semana',weeklyChart(rows,chartFrame),'half')+
-              section('Vendas por hora','<div data-compare-hours><p>Carregando histórico por hora…</p></div>','half')+'</div>';
+            results.innerHTML='<div class="dx-grid dx-compare-metrics">'+
+              metric(salesLabels(reference).month,money(hasCurrent?total:null),dateRange(de,ate),true)+
+              metric('Variação comparável',delta==null?'—':signed.format(delta),comparable.length+' de '+chosen.length+' filiais com dados nos dois períodos')+
+              '<article data-coupons aria-busy="true">'+metricPair('Cupons válidos','—','Ticket médio','—')+'</article></div>'+
+              '<div class="dx-grid dx-compare-grid">'+
+              card('Vendas por filial',salesBars(rows),6)+
+              card('Participação no faturamento',shareChart(rows,total),3)+
+              card('Variação por filial',changeChart(rows),3)+
+              card('Ranking de filiais',ranking(rows,total),12)+
+              card('Vendas por dia da semana',weeklyChart(rows,ui),6)+
+              card('Vendas por hora','<div data-compare-hours><p>Carregando histórico por hora…</p></div>',6)+'</div>';
 
             let hourly=hoursCache.get(hoursKey);
             if(!hourly){
@@ -276,12 +282,10 @@ const branchComparison=(()=>{
               const {count,sales}=hourly.coupons;
               const card=results.querySelector('[data-coupons]');
               card.removeAttribute('aria-busy');
-              card.innerHTML='<div><h3>Cupons válidos</h3><strong>'+
-                (hourly.partial?'—':new Intl.NumberFormat('pt-BR').format(count))+
-                '</strong></div><div><h3>Ticket médio</h3><strong>'+
-                money(!hourly.partial&&count?sales/count:null)+'</strong></div>'+
+              card.innerHTML=metricPair('Cupons válidos',hourly.partial?'—':new Intl.NumberFormat('pt-BR').format(count),
+                'Ticket médio',money(!hourly.partial&&count?sales/count:null))+
                 (hourly.partial?'<small>Consulta de cupons incompleta.</small>':'');
-              results.querySelector('[data-compare-hours]').innerHTML=hourChart(rows,hourly.data,chartFrame)+
+              results.querySelector('[data-compare-hours]').innerHTML=hourChart(rows,hourly.data,ui)+
                 '<small>'+ (hourly.partial?'Histórico parcial. ':'')+
                 'A média usa o intervalo entre a primeira e a última venda registrada de cada dia.</small>';
             }
