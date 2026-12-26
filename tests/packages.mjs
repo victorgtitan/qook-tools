@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 const read=path=>readFileSync(path,'utf8');
 const catalog=JSON.parse(read('catalog.json'));
-assert.equal(Object.keys(catalog).length,9);
+assert.equal(Object.keys(catalog).length,10);
 const attrs=new Map(), events=[], listeners={}, timers=new Set(), errors=[];
 const node={removeEventListener(){},append(){},remove(){},classList:{remove(){},add(){},contains:()=>false},addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[],getAttribute:k=>attrs.get(k),hasAttribute:k=>attrs.has(k),setAttribute:(k,v)=>attrs.set(k,v)};
 const page=vm.createContext({
@@ -32,6 +32,10 @@ for(const [group,title,version,modules,channel='beta'] of packages){
   vm.runInContext(code,page,{filename:id});
   if(channel==='beta')assert.ok(events.some(e=>e.active&&e.id===id&&e.channel===channel&&e.version===version));
 }
+assert.equal(catalog['qook-usuarios'].channels.beta,'0.1.0');
+page.unsafeWindow=page;
+vm.runInContext(read('beta/qook-usuarios.user.js'),page,{filename:'qook-usuarios'});
+assert.ok(events.some(e=>e.active&&e.id==='qook-usuarios'&&e.channel==='beta'&&e.version==='0.1.0'));
 assert.equal(attrs.get('data-qook-cloudfy-pesquisa-cupons'),'qook-auditoria');
 assert.equal(attrs.get('data-qook-qook-auditoria'),'beta');
 const before=timers.size;

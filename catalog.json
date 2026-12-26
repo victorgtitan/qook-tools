@@ -77,6 +77,15 @@
       "beta": "2026-12-19T18:21:23.000Z"
     }
   },
+  "qook-usuarios": {
+    "name": "Qook Usuários",
+    "channels": {
+      "beta": "0.1.0"
+    },
+    "updated": {
+      "beta": "2026-12-26T21:25:37.700Z"
+    }
+  },
   "qook-tools": {
     "name": "Qook Tools Manager",
     "channels": {
