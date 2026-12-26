@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Dashboard [Experimental]
 // @namespace    qook.cloudfy.experimental
-// @version      0.1.35
+// @version      0.1.36
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -325,7 +325,7 @@ const experimentalForecast=(()=>{
   }
 
   // Lê o diretório ZIP e os XMLs necessários, sem executar fórmulas.
-  async function readHistory(buffer,branches,startDate,endDate){
+  async function readSalesSheet(buffer){
     const bytes=new Uint8Array(buffer), view=new DataView(buffer);
     const u16=offset=>view.getUint16(offset,true), u32=offset=>view.getUint32(offset,true);
     let end=bytes.length-22;
@@ -375,6 +375,11 @@ const experimentalForecast=(()=>{
     const text=node=>[...node.querySelectorAll('t')].map(part=>part.textContent).join('');
     const shared=[...strings?.querySelectorAll('si')||[]].map(text);
     const base1904=/^(1|true)$/.test(book.querySelector('workbookPr')?.getAttribute('date1904')||'');
+    return {sheet,text,shared,base1904};
+  }
+
+  async function readHistory(buffer,branches,startDate,endDate){
+    const {sheet,text,shared,base1904}=await readSalesSheet(buffer);
     const fields=['filial','caixa','data','cupom','hora','total cupom'];
     const lookup=new Map(branches.map(branch=>[name(branch.label),branch.code]));
     const history=Object.fromEntries(branches.map(branch=>[branch.code,{}])), seen=new Set();
@@ -435,6 +440,11 @@ const experimentalForecast=(()=>{
       if(name(error?.message??error).includes('nao ha dados para popular este arquivo excel'))return null;
       throw error;
     }
+    const buffer=await fetchSalesExport(reply,signal);
+    return buffer?readHistory(buffer,branches,de,ate):null;
+  }
+
+  async function fetchSalesExport(reply,signal){
     if(signal.aborted)return null;
     const result=typeof reply==='string'?JSON.parse(reply):reply;
     if(!result?.Finalizar||!result.Retorno)throw Error('Exportação indisponível');
@@ -442,7 +452,61 @@ const experimentalForecast=(()=>{
     if(url.origin!=='https://api.cloudfy.net.br'||!/\.xlsx$/i.test(url.pathname))throw Error('URL de exportação inválida');
     const response=await fetch(url,{cache:'no-store',signal});
     if(!response.ok)throw Error('Falha ao ler o histórico');
-    return readHistory(await response.arrayBuffer(),branches,de,ate);
+    return response.arrayBuffer();
+  }
+
+  async function exportDailySales(socket,code,de,ate,signal){
+    let reply;
+    try{
+      reply=await socket.OpenApi('ReportApiWs',{
+        CaminhoReport:'H02SF0104C/RelPosVendasValores',ReportName:'H02SF0104C_REPORT_NAME',
+        ReportSaveName:'Qook_resumo_vendas_'+code+'_'+de+'_'+ate,TypeExport:2,
+        Parameters:{
+          QueryParameters:{
+            ENT_VC_FILIAL:code,ENT_IT_PERIOD:'02',ENT_IT_EXIB:'01',ENT_VC_CAIXA:'',
+            ENT_DT_INI:de.replaceAll('-',''),ENT_DT_FIM:Number(ate.replaceAll('-',''))
+          },
+          Parameters:{RelSubTitulo:'Resumo diário de vendas',DescricaoTitulo:'Total de vendas',
+            TituloColuna01:'Dia',TituloColuna02:'Total de vendas'},
+          OrderBy:[],TypeExport:2
+        }
+      },null,null,null,false);
+    }catch(error){
+      if(name(error?.message??error).includes('nao ha dados para popular este arquivo excel'))return new Map();
+      throw error;
+    }
+    const buffer=await fetchSalesExport(reply,signal);
+    if(!buffer)return new Map();
+    const {sheet,text,shared,base1904}=await readSalesSheet(buffer);
+    const days=new Map();
+    let dateColumn,valueColumn;
+    for(const row of sheet.querySelectorAll('sheetData row')){
+      const cells=new Map([...row.querySelectorAll('c')].map(cell=>{
+        const column=cell.getAttribute('r')?.match(/^[A-Z]+/)?.[0];
+        const type=cell.getAttribute('t'), value=cell.querySelector('v')?.textContent??'';
+        return [column,String(type==='s'?shared[Number(value)]??'':type==='inlineStr'?text(cell):value).trim()];
+      }));
+      if(!dateColumn||!valueColumn){
+        for(const [column,value] of cells){
+          if(name(value)==='dia')dateColumn=column;
+          if(name(value)==='total de vendas')valueColumn=column;
+        }
+        continue;
+      }
+      const rawDate=cells.get(dateColumn)??'';
+      if(!rawDate||/^total\b/i.test(rawDate))continue;
+      const date=/^\d{5}(?:\.\d+)?$/.test(rawDate)
+        ?new Date(Date.UTC(base1904?1904:1899,base1904?0:11,base1904?1:30)+Math.floor(Number(rawDate))*86400000).toISOString().slice(0,10)
+        :dateKey(rawDate);
+      const rawValue=(cells.get(valueColumn)??'').replace(/[R$\s]/g,'');
+      const amount=numeric(/^-?\d{1,3}(?:,\d{3})+\.\d+$/.test(rawValue)?rawValue.replaceAll(',',''):
+        rawValue.includes(',')?rawValue.replaceAll('.','').replace(',','.'):rawValue);
+      if(date<de||date>ate||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(amount)||days.has(date))
+        throw Error('Linha diária inválida ou duplicada no Resumo de Vendas');
+      days.set(date,Math.round(amount*100));
+    }
+    if(!dateColumn||!valueColumn)throw Error('Colunas do Resumo de Vendas indisponíveis');
+    return days;
   }
 
   const memory=new Map();
@@ -662,10 +726,10 @@ const experimentalForecast=(()=>{
     }
     return {refresh,invalidate};
   }
-  return {create,annual,decode,dateKey,shift,name,exportHistory};
+  return {create,annual,decode,dateKey,shift,name,exportHistory,exportDailySales};
 })();
 const branchComparison=(()=>{
-  const {decode,dateKey,shift,name,exportHistory}=experimentalForecast;
+  const {decode,shift,name,exportHistory,exportDailySales}=experimentalForecast;
   const dayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'});
   const hourFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Belem',hour:'2-digit',hourCycle:'h23'});
   const brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
@@ -687,44 +751,7 @@ const branchComparison=(()=>{
     const de=reference.slice(0,7)+'-01', priorEnd=shift(de,-1);
     const ate=reference<lastClosed?reference:lastClosed;
     const day=String(Math.min(Number(reference.slice(-2)),Number(priorEnd.slice(-2)))).padStart(2,'0');
-    const used=Math.round((Date.parse(ate)-Date.parse(de))/86400000)+1;
-    return {de,ate,priorFrom:priorEnd.slice(0,7)+'-01',priorTo:priorEnd.slice(0,8)+day,
-      legacyFrom:used>0?shift(de,-used):priorEnd,legacyTo:priorEnd};
-  }
-
-  function auditRows(raw,branches,range){
-    const windows=[[range.de,range.ate],[range.priorFrom,range.priorTo],[range.legacyFrom,range.legacyTo]];
-    return branches.map(branch=>{
-      const received=raw.filter(row=>String(row.cc077_nr_filial??'').trim()===branch.code);
-      const stats=windows.map(([from,to])=>{
-        const rows=received.filter(row=>{
-          const date=dateKey(row.cc077_dt_movto);
-          return date>=from&&date<=to;
-        });
-        const counted=aggregate(rows,from,to).get(branch.code);
-        const days=counted?.size??0;
-        return {raw:rows.length,closed:rows.filter(row=>Number(row.cc077_it_situac)===2).length,days,
-          sales:days?add([...counted.values()]):null};
-      });
-      return {label:branch.label,code:branch.code,stats};
-    });
-  }
-
-  function aggregate(rows,from,to){
-    const result=new Map(), seen=new Set();
-    for(const row of rows){
-      const code=String(row.cc077_nr_filial??'').trim(), date=dateKey(row.cc077_dt_movto);
-      const raw=row.cc077_vl_vendas, amount=raw==null||String(raw).trim()===''?NaN:Number(raw);
-      if(!/^\d+$/.test(code)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<from||date>to||
-        Number(row.cc077_it_situac)!==2||!Number.isFinite(amount))continue;
-      const key=JSON.stringify([code,date,row.cc077_nr_caixa,row.cc077_nr_movto]);
-      if(seen.has(key))continue;
-      seen.add(key);
-      if(!result.has(code))result.set(code,new Map());
-      const days=result.get(code);
-      days.set(date,(days.get(date)??0)+Math.round(amount*100));
-    }
-    return result;
+    return {de,ate,priorFrom:priorEnd.slice(0,7)+'-01',priorTo:priorEnd.slice(0,8)+day};
   }
 
   function hourlyAverage(days){
@@ -832,14 +859,12 @@ const branchComparison=(()=>{
       const detail=audit?'<p><b>Data de referência:</b> '+dateLabel(audit.reference)+
         ' · <b>Atual:</b> '+dateRange(audit.range.de,audit.range.ate)+
         ' · <b>Anterior:</b> '+dateRange(audit.range.priorFrom,audit.range.priorTo)+'</p>'+
-        '<p><b>Regra anterior:</b> '+dateRange(audit.range.legacyFrom,audit.range.legacyTo)+
-        '. A célula mostra vendas, dias com dados e movimentos encerrados/recebidos.</p>'+
-        '<div class="dx-audit-table"><table><thead><tr><th>Filial</th><th>Atual</th><th>Anterior</th><th>Regra anterior</th></tr></thead><tbody>'+
+        '<p>Fonte: Resumo de Vendas por Dia (XLSX).</p>'+
+        '<div class="dx-audit-table"><table><thead><tr><th>Filial</th><th>Atual</th><th>Anterior</th></tr></thead><tbody>'+
         audit.rows.map(row=>'<tr><th scope="row">'+escape(row.label)+' <small>#'+escape(row.code)+'</small></th>'+
-          row.stats.map(cell=>'<td><b>'+money(cell.sales)+'</b><small>'+cell.days+' dias · '+cell.closed+'/'+cell.raw+' mov.</small></td>').join('')+
+          row.stats.map(cell=>'<td><b>'+money(cell.sales)+'</b><small>'+escape(cell.status)+'</small></td>').join('')+
         '</tr>').join('')+'</tbody></table></div><p>'+
-        audit.current+' de '+audit.rows.length+' filiais têm dados nos dois períodos pela regra atual. '+
-        audit.legacy+' de '+audit.rows.length+' pela regra anterior.</p>':
+        audit.current+' de '+audit.rows.length+' filiais têm dados nos dois períodos.</p>':
         '<p>Abra o Comparativo de filiais e aguarde uma consulta para ver o detalhamento.</p>';
       dialog.innerHTML='<header><h2>Auditor · Qook Dashboard</h2><form method="dialog"><button type="submit">Fechar</button></form></header>'+
         detail+'<h3>Log de consultas</h3><ul>'+events.map(entry=>'<li>'+escape(entry)+'</li>').join('')+'</ul>';
@@ -895,34 +920,55 @@ const branchComparison=(()=>{
             log(status.textContent);
             return;
           }
-          const from=range.legacyFrom<range.priorFrom?range.legacyFrom:range.priorFrom;
-          const cacheKey=from+'|'+ate, hoursKey=de+'|'+ate+'|'+chosen.map(b=>b.code).join(',');
+          const hoursKey=de+'|'+ate+'|'+chosen.map(b=>b.code).join(',');
           log('Comparativo · '+dateRange(de,ate)+' · '+chosen.length+' filiais');
-          status.textContent='Consultando fechamentos…';
+          status.textContent='Consultando resumo de vendas…';
           results.replaceChildren();
 
           try{
-            let report=reports.get(cacheKey);
-            if(!report){
-              const raw=await query('site/H02SF0104E/RelFechamento',{
-                ENT_DT_INI:Number(from.replaceAll('-','')),ENT_DT_FIM:ate.replaceAll('-','')
-              });
-              if(!active())return;
-              report={raw,days:aggregate(raw,from,ate)};
-              reports.set(cacheKey,report);
-              log('RelFechamento · '+dateRange(from,ate)+' · '+raw.length+' movimentos retornados');
-            }else log('RelFechamento · reutilizado do cache');
-            const {raw,days}=report;
+            const windows=[[de,ate],[range.priorFrom,range.priorTo]];
+            const audited=chosen.map(branch=>({...branch,stats:[]}));
+            const days=new Map(chosen.map(branch=>[branch.code,new Map()]));
+            const jobs=audited.flatMap(branch=>windows.map(([from,to],index)=>({branch,from,to,index})));
+            let next=0, failures=0;
+            async function worker(){
+              while(active()&&next<jobs.length){
+                const {branch,from,to,index}=jobs[next++];
+                const key=branch.code+'|'+from+'|'+to;
+                const label='Resumo diário XLSX · '+branch.label+' · '+dateRange(from,to);
+                let request=reports.get(key);
+                const cached=Boolean(request);
+                if(!request){
+                  request=exportDailySales(socket,branch.code,from,to,signal);
+                  reports.set(key,request);
+                  request.catch(()=>{if(reports.get(key)===request)reports.delete(key);});
+                }
+                try{
+                  const exported=await request;
+                  if(!active())return;
+                  for(const [date,value] of exported)days.get(branch.code).set(date,value);
+                  const sales=exported.size?add([...exported.values()]):null;
+                  const status=exported.size?exported.size+' dias · '+(cached?'cache':'XLSX recebido'):'Sem dados';
+                  branch.stats[index]={sales,status};
+                  log(label+' · '+status);
+                }catch(error){
+                  if(!active())return;
+                  failures++;
+                  branch.stats[index]={sales:null,status:'Falha na consulta'};
+                  log(label+' · falha · '+(error?.message??'erro desconhecido'));
+                }
+              }
+            }
+            await Promise.all(Array.from({length:Math.min(3,jobs.length)},worker));
+            if(!active())return;
             const rows=summarize(chosen,days,range);
             const total=add(rows.map(row=>row.sales??0)), hasCurrent=rows.some(row=>row.sales!=null);
             const comparable=rows.filter(row=>row.sales!=null&&row.previous!=null);
             const delta=variation(add(comparable.map(row=>row.sales)),add(comparable.map(row=>row.previous)));
-            if(!active())return;
-            const audited=auditRows(raw,chosen,range);
-            audit={reference,range,rows:audited,current:comparable.length,
-              legacy:audited.filter(row=>row.stats[0].days&&row.stats[2].days).length};
-            log('Comparáveis · regra atual '+audit.current+'/'+chosen.length+' · regra anterior '+audit.legacy+'/'+chosen.length);
-            status.textContent='';
+            audit={reference,range,rows:audited,current:comparable.length};
+            log('Comparáveis · '+audit.current+'/'+chosen.length);
+            status.textContent=failures?failures+' consultas de vendas falharam. Os totais disponíveis são parciais.':'';
+            if(failures)requested='';
             results.innerHTML='<div class="dx-compare-grid">'+
               section('Vendas no período','<strong>'+money(hasCurrent?total:null)+'</strong><small>'+dateRange(de,ate)+'</small>','kpi')+
               section('Variação comparável','<strong>'+(delta==null?'—':signed.format(delta))+'</strong><small>'+comparable.length+' de '+chosen.length+' filiais com dados nos dois períodos</small>','kpi')+
@@ -961,8 +1007,8 @@ const branchComparison=(()=>{
             }
           }catch(error){
             if(active()){
-              status.textContent='Não foi possível consultar os fechamentos deste período.';
-              log('RelFechamento · falha na consulta');
+              status.textContent='Não foi possível consultar o resumo de vendas deste período.';
+              log('Resumo de Vendas · falha na consulta');
               console.warn('[Qook Comparativo]',error?.message??error);
             }
           }
