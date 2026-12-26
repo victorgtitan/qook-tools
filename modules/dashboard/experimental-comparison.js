@@ -1,7 +1,5 @@
 const branchComparison=(()=>{
   const {decode,shift,name,exportHistory,exportDailySales}=experimentalForecast;
-  const dayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'});
-  const hourFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Belem',hour:'2-digit',hourCycle:'h23'});
   const brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
   const pct=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
   const signed=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
@@ -17,9 +15,9 @@ const branchComparison=(()=>{
   const average=values=>values.length?add(values)/values.length:null;
   const hourLabel=index=>String((index+5)%24).padStart(2,'0')+'h';
 
-  function period(reference,lastClosed){
+  function period(reference){
     const de=reference.slice(0,7)+'-01', priorEnd=shift(de,-1);
-    const ate=reference<lastClosed?reference:lastClosed;
+    const ate=reference;
     const day=String(Math.min(Number(reference.slice(-2)),Number(priorEnd.slice(-2)))).padStart(2,'0');
     return {de,ate,priorFrom:priorEnd.slice(0,7)+'-01',priorTo:priorEnd.slice(0,8)+day};
   }
@@ -90,31 +88,31 @@ const branchComparison=(()=>{
         money(row.previous)+'</td><td>'+(row.change==null?'—':signed.format(row.change))+'</td><td>'+
         (total>0?pct.format(row.sales/total):'—')+'</td></tr>').join('')+'</tbody></table></div>';
   }
-  function weeklyChart(rows){
+  function weeklyChart(rows,chartFrame){
     const max=Math.max(0,...rows.flatMap(row=>row.weekly.map(value=>value??0)));
     if(max<=0)return empty;
-    return legend(rows)+'<div class="dx-compare-week">'+weekdays.map((day,i)=>
+    return legend(rows)+chartFrame(7,max,scale=>'<div class="dx-compare-week">'+weekdays.map((day,i)=>
       '<div><div>'+rows.map(row=>{
         const value=row.weekly[i];
         const title=escape(row.label+' · '+day+' · '+money(value));
-        return '<span tabindex="0" title="'+title+'" aria-label="'+title+'" style="height:'+Math.max(0,(value??0)/max*100)+'%;background:'+row.color+'"></span>';
-      }).join('')+'</div><small>'+day+'</small></div>').join('')+'</div>';
+        return '<span tabindex="0" title="'+title+'" aria-label="'+title+'" style="height:'+Math.max(0,(value??0)/scale*100)+'%;background:'+row.color+'"></span>';
+      }).join('')+'</div><small>'+day+'</small></div>').join('')+'</div>', 'dx-comparison-week');
   }
-  function hourChart(rows,hours){
+  function hourChart(rows,hours,chartFrame){
     const curves=rows.map(row=>({...row,values:hourlyAverage(hours[row.code]??{})})).filter(row=>row.values.some(value=>value!==null));
     const max=Math.max(0,...curves.flatMap(row=>row.values.map(value=>value??0)));
     if(max<=0)return empty;
-    return legend(curves)+'<div class="dx-compare-scroll"><div class="dx-compare-hour">'+
+    return legend(curves)+chartFrame(24,max,scale=>'<div class="dx-compare-hour">'+
       '<svg viewBox="0 0 720 150" preserveAspectRatio="none" aria-label="Média de vendas por hora">'+curves.map(row=>{
         const path=row.values.map((value,i)=>value==null?'':(i&&row.values[i-1]!=null?'L':'M')+
-          (i+.5)*30+','+(145-Math.max(0,value/max)*140)).join(' ');
+          (i+.5)*30+','+(150-Math.max(0,value/scale)*150)).join(' ');
         return '<path style="stroke:'+row.color+';fill:none" vector-effect="non-scaling-stroke" stroke-width="2" d="'+path+'"/>'+
           row.values.map((value,i)=>value==null?'':'<circle style="fill:'+row.color+'" cx="'+((i+.5)*30)+'" cy="'+
-            (145-Math.max(0,value/max)*140)+'" r="3"><title>'+escape(row.label+' · '+hourLabel(i)+' · '+money(value))+'</title></circle>').join('');
-      }).join('')+'</svg><div class="dx-compare-hour-labels">'+Array.from({length:24},(_,i)=>'<small>'+hourLabel(i)+'</small>').join('')+'</div></div></div>';
+            (150-Math.max(0,value/scale)*150)+'" r="3"><title>'+escape(row.label+' · '+hourLabel(i)+' · '+money(value))+'</title></circle>').join('');
+      }).join('')+'</svg><div class="dx-compare-hour-labels">'+Array.from({length:24},(_,i)=>'<small>'+hourLabel(i)+'</small>').join('')+'</div></div>', 'dx-comparison-hour');
   }
 
-  function create(signal){
+  function create(signal,chartFrame){
     const node=document.createElement('div');
     node.className='dx-compare';
     const reports=new Map(), hoursCache=new Map();
@@ -123,7 +121,6 @@ const branchComparison=(()=>{
     dialog.setAttribute('aria-label','Auditor Qook Dashboard');
     let companyKey='',revision=0,initialized=false,requested='',latest,reload,audit=null;
     const events=[];
-    const closeDate=()=>shift(dayFormat.format(new Date()),Number(hourFormat.format(new Date()))<5?-2:-1);
 
     function renderAudit(){
       const detail=audit?'<p><b>Data de referência:</b> '+dateLabel(audit.reference)+
@@ -170,11 +167,11 @@ const branchComparison=(()=>{
         const branches=rows.map(row=>({code:String(row.ad002_nr_filial??'').trim(),label:String(row.ad002_vc_filial??'').trim()}))
           .filter(branch=>/^\d+$/.test(branch.code)&&branch.label);
         if(!branches.length){node.textContent='Nenhuma filial disponível para o relatório.';return;}
-        node.innerHTML='<header><h3>Comparativo de filiais</h3></header><p role="status" class="dx-compare-status"></p><div class="dx-compare-results"></div>';
+        node.innerHTML='<p role="status" class="dx-compare-status"></p><div class="dx-compare-results"></div>';
         const status=node.querySelector('.dx-compare-status'), results=node.querySelector('.dx-compare-results');
         async function load(){
           const {reference,labels}=latest;
-          const range=period(reference,closeDate()),{de,ate}=range;
+          const range=period(reference),{de,ate}=range;
           const selected=new Set(labels.map(name));
           const chosen=selected.size?branches.filter(branch=>selected.has(name(branch.label)))
             :branches.filter(branch=>branch.code===String(user.CompanyBranch.BranchNumber));
@@ -184,7 +181,7 @@ const branchComparison=(()=>{
           const id=++revision, active=()=>id===revision&&!signal.aborted&&companyKey===key;
           audit=null;
           if(!de||de>ate||!chosen.length||selected.size&&chosen.length!==selected.size){
-            status.textContent=de>ate?'Ainda não há dias encerrados no mês da data de referência.':
+            status.textContent=de>ate?'Data de referência indisponível.':
               'Selecione as filiais para o comparativo.';
             results.replaceChildren();
             log(status.textContent);
@@ -242,24 +239,29 @@ const branchComparison=(()=>{
             results.innerHTML='<div class="dx-compare-grid">'+
               section('Vendas no período','<strong>'+money(hasCurrent?total:null)+'</strong><small>'+dateRange(de,ate)+'</small>','kpi')+
               section('Variação comparável','<strong>'+(delta==null?'—':signed.format(delta))+'</strong><small>'+comparable.length+' de '+chosen.length+' filiais com dados nos dois períodos</small>','kpi')+
+              '<div class="dx-compare-section kpi dx-compare-coupons" data-coupons aria-busy="true">Carregando cupons e ticket médio…</div>'+
               section('Vendas por filial',salesBars(rows),'wide')+
               section('Participação no faturamento',shareChart(rows,total))+
               section('Variação por filial',changeChart(rows))+
               section('Ranking de filiais',ranking(rows,total),'full')+
-              section('Vendas por dia da semana',weeklyChart(rows),'half')+
+              section('Vendas por dia da semana',weeklyChart(rows,chartFrame),'half')+
               section('Vendas por hora','<div data-compare-hours><p>Carregando histórico por hora…</p></div>','half')+'</div>';
 
             let hourly=hoursCache.get(hoursKey);
             if(!hourly){
-              hourly={data:Object.fromEntries(chosen.map(branch=>[branch.code,{}])),partial:false};
+              hourly={data:Object.fromEntries(chosen.map(branch=>[branch.code,{}])),partial:false,coupons:{count:0,sales:0}};
               for(let from=de;from<=ate;){
                 if(!active())return;
                 const to=shift(from,30)<ate?shift(from,30):ate;
                 try{
-                  const exported=await exportHistory(socket,chosen,from,to,signal);
+                  const exported=await exportHistory(socket,chosen,from,to,signal,true);
                   if(!active())return;
                   log('XLSX · '+dateRange(from,to)+(exported?' · recebido':' · sem dados'));
-                  if(exported)for(const branch of chosen)Object.assign(hourly.data[branch.code],exported[branch.code]);
+                  if(exported)for(const {code} of chosen){
+                    Object.assign(hourly.data[code],exported.history[code]);
+                    hourly.coupons.count+=exported.coupons[code].count;
+                    hourly.coupons.sales+=exported.coupons[code].sales;
+                  }
                 }catch(error){
                   if(!active())return;
                   hourly.partial=true;
@@ -271,7 +273,15 @@ const branchComparison=(()=>{
               if(!hourly.partial)hoursCache.set(hoursKey,hourly);
             }
             if(active()){
-              results.querySelector('[data-compare-hours]').innerHTML=hourChart(rows,hourly.data)+
+              const {count,sales}=hourly.coupons;
+              const card=results.querySelector('[data-coupons]');
+              card.removeAttribute('aria-busy');
+              card.innerHTML='<div><h3>Cupons válidos</h3><strong>'+
+                (hourly.partial?'—':new Intl.NumberFormat('pt-BR').format(count))+
+                '</strong></div><div><h3>Ticket médio</h3><strong>'+
+                money(!hourly.partial&&count?sales/count:null)+'</strong></div>'+
+                (hourly.partial?'<small>Consulta de cupons incompleta.</small>':'');
+              results.querySelector('[data-compare-hours]').innerHTML=hourChart(rows,hourly.data,chartFrame)+
                 '<small>'+ (hourly.partial?'Histórico parcial. ':'')+
                 'A média usa o intervalo entre a primeira e a última venda registrada de cada dia.</small>';
             }
