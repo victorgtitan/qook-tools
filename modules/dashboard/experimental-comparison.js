@@ -133,27 +133,29 @@ const branchComparison=(()=>{
     const node=document.createElement('div');
     node.className='dx-compare';
     const reports=new Map(), hoursCache=new Map();
-    let companyKey='', revision=0, initialized=false;
+    const start=document.createElement('label');
+    start.className='dx-compare-start';
+    start.innerHTML='<span>Data inicial</span><input type="date" aria-label="Data inicial do comparativo">';
+    const input=start.querySelector('input');
+    let companyKey='',revision=0,initialized=false,requested='',latest,reload,manualStart=false;
     const closeDate=()=>shift(dayFormat.format(new Date()),Number(hourFormat.format(new Date()))<5?-2:-1);
-    function form(branches){
-      const last=closeDate();
-      node.innerHTML='<header><h3>Comparativo de filiais</h3></header><form class="dx-compare-filters">'+
-        '<label>Início<input type="date" name="de" required max="'+last+'" value="'+last.slice(0,7)+'-01"></label>'+
-        '<label>Fim<input type="date" name="ate" required max="'+last+'" value="'+last+'"></label>'+
-        '<details><summary>Filiais</summary><fieldset aria-label="Filiais">'+branches.map(branch=>
-          '<label><input type="checkbox" name="filial" value="'+branch.code+'" checked>'+escape(branch.label)+'</label>').join('')+
-        '</fieldset></details><button type="submit">Comparar</button></form><p role="status" class="dx-compare-status"></p><div class="dx-compare-results"></div>';
-      return node.querySelector('form');
-    }
-
-    function show(){
+    input.addEventListener('change',()=>{
+      manualStart=Boolean(input.value);
+      if(latest)show(latest.reference,latest.labels);
+    });
+    function show(reference,labels){
+      latest={reference,labels};
+      const last=closeDate(), ate=reference<last?reference:last;
+      input.max=ate;
+      if(!manualStart)input.value=ate.slice(0,7)+'-01';
       const injector=window.angular?.element(document.body).injector();
       const user=injector?.get('FacAppParameter').getUser();
       const company=user?.CompanyBranch?.CompanyNumber;
       if(company==null||user.UserNr==null){node.textContent='Empresa indisponível.';return;}
       const key=user.UserNr+'/'+company;
-      if(initialized&&key===companyKey)return;
-      companyKey=key;initialized=true;revision++;reports.clear();hoursCache.clear();
+      if(initialized&&key===companyKey){void reload?.();return;}
+      if(companyKey&&companyKey!==key){manualStart=false;input.value=ate.slice(0,7)+'-01';}
+      companyKey=key;initialized=true;revision++;requested='';reload=null;reports.clear();hoursCache.clear();
       node.textContent='Consultando filiais…';
 
       const api=injector.get('FacNodeHttp'), socket=injector.get('FacNodeWs');
@@ -163,16 +165,24 @@ const branchComparison=(()=>{
         const branches=rows.map(row=>({code:String(row.ad002_nr_filial??'').trim(),label:String(row.ad002_vc_filial??'').trim()}))
           .filter(branch=>/^\d+$/.test(branch.code)&&branch.label);
         if(!branches.length){node.textContent='Nenhuma filial disponível para o relatório.';return;}
-        const filters=form(branches);
+        node.innerHTML='<header><h3>Comparativo de filiais</h3></header><p role="status" class="dx-compare-status"></p><div class="dx-compare-results"></div>';
         const status=node.querySelector('.dx-compare-status'), results=node.querySelector('.dx-compare-results');
         async function load(){
-          const filter=new FormData(filters), de=filter.get('de'), ate=filter.get('ate');
-          const chosen=branches.filter(branch=>filter.getAll('filial').includes(branch.code));
-          if(!de||!ate||de>ate||ate>closeDate()||!chosen.length){
-            status.textContent='Selecione filiais e um intervalo de dias já encerrados.';
+          const {reference,labels}=latest;
+          const last=closeDate(), ate=reference<last?reference:last, de=input.value;
+          const selected=new Set(labels.map(name));
+          const chosen=selected.size?branches.filter(branch=>selected.has(name(branch.label)))
+            :branches.filter(branch=>branch.code===String(user.CompanyBranch.BranchNumber));
+          const signature=JSON.stringify([de,ate,reference,chosen.map(b=>b.code),[...selected]]);
+          if(signature===requested)return;
+          requested=signature;
+          const id=++revision, active=()=>id===revision&&!signal.aborted&&companyKey===key;
+          if(!de||de>ate||!chosen.length||selected.size&&chosen.length!==selected.size){
+            status.textContent=de>ate?'A data inicial deve ser anterior ou igual à última data encerrada.':
+              'Selecione filiais e uma data inicial para o comparativo.';
+            results.replaceChildren();
             return;
           }
-          const id=++revision, active=()=>id===revision&&!signal.aborted&&companyKey===key;
           const range=period(de,ate), cacheKey=de+'|'+ate, hoursKey=cacheKey+'|'+chosen.map(b=>b.code).join(',');
           status.textContent='Consultando fechamentos…';
           results.replaceChildren();
@@ -192,7 +202,8 @@ const branchComparison=(()=>{
             const comparable=rows.filter(row=>row.sales!=null&&row.previous!=null);
             const delta=variation(add(comparable.map(row=>row.sales)),add(comparable.map(row=>row.previous)));
             if(!active())return;
-            status.textContent='Anterior: '+dateRange(range.priorFrom,range.priorTo);
+            status.textContent='Anterior: '+dateRange(range.priorFrom,range.priorTo)+
+              (reference>ate?' · Dados encerrados até '+dateLabel(ate):'');
             results.innerHTML='<div class="dx-compare-grid">'+
               section('Vendas no período','<strong>'+money(hasCurrent?total:null)+'</strong><small>'+dateRange(de,ate)+'</small>','kpi')+
               section('Variação comparável','<strong>'+(delta==null?'—':signed.format(delta))+'</strong><small>'+comparable.length+' de '+chosen.length+' filiais com dados nos dois períodos</small>','kpi')+
@@ -234,7 +245,7 @@ const branchComparison=(()=>{
             }
           }
         }
-        filters.addEventListener('submit',event=>{event.preventDefault();void load();});
+        reload=load;
         void load();
       }).catch(error=>{
         if(!signal.aborted&&companyKey===key){
@@ -244,7 +255,7 @@ const branchComparison=(()=>{
         }
       });
     }
-    return {node,show};
+    return {node,start,show};
   }
   return {create};
 })();
