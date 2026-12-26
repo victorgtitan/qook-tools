@@ -15,14 +15,14 @@
     "channels": {
       "scripts": "1.0.0",
       "beta": "2.1.8",
-      "experimental": "0.1.1"
+      "experimental": "0.1.2"
     },
     "updated": {
       "scripts": "2026-12-19T15:09:38.000Z",
       "beta": "2026-12-26T04:00:36.000Z",
-      "experimental": "2026-12-26T04:56:56.000Z"
+      "experimental": "2026-12-26T14:27:48.396Z"
     },
-    "experimental": "0.1.1"
+    "experimental": "0.1.2"
   },
   "qook-clientes": {
     "name": "Qook Clientes",
