@@ -17,9 +17,31 @@ const branchComparison=(()=>{
   const average=values=>values.length?add(values)/values.length:null;
   const hourLabel=index=>String((index+5)%24).padStart(2,'0')+'h';
 
-  function period(de,ate){
-    const length=1+Math.round((Date.parse(ate)-Date.parse(de))/86400000);
-    return {de,ate,priorFrom:shift(de,-length),priorTo:shift(de,-1)};
+  function period(reference,lastClosed){
+    const de=reference.slice(0,7)+'-01', priorEnd=shift(de,-1);
+    const ate=reference<lastClosed?reference:lastClosed;
+    const day=String(Math.min(Number(reference.slice(-2)),Number(priorEnd.slice(-2)))).padStart(2,'0');
+    const used=Math.round((Date.parse(ate)-Date.parse(de))/86400000)+1;
+    return {de,ate,priorFrom:priorEnd.slice(0,7)+'-01',priorTo:priorEnd.slice(0,8)+day,
+      legacyFrom:used>0?shift(de,-used):priorEnd,legacyTo:priorEnd};
+  }
+
+  function auditRows(raw,branches,range){
+    const windows=[[range.de,range.ate],[range.priorFrom,range.priorTo],[range.legacyFrom,range.legacyTo]];
+    return branches.map(branch=>{
+      const received=raw.filter(row=>String(row.cc077_nr_filial??'').trim()===branch.code);
+      const stats=windows.map(([from,to])=>{
+        const rows=received.filter(row=>{
+          const date=dateKey(row.cc077_dt_movto);
+          return date>=from&&date<=to;
+        });
+        const counted=aggregate(rows,from,to).get(branch.code);
+        const days=counted?.size??0;
+        return {raw:rows.length,closed:rows.filter(row=>Number(row.cc077_it_situac)===2).length,days,
+          sales:days?add([...counted.values()]):null};
+      });
+      return {label:branch.label,code:branch.code,stats};
+    });
   }
 
   function aggregate(rows,from,to){
@@ -133,28 +155,50 @@ const branchComparison=(()=>{
     const node=document.createElement('div');
     node.className='dx-compare';
     const reports=new Map(), hoursCache=new Map();
-    const start=document.createElement('label');
-    start.className='dx-compare-start';
-    start.innerHTML='<span>Data inicial</span><input type="date" aria-label="Data inicial do comparativo">';
-    const input=start.querySelector('input');
-    let companyKey='',revision=0,initialized=false,requested='',latest,reload,manualStart=false;
+    const dialog=document.createElement('dialog');
+    dialog.className='dx-dashboard-audit';
+    dialog.setAttribute('aria-label','Auditor Qook Dashboard');
+    let companyKey='',revision=0,initialized=false,requested='',latest,reload,audit=null;
+    const events=[];
     const closeDate=()=>shift(dayFormat.format(new Date()),Number(hourFormat.format(new Date()))<5?-2:-1);
-    input.addEventListener('change',()=>{
-      manualStart=Boolean(input.value);
-      if(latest)show(latest.reference,latest.labels);
-    });
+
+    function renderAudit(){
+      const detail=audit?'<p><b>Data de referência:</b> '+dateLabel(audit.reference)+
+        ' · <b>Atual:</b> '+dateRange(audit.range.de,audit.range.ate)+
+        ' · <b>Anterior:</b> '+dateRange(audit.range.priorFrom,audit.range.priorTo)+'</p>'+
+        '<p><b>Regra anterior:</b> '+dateRange(audit.range.legacyFrom,audit.range.legacyTo)+
+        '. A célula mostra vendas, dias com dados e movimentos encerrados/recebidos.</p>'+
+        '<div class="dx-audit-table"><table><thead><tr><th>Filial</th><th>Atual</th><th>Anterior</th><th>Regra anterior</th></tr></thead><tbody>'+
+        audit.rows.map(row=>'<tr><th scope="row">'+escape(row.label)+' <small>#'+escape(row.code)+'</small></th>'+
+          row.stats.map(cell=>'<td><b>'+money(cell.sales)+'</b><small>'+cell.days+' dias · '+cell.closed+'/'+cell.raw+' mov.</small></td>').join('')+
+        '</tr>').join('')+'</tbody></table></div><p>'+
+        audit.current+' de '+audit.rows.length+' filiais têm dados nos dois períodos pela regra atual. '+
+        audit.legacy+' de '+audit.rows.length+' pela regra anterior.</p>':
+        '<p>Abra o Comparativo de filiais e aguarde uma consulta para ver o detalhamento.</p>';
+      dialog.innerHTML='<header><h2>Auditor · Qook Dashboard</h2><form method="dialog"><button type="submit">Fechar</button></form></header>'+
+        detail+'<h3>Log de consultas</h3><ul>'+events.map(entry=>'<li>'+escape(entry)+'</li>').join('')+'</ul>';
+    }
+
+    function log(message){
+      events.unshift(new Date().toLocaleTimeString('pt-BR')+' · '+message);
+      if(events.length>30)events.pop();
+      if(dialog.open)renderAudit();
+    }
+    function openAudit(){
+      if(!dialog.isConnected)document.body.append(dialog);
+      renderAudit();
+      if(!dialog.open)dialog.showModal();
+    }
+    function closeAudit(){dialog.remove();}
     function show(reference,labels){
       latest={reference,labels};
-      const last=closeDate(), ate=reference<last?reference:last;
-      input.max=ate;
-      if(!manualStart)input.value=ate.slice(0,7)+'-01';
       const injector=window.angular?.element(document.body).injector();
       const user=injector?.get('FacAppParameter').getUser();
       const company=user?.CompanyBranch?.CompanyNumber;
       if(company==null||user.UserNr==null){node.textContent='Empresa indisponível.';return;}
       const key=user.UserNr+'/'+company;
       if(initialized&&key===companyKey){void reload?.();return;}
-      if(companyKey&&companyKey!==key){manualStart=false;input.value=ate.slice(0,7)+'-01';}
+      if(companyKey&&companyKey!==key){audit=null;events.length=0;}
       companyKey=key;initialized=true;revision++;requested='';reload=null;reports.clear();hoursCache.clear();
       node.textContent='Consultando filiais…';
 
@@ -169,7 +213,7 @@ const branchComparison=(()=>{
         const status=node.querySelector('.dx-compare-status'), results=node.querySelector('.dx-compare-results');
         async function load(){
           const {reference,labels}=latest;
-          const last=closeDate(), ate=reference<last?reference:last, de=input.value;
+          const range=period(reference,closeDate()),{de,ate}=range;
           const selected=new Set(labels.map(name));
           const chosen=selected.size?branches.filter(branch=>selected.has(name(branch.label)))
             :branches.filter(branch=>branch.code===String(user.CompanyBranch.BranchNumber));
@@ -177,33 +221,42 @@ const branchComparison=(()=>{
           if(signature===requested)return;
           requested=signature;
           const id=++revision, active=()=>id===revision&&!signal.aborted&&companyKey===key;
+          audit=null;
           if(!de||de>ate||!chosen.length||selected.size&&chosen.length!==selected.size){
-            status.textContent=de>ate?'A data inicial deve ser anterior ou igual à última data encerrada.':
-              'Selecione filiais e uma data inicial para o comparativo.';
+            status.textContent=de>ate?'Ainda não há dias encerrados no mês da data de referência.':
+              'Selecione as filiais para o comparativo.';
             results.replaceChildren();
+            log(status.textContent);
             return;
           }
-          const range=period(de,ate), cacheKey=de+'|'+ate, hoursKey=cacheKey+'|'+chosen.map(b=>b.code).join(',');
+          const from=range.legacyFrom<range.priorFrom?range.legacyFrom:range.priorFrom;
+          const cacheKey=from+'|'+ate, hoursKey=de+'|'+ate+'|'+chosen.map(b=>b.code).join(',');
+          log('Comparativo · '+dateRange(de,ate)+' · '+chosen.length+' filiais');
           status.textContent='Consultando fechamentos…';
           results.replaceChildren();
 
           try{
-            let days=reports.get(cacheKey);
-            if(!days){
-              const rows=await query('site/H02SF0104E/RelFechamento',{
-                ENT_DT_INI:Number(range.priorFrom.replaceAll('-','')),ENT_DT_FIM:ate.replaceAll('-','')
+            let report=reports.get(cacheKey);
+            if(!report){
+              const raw=await query('site/H02SF0104E/RelFechamento',{
+                ENT_DT_INI:Number(from.replaceAll('-','')),ENT_DT_FIM:ate.replaceAll('-','')
               });
               if(!active())return;
-              days=aggregate(rows,range.priorFrom,ate);
-              reports.set(cacheKey,days);
-            }
+              report={raw,days:aggregate(raw,from,ate)};
+              reports.set(cacheKey,report);
+              log('RelFechamento · '+dateRange(from,ate)+' · '+raw.length+' movimentos retornados');
+            }else log('RelFechamento · reutilizado do cache');
+            const {raw,days}=report;
             const rows=summarize(chosen,days,range);
             const total=add(rows.map(row=>row.sales??0)), hasCurrent=rows.some(row=>row.sales!=null);
             const comparable=rows.filter(row=>row.sales!=null&&row.previous!=null);
             const delta=variation(add(comparable.map(row=>row.sales)),add(comparable.map(row=>row.previous)));
             if(!active())return;
-            status.textContent='Anterior: '+dateRange(range.priorFrom,range.priorTo)+
-              (reference>ate?' · Dados encerrados até '+dateLabel(ate):'');
+            const audited=auditRows(raw,chosen,range);
+            audit={reference,range,rows:audited,current:comparable.length,
+              legacy:audited.filter(row=>row.stats[0].days&&row.stats[2].days).length};
+            log('Comparáveis · regra atual '+audit.current+'/'+chosen.length+' · regra anterior '+audit.legacy+'/'+chosen.length);
+            status.textContent='';
             results.innerHTML='<div class="dx-compare-grid">'+
               section('Vendas no período','<strong>'+money(hasCurrent?total:null)+'</strong><small>'+dateRange(de,ate)+'</small>','kpi')+
               section('Variação comparável','<strong>'+(delta==null?'—':signed.format(delta))+'</strong><small>'+comparable.length+' de '+chosen.length+' filiais com dados nos dois períodos</small>','kpi')+
@@ -223,10 +276,12 @@ const branchComparison=(()=>{
                 try{
                   const exported=await exportHistory(socket,chosen,from,to,signal);
                   if(!active())return;
+                  log('XLSX · '+dateRange(from,to)+(exported?' · recebido':' · sem dados'));
                   if(exported)for(const branch of chosen)Object.assign(hourly.data[branch.code],exported[branch.code]);
                 }catch(error){
                   if(!active())return;
                   hourly.partial=true;
+                  log('XLSX · '+dateRange(from,to)+' · falha');
                   console.warn('[Qook Comparativo]',error?.message??error);
                 }
                 from=shift(to,1);
@@ -241,6 +296,7 @@ const branchComparison=(()=>{
           }catch(error){
             if(active()){
               status.textContent='Não foi possível consultar os fechamentos deste período.';
+              log('RelFechamento · falha na consulta');
               console.warn('[Qook Comparativo]',error?.message??error);
             }
           }
@@ -255,7 +311,7 @@ const branchComparison=(()=>{
         }
       });
     }
-    return {node,start,show};
+    return {node,show,openAudit,closeAudit};
   }
   return {create};
 })();
