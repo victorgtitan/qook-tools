@@ -1,64 +1,64 @@
 @media screen {
 body.qk-clean [data-qk-banner]{display:none!important}
-body.qk-clean,body.qk-clean #page_content{background:var(--qook-ui-raised,#f2f6f9)!important}
-body.qk-clean [data-qk-card]{background:var(--qook-ui-surface,#fff)!important;border-radius:14px!important;box-shadow:0 0 0 1px #dfe8ed,0 4px 14px #13375706!important;font-family:"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-body.qk-clean [data-qk-card]>.md-card-toolbar{background:var(--qook-ui-surface,#fff)!important;border-radius:14px 14px 0 0;border-bottom:1px solid #e6edf1!important}
+body.qk-clean,body.qk-clean #page_content{background:#f2f6f9!important}
+body.qk-clean [data-qk-card]{background:#fff!important;border-radius:14px!important;box-shadow:0 0 0 1px #dfe8ed,0 4px 14px #13375706!important;font-family:"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+body.qk-clean [data-qk-card]>.md-card-toolbar{background:#fff!important;border-radius:14px 14px 0 0;border-bottom:1px solid #e6edf1!important}
 body.qk-clean [data-qk-card]>.md-card-toolbar :is(h2,h3,h4,i,.md-icon){color:var(--qook-ink)!important;font-weight:600}
 body.qk-clean [data-qk-card] .uk-text-muted{color:var(--qook-text)!important;font-size:13px!important}
 body.qk-clean [data-qk-card] :is(.uk-text-large,.heading_a,.heading_b){color:var(--qook-ink)!important;font-weight:650!important;letter-spacing:-.4px}
 body.qk-clean [data-qk-card="sales"]{background:linear-gradient(105deg,var(--qook-tint),var(--qook-canvas))!important;box-shadow:inset 4px 0 var(--qook-accent),0 0 0 1px var(--qook-tint)!important}
 body.qk-clean [data-qk-card="sales"] :is(h2,h3,h4,.uk-text-large,.heading_a){color:var(--qook-accent)!important}
-body.qk-clean [data-qk-card] th{background:var(--qook-ui-raised,#f2f6f9);color:var(--qook-ui-text,#40596d);font-weight:600}
+body.qk-clean [data-qk-card] th{background:#f2f6f9;color:#40596d;font-weight:600}
 body.qk-clean [data-qk-card] tbody tr:hover{background:var(--qook-soft)}
 
 body.qk-clean [data-qk-card]>.md-card-toolbar :is(h2,h3,h4){font-family:"Segoe UI",sans-serif!important;font-size:16px!important;letter-spacing:-.2px}
 body.qk-clean [data-qk-card]>.md-card-toolbar .md-card-toolbar-heading-text{line-height:48px!important}
 body.qk-clean [data-qk-card]>.md-card-toolbar i{font-weight:normal!important}
 body.qk-clean [data-qk-card] .md-btn{border-radius:9px!important;box-shadow:0 0 0 1px #dde6ec!important}
-body.qk-clean [data-qk-card] a.md-btn[href*="claud" i]{background:var(--qook-accent)!important;color:var(--qook-contrast,#fff)!important}
+body.qk-clean [data-qk-card] a.md-btn[href*="claud" i]{background:var(--qook-accent)!important;color:white!important}
 body.qk-clean [data-qk-card] td{border-color:#edf1f5!important}
 body.qk-clean [data-qk-card] td:last-child{font-weight:600}
 body.qk-clean [data-qk-card] svg:not(.material-icons){filter:saturate(.78)}
 body.qk-clean [data-qk-card] .md-card-content>.md-card{box-shadow:none!important}
-body.qk-clean,body.qk-clean #page_content{background:var(--qook-ui-raised,#f5f7f8)!important}
+body.qk-clean,body.qk-clean #page_content{background:#f5f7f8!important}
 body.qk-clean [data-qk-card]{border-radius:11px!important;box-shadow:0 0 0 1px #e3e9eb!important}
 body.qk-clean [data-qk-card]>.md-card-toolbar{border-radius:11px 11px 0 0!important;border-bottom:0!important}
-body.qk-clean [data-qk-card] [data-qk-card]{background:var(--qook-ui-raised,#f8fafb)!important;box-shadow:none!important}
-body.qk-clean [data-qk-card] [data-qk-card]:has(svg,table){background:var(--qook-ui-surface,#fff)!important;box-shadow:0 0 0 1px #e9eeef!important}
+body.qk-clean [data-qk-card] [data-qk-card]{background:#f8fafb!important;box-shadow:none!important}
+body.qk-clean [data-qk-card] [data-qk-card]:has(svg,table){background:white!important;box-shadow:0 0 0 1px #e9eeef!important}
 body.qk-clean [data-qk-card="sales"]{background:var(--qook-tint)!important;box-shadow:none!important}
-body.qk-clean [data-qk-metric] :is(h1,h2,h3,h4){font:600 clamp(18px,1.42vw,27px)/1.25 "Segoe UI",sans-serif!important;letter-spacing:-.035em;color:var(--qook-ui-text,#18343e)}
+body.qk-clean [data-qk-metric] :is(h1,h2,h3,h4){font:600 clamp(18px,1.42vw,27px)/1.25 "Segoe UI",sans-serif!important;letter-spacing:-.035em;color:#18343e}
 body.qk-clean [data-qk-metric] :is(canvas,svg,img):not(a *,button *){display:none!important}
 body.qk-clean [data-qk-metric] .uk-float-right:has(canvas,svg,img){display:none!important}
 body.qk-clean [data-qk-card] svg:not(.material-icons){filter:saturate(.63)}
 body.qk-clean [data-qk-card] svg text{font-family:"Segoe UI",sans-serif!important}
 body.qk-clean [data-qk-card] svg path[fill]:not([fill=none]){stroke-linejoin:round}
 body.qk-clean [data-qk-welcome]>.md-card-toolbar:not(:has(a,button,input)){display:none!important}
-body.qk-clean [data-qk-welcome] a.md-btn{background:var(--qook-ui-raised,#edf3f3)!important;color:var(--qook-accent)!important;box-shadow:none!important}
+body.qk-clean [data-qk-welcome] a.md-btn{background:#edf3f3!important;color:var(--qook-accent)!important;box-shadow:none!important}
 body.qk-clean [data-qk-rank] tr[data-qk-fee]{display:none!important}
 body.qk-clean [data-qk-rank]{counter-reset:qkrow;font-size:13px}
-body.qk-clean [data-qk-rank] td{padding:12px 8px!important;background-color:var(--qook-ui-surface,#fff)!important;color:var(--qook-ui-text,#253e47);vertical-align:middle}
+body.qk-clean [data-qk-rank] td{padding:12px 8px!important;background-color:white!important;color:#253e47;vertical-align:middle}
 body.qk-clean [data-qk-rank] td:first-child:before{counter-increment:qkrow;content:counter(qkrow,decimal-leading-zero);display:inline-block;min-width:2.2em;font:600 12px "Segoe UI";color:#65858b}
 body.qk-clean [data-qk-rank] td:last-child{background-image:linear-gradient(to right,var(--qook-chart),var(--qook-chart));background-size:var(--qk-width,0%) 3px;background-repeat:no-repeat;background-position:right bottom;text-align:right;color:var(--qook-accent)}
 body.qk-clean [data-qk-rank] tr:hover td{background-color:var(--qook-soft)!important}
 body.qk-clean [data-qk-title]{font-size:0!important}
 body.qk-clean [data-qk-card]>.md-card-toolbar [data-qk-title]{font-size:0!important}
-body.qk-clean [data-qk-title]:after{content:attr(data-qk-title);font:600 16px "Segoe UI",sans-serif;letter-spacing:-.3px;color:var(--qook-ui-text,#193b46)}
-body.qk-clean [data-qk-card] table td :is(.uk-badge,.uk-label,.md-badge,span){background:transparent!important;color:var(--qook-ui-text,#274c55)!important;font:600 13px "Segoe UI"!important;padding:0!important}
+body.qk-clean [data-qk-title]:after{content:attr(data-qk-title);font:600 16px "Segoe UI",sans-serif;letter-spacing:-.3px;color:#193b46}
+body.qk-clean [data-qk-card] table td :is(.uk-badge,.uk-label,.md-badge,span){background:transparent!important;color:#274c55!important;font:600 13px "Segoe UI"!important;padding:0!important}
 body.qk-clean [data-qk-card] table td:first-child{font-size:12px;font-weight:500}
-body.qk-clean [data-qk-card] [data-qk-metric]{background:var(--qook-ui-raised,#f8fafb)!important;box-shadow:none!important}
+body.qk-clean [data-qk-card] [data-qk-metric]{background:#f8fafb!important;box-shadow:none!important}
 body.qk-clean [data-qk-banner]+div:has(.dot):not(:has(input,table,.md-card)){display:none!important}
 body.qk-clean [data-qk-dots]{display:none!important}
-body.qk-clean [data-qk-card] button[data-qk-trigger]{background:var(--qook-accent)!important;color:var(--qook-contrast,#fff)!important;border-radius:9px!important;padding:0 18px!important;min-height:39px;font-weight:600!important;box-shadow:none!important}
+body.qk-clean [data-qk-card] button[data-qk-trigger]{background:var(--qook-accent)!important;color:#fff!important;border-radius:9px!important;padding:0 18px!important;min-height:39px;font-weight:600!important;box-shadow:none!important}
 body.qk-clean [data-qk-trigger] i{color:inherit!important}
-body.qk-clean [data-qk-branch-box]{width:min(366px,88vw)!important;box-sizing:border-box!important;padding:14px 16px!important;border:1px solid #dae6e6!important;border-radius:14px!important;background:var(--qook-ui-surface,#fff)!important;box-shadow:0 12px 36px #0f324524!important;max-height:65vh;overflow:auto}
+body.qk-clean [data-qk-branch-box]{width:min(366px,88vw)!important;box-sizing:border-box!important;padding:14px 16px!important;border:1px solid #dae6e6!important;border-radius:14px!important;background:white!important;box-shadow:0 12px 36px #0f324524!important;max-height:65vh;overflow:auto}
 body.qk-clean [data-qk-branch-list]:before{content:"Selecionar filiais";display:block;font:600 17px "Segoe UI";color:var(--qook-ink);padding:4px 9px 12px}
 body.qk-clean [data-qk-branch-list] li[data-qk-option]{display:flex!important;align-items:center;gap:6px;padding:2px 6px;border-radius:8px;margin:4px 0}
-body.qk-clean [data-qk-branch-list] li[data-qk-option]>a{flex:1;margin:0!important;padding:10px 5px!important;color:var(--qook-ui-text,var(--qook-hover))!important;font:600 14px "Segoe UI"!important}
+body.qk-clean [data-qk-branch-list] li[data-qk-option]>a{flex:1;margin:0!important;padding:10px 5px!important;color:var(--qook-hover)!important;font:600 14px "Segoe UI"!important}
 body.qk-clean [data-qk-option="yes"]{background:var(--qook-soft)}
 body.qk-clean [data-qk-option]:hover{background:#f0f6f7}
-body.qk-clean .qk-only{border:1px solid #badbd3;background:var(--qook-ui-surface,#fff);color:var(--qook-accent);border-radius:7px;cursor:pointer;padding:6px 10px;font:600 13px "Segoe UI";white-space:nowrap}
-body.qk-clean .qk-only:hover{background:var(--qook-accent);color:var(--qook-contrast,#fff)}
-body.qk-clean [data-qk-card] [data-qk-branch-list] a[data-qk-apply]{display:block!important;box-sizing:border-box;background:var(--qook-accent)!important;color:var(--qook-contrast,#fff)!important;border-radius:8px!important;text-align:center;width:100%;margin:0!important}
+body.qk-clean .qk-only{border:1px solid #badbd3;background:white;color:var(--qook-accent);border-radius:7px;cursor:pointer;padding:6px 10px;font:600 13px "Segoe UI";white-space:nowrap}
+body.qk-clean .qk-only:hover{background:var(--qook-accent);color:white}
+body.qk-clean [data-qk-card] [data-qk-branch-list] a[data-qk-apply]{display:block!important;box-sizing:border-box;background:var(--qook-accent)!important;color:white!important;border-radius:8px!important;text-align:center;width:100%;margin:0!important}
 body:not(.qk-clean) .qk-only{display:none}
 body:not(.qk-clean) .qk-hole{display:none}
 

@@ -28,10 +28,7 @@ for (const channel of ['scripts', 'beta', 'experimental', 'manager']) {
     }
     catalog[id] ??= { name: field('name').replace(/^Cloudfy [—-] /, '').replace(/ \[Beta\]$/, ''), channels: {} };
     // Os gerenciadores antigos rejeitam canais desconhecidos.
-    if(channel==='experimental'){
-      catalog[id].experimental=version;
-      if(id==='qook-interface')catalog[id].channels.experimental=version;
-    }
+    if(channel==='experimental') catalog[id].experimental=version;
     else catalog[id].channels[channel]=version;
     const entry = catalog[id];
     entry.updated ??= {};

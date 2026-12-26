@@ -3,9 +3,8 @@ import {execFileSync} from 'node:child_process';
 const read=file=>readFileSync(file,'utf8').trimEnd();
 export const packages=[
   ['interface','Interface','2.1.8',['menu','linhas-por-pagina','grupos-abertos']],
-  ['interface','Interface','0.1.3',['menu','linhas-por-pagina','grupos-abertos','temas'],'experimental'],
-  ['dashboard','Dashboard','0.2.4',['painel']],
-  ['dashboard','Dashboard','0.1.42',['experimental'],'experimental'],
+  ['dashboard','Dashboard','0.2.3',['painel']],
+  ['dashboard','Dashboard','0.1.41',['experimental'],'experimental'],
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
@@ -27,11 +26,6 @@ function content(group,name){
     'css('+style('financeiro.css')+');',
     '(()=>{',get('clean.js'), '})();',
     get('consultas.js'),get('projecao.js'),get('comparativos.js'),get('paineis.js'),get('fim.js')
-  ].join('\n');
-  if(group==='interface' && name==='temas')return [
-    "const themeSheet=document.createElement('style');",
-    'themeSheet.textContent='+style('temas.css')+';',
-    'document.head.append(themeSheet);',get('temas.js')
   ].join('\n');
   if(name==='menu')return [
     'syncQookTheme();',
