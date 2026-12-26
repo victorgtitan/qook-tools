@@ -10,8 +10,8 @@ export const packages=[
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
   ['financeiro','Financeiro','1.3.3',['conciliador-bancario','fechamento']],
   ['fiscal','Fiscal','1.0.0',['nfce-pendentes']],
-  ['auditoria','Auditoria','1.0.3',['auditoria-praca','pesquisa-cupons']],
-  ['auditoria','Auditoria','1.0.0',['auditoria-praca-estavel'],'scripts']
+  ['auditoria','Auditoria','1.1.0',['auditoria-praca','pesquisa-cupons']],
+  ['auditoria','Auditoria','1.1.0',['auditoria-praca-estavel'],'scripts']
 ];
 function content(group,name){
   const get=file=>read('modules/'+group+'/'+file);
@@ -33,6 +33,9 @@ function content(group,name){
     'sheet.textContent='+style('menu.css')+';',
     'document.head.append(sheet);',get('menu.js')
   ].join('\n');
+  if(name==='auditoria-praca' || name==='auditoria-praca-estavel'){
+    return get(name+'.js')+'\n'+get('cascata-praca.js');
+  }
   return get(name+'.js');
 }
 export function buildInterface(){

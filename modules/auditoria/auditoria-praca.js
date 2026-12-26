@@ -650,6 +650,7 @@
     let auditor;
     let picker;
     let toolsPanel;
+    let cascadePanel;
     let closed = false;
     let auditRevision = 0;
     let lastTarget;
@@ -949,6 +950,15 @@
           auditor?.updateTarget();
         }
         const grid = editor?.grid;
+        if (!grid || editor.group || cascadePanel?.root.parentElement !== grid.parentElement) {
+          cascadePanel?.remove();
+          cascadePanel = null;
+        }
+        if (grid && !editor.group && !cascadePanel) {
+          cascadePanel = cascadeTools(context, editor, loadProducts, () => {
+            if (auditor) void loadProducts().then(refresh).catch(error => progress(error));
+          });
+        }
         if (!editor?.group || !grid) return;
         if (!toolsPanel?.isConnected || toolsPanel.parentElement !== grid.parentElement) {
           toolsPanel?.remove();
@@ -962,6 +972,7 @@
       },
       close() {
         closed = true;
+        cascadePanel?.remove();
         auditor?.destroy();
         picker?.close();
         toolsPanel?.remove();

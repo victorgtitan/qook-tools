@@ -94,6 +94,8 @@ Em telas a partir de 960 px com suporte a popover, passe o mouse ou clique para 
 
 ### Auditor de Praça
 
+- **Em cascata** cria um grupo na raiz da praça a partir do cadastro de produtos, preservando os subgrupos e incluindo os produtos ativos de venda e uso misto. Confira a quantidade de itens e use **Salvar** na Cloudfy para gravar.
+
 - Compara os produtos ativos de venda e de uso misto com os itens da praça. Mostra quais estão dentro e fora dela e sinaliza produtos sem vínculo com ilha de impressão.
 - Exporta em PDF ou XLSX todas as páginas filtradas da categoria ativa (fora, dentro ou sem ilha). A grade nativa mostra as pastas da praça e o grupo do cadastro separadamente.
 - Permite pesquisar por coluna, conferir grupos e subgrupos e adicionar itens selecionados ao grupo aberto.

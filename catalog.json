@@ -2,12 +2,12 @@
   "qook-auditoria": {
     "name": "Qook Auditoria",
     "channels": {
-      "scripts": "1.0.0",
-      "beta": "1.0.3"
+      "scripts": "1.1.0",
+      "beta": "1.1.0"
     },
     "updated": {
-      "scripts": "2026-12-19T18:21:23.000Z",
-      "beta": "2026-12-23T00:24:52.000Z"
+      "scripts": "2026-12-26T22:17:08.613Z",
+      "beta": "2026-12-26T22:17:08.613Z"
     }
   },
   "qook-interface": {
