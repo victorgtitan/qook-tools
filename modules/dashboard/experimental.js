@@ -13,8 +13,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
   const projectionDifference=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
   const metricPair=(title,value,secondaryTitle,secondaryValue,controls='')=>`<span class="dx-metric-pair">
-    <span class="dx-metric-head">${escape(title)}${controls}</span>
-    <span class="dx-metric-head">${escape(secondaryTitle)}</span>
+    <span class="dx-metric-head">${escape(title)}</span>
+    <span class="dx-metric-head">${escape(secondaryTitle)}${controls}</span>
     <strong>${escape(value)}</strong><strong>${escape(secondaryValue)}</strong>
   </span>`;
   const actualMetric=(title,value,period,main=false)=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">

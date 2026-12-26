@@ -162,6 +162,6 @@
 .qdx .dx-metric-pair>.dx-metric-head{align-items:center;gap:4px 6px;flex-wrap:wrap}
 .qdx .dx-grid>article .dx-metric-pair>strong{font-size:clamp(19px,1.6cqi,28px)}
 .qdx .dx-grid>article[data-projection-progress] .dx-metric-pair>strong:last-child{font-weight:550;opacity:.8}
-.qdx .dx-clients-period{display:inline-flex;gap:4px}
+.qdx .dx-clients-period{display:inline-flex;gap:4px;margin-inline-start:auto}
 .qdx .dx-clients-period button{padding:3px 6px;font-size:11px}
 .qdx .dx-channel-swap{min-width:0}
