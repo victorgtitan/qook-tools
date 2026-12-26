@@ -53,14 +53,18 @@ const branchComparison=(()=>{
   const empty='<p class="dx-compare-empty">Sem dados para o período selecionado.</p>';
   const legend=rows=>'<div class="dx-compare-legend">'+rows.map(row=>
     '<span style="--branch:'+row.color+'">'+escape(row.label)+'</span>').join('')+'</div>';
-  function salesBars(rows){
-    const known=rows.filter(row=>row.sales!=null||row.previous!=null);
-    if(!known.length)return empty;
-    const max=Math.max(1,...known.flatMap(row=>[row.sales??0,row.previous??0]));
-    const bar=(value,style)=>value==null?'—':'<i class="'+style+'" style="width:'+Math.max(0,value/max*100)+'%"></i>';
-    return '<div class="dx-compare-key"><span>Atual</span><span>Anterior</span></div>'+
-      known.map(row=>'<div class="dx-compare-sales"><b>'+escape(row.label)+'</b><div><span>'+bar(row.sales,'current')+'</span><span>'+bar(row.previous,'prior')+'</span></div>'+
-        '<div><b>'+money(row.sales)+'</b><small>'+money(row.previous)+'</small></div></div>').join('');
+  function salesBars(rows,{chartFrame,valueSwap}){
+    if(!rows.length)return empty;
+    const maximum=Math.max(1,...rows.map(row=>Math.max(0,row.sales??0)/100));
+    return chartFrame(rows.length,maximum,scale=>rows.map(row=>{
+      const current=money(row.sales), previous=money(row.previous);
+      const change=row.change==null?'—':signed.format(row.change);
+      const height=Math.max(0,row.sales??0)/scale;
+      return '<div class="dx-compare-tower dx-swap-trigger" tabindex="0"><i style="height:'+height+
+        '%;background:'+row.color+'"></i><div class="dx-compare-tower-caption"><b title="'+escape(row.label)+'">'+
+        escape(row.label)+'</b><strong>'+current+'</strong>'+
+        valueSwap(change,previous,'Variação '+change+' · Vendas do período anterior '+previous)+'</div></div>';
+    }).join(''),'dx-comparison-branches');
   }
   function shareChart(rows,total){
     const nonnegative=rows.filter(row=>row.sales>0);
@@ -74,14 +78,19 @@ const branchComparison=(()=>{
       escape(short.format(total/100))+'</b></div><ol>'+nonnegative.map(row=>
         '<li style="--branch:'+row.color+'"><span>'+escape(row.label)+'</span><b>'+pct.format(row.sales/total)+'</b></li>').join('')+'</ol></div>';
   }
-  function changeChart(rows){
+  function changeChart(rows,{valueSwap}){
     const sorted=rows.filter(row=>row.change!=null).sort((a,b)=>b.change-a.change);
     if(!sorted.length)return empty;
     const max=Math.max(.01,...sorted.map(row=>Math.abs(row.change)));
-    return sorted.map(row=>'<div class="dx-compare-change"><b>'+escape(row.label)+'</b><i style="--size:'+
-      Math.abs(row.change)/max*100+'%;--bar:'+(row.change<0?'#ae4848':'#248366')+'"></i><span>'+signed.format(row.change)+'</span></div>').join('');
+    return '<ol class="dx-compare-changes">'+sorted.map(row=>{
+      const change=signed.format(row.change), amount=signedMoney.format((row.sales-row.previous)/100);
+      return '<li class="dx-compare-change dx-swap-trigger" tabindex="0"><b title="'+escape(row.label)+'">'+escape(row.label)+'</b>'+
+        valueSwap(change,amount,'Variação '+change+' · '+amount)+
+        '<span class="dx-compare-change-track" aria-hidden="true"><i style="--size:'+
+        Math.abs(row.change)/max*100+'%;--bar:'+(row.change<0?'#ae4848':'#248366')+'"></i></span></li>';
+    }).join('')+'</ol>';
   }
-  function ranking(rows,total,comparableDelta,coupons,sort){
+  function ranking(rows,total,coupons,sort){
     const ticket=stats=>stats?.count?stats.sales/stats.count:null;
     const totals=coupons?Object.values(coupons).reduce((sum,row)=>({
       count:sum.count+row.count,sales:sum.sales+row.sales
@@ -90,11 +99,10 @@ const branchComparison=(()=>{
     const columns=[
       ['Filial',row=>row.label,escape],
       ['Vendas',row=>row.sales,money],
-      ['Anterior',row=>row.previous,money],
-      ['Variação',row=>row.change,value=>value==null?'—':signed.format(value)],
-      ['Participação',row=>share(row.sales),value=>value==null?'—':pct.format(value)],
       ['Clientes atendidos',row=>coupons?.[row.code]?.count,value=>value==null?'—':countFormat.format(value)],
-      ['Ticket médio',row=>ticket(coupons?.[row.code]),money]
+      ['Ticket médio',row=>ticket(coupons?.[row.code]),money],
+      ['CMC',()=>0,value=>pct.format(value)],
+      ['Participação',row=>share(row.sales),value=>value==null?'—':pct.format(value)]
     ];
     const [column,direction]=sort;
     const sorted=[...rows].sort((a,b)=>{
@@ -103,7 +111,7 @@ const branchComparison=(()=>{
       return direction*(typeof x==='string'?x.localeCompare(y,'pt-BR'):x-y);
     });
     const sumKnown=field=>rows.some(row=>row[field]!=null)?add(rows.map(row=>row[field]??0)):null;
-    const footer=[null,sumKnown('sales'),sumKnown('previous'),comparableDelta,total>0?1:null,totals?.count,ticket(totals)];
+    const footer=[null,sumKnown('sales'),totals?.count,ticket(totals),0,total>0?1:null];
     return '<div class="dx-compare-scroll"><table><thead><tr>'+columns.map(([title],i)=>
       '<th scope="col" aria-sort="'+(i===column?(direction>0?'ascending':'descending'):'none')+
       '"><button type="button" data-compare-sort="'+i+'">'+title+
@@ -143,7 +151,7 @@ const branchComparison=(()=>{
   }
 
   function create(signal,ui){
-    const {card,metric,metricPair,salesLabels}=ui;
+    const {card,metricPair,actualMetric,paintActualMetric,salesLabels}=ui;
     const node=document.createElement('div');
     node.className='dx-compare';
     const reports=new Map(), couponCache=new Map();
@@ -277,13 +285,13 @@ const branchComparison=(()=>{
             status.textContent=failures?failures+' consultas de vendas falharam. Os totais disponíveis são parciais.':'';
             if(failures)requested='';
             results.innerHTML='<div class="dx-grid dx-compare-metrics">'+
-              '<article class="dx-main" data-compare-projection="day">'+metricPair(labels.day,money(failures?null:daily),'vs. projeção','—')+'</article>'+
-              '<article data-compare-projection="month">'+metricPair(labels.month,money(hasCurrent||!failures?total:null),'vs. projeção','—')+'</article>'+
+              actualMetric(labels.day,money(failures?null:daily),'day',true,'vs. projeção')+
+              actualMetric(labels.month,money(hasCurrent||!failures?total:null),'month',false,'vs. projeção')+
               '<article>'+metricPair('Crescimento em vendas',growth,'Variação',pctChange)+'</article></div>'+
               '<div class="dx-grid dx-compare-overview">'+
-              card('Vendas por filial','<div class="dx-compare-overview-scroll">'+salesBars(rows)+'</div>',6)+
+              card('Vendas por filial',salesBars(rows,ui),6)+
               card('Participação no faturamento','<div class="dx-compare-overview-scroll">'+shareChart(rows,total)+'</div>',3)+
-              card('Variação por filial','<div class="dx-compare-overview-scroll">'+changeChart(rows)+'</div>',3)+'</div>'+
+              card('Variação por filial','<div class="dx-compare-overview-scroll">'+changeChart(rows,ui)+'</div>',3)+'</div>'+
               '<div class="dx-grid dx-compare-grid">'+
               card('Ranking de filiais','<div data-compare-ranking></div>',12)+
               card('Vendas por dia da semana',weeklyChart(rows,ui),6)+
@@ -292,9 +300,8 @@ const branchComparison=(()=>{
             paintProjection=result=>{
               if(!active())return;
               for(const [period,actual] of [['day',daily],['month',total]]){
-                const predicted=result?.[period];
-                results.querySelector('[data-compare-projection="'+period+'"] strong:last-child').textContent=
-                  !failures&&predicted>0?signed.format(actual/predicted-1):'—';
+                const metric=results.querySelector('[data-projection-progress="'+period+'"]');
+                paintActualMetric(metric,failures?null:actual,result?.[period]);
               }
             };
             if(!failures)projections.refresh(reference,chosen.map(branch=>branch.label),id,signature);
@@ -318,7 +325,7 @@ const branchComparison=(()=>{
               rankingNode.innerHTML='<div class="dx-clients-period" role="group" aria-label="Período de clientes atendidos">'+
               ['month','year'].map((value,index)=>'<button type="button" data-compare-client-period="'+value+
                 '" aria-pressed="'+(clientPeriod===value)+'">'+['Mês','Ano'][index]+'</button>').join('')+'</div>'+
-                ranking(rows,total,delta,coupons,rankingSort);
+                ranking(rows,total,coupons,rankingSort);
             }
             async function updateClients(){
               const revision=++clientRevision;
