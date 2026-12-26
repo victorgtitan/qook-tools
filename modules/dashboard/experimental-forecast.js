@@ -476,5 +476,5 @@ const experimentalForecast=(()=>{
     }
     return {refresh,invalidate};
   }
-  return {create,annual};
+  return {create,annual,decode,dateKey,shift,name,exportHistory};
 })();

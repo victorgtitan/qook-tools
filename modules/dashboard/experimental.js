@@ -7,7 +7,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   const valid=n=>n!=null && n!=='' && Number.isFinite(Number(n));
   const money=n=>valid(n)?currency.format(n):'—';
   const escape=v=>String(v??'—').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-  const tabs=['Visão geral','Vendas','Compras e CMC'];
+  const tabs=['Visão geral','Vendas','Compras e CMC','Comparativo de filiais'];
   const empty='<p>Sem dados para a seleção atual.</p>';
   const card=(name,body,width=6)=>`<section style="--span:${width}"><h3>${name}</h3>${body}</section>`;
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
@@ -481,6 +481,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     loading.className='dx-loading';
     loading.setAttribute('role','status');
     loading.textContent='Atualizando dados…';
+    const comparison=branchComparison.create(signal);
     let previousPeriod,previousTab=null;
     function render(){
       frame=0;
@@ -502,7 +503,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         const period={month:chartMonth(s,'long'),year:dashboardDate(s).slice(0,4)};
         const direction=previousTab===null||previousTab===tab?'':tab>previousTab?' next':' prev';
         const body=original?'':payment===null
-          ?`<div class="dx-tab-content${direction}"><div class="dx-grid">${view(s,period,previousPeriod)}</div></div>`
+          ?`<div class="dx-tab-content${direction}">${tab===3?'<div data-branch-comparison></div>':`<div class="dx-grid">${view(s,period,previousPeriod)}</div>`}</div>`
           :paymentDetail(payments(s.ChartFormaPagamento).groups[payment]);
         if(!original&&payment===null){previousTab=tab;previousPeriod=period;}
         panel.innerHTML=`<header><div><small>Qook Dashboard · Experimental</small><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
@@ -536,6 +537,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           host.classList.add('qdx-active');
         }
         panel.hidden=false;
+        const comparisonSlot=panel.querySelector('[data-branch-comparison]');
+        if(comparisonSlot){comparisonSlot.append(comparison.node);comparison.show();}
         const nav=panel.querySelector('nav'), activeTab=nav?.querySelector('[aria-pressed="true"]');
         if(activeTab&&nav.scrollWidth>nav.clientWidth){
           const x=activeTab.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft;

@@ -192,7 +192,7 @@ console.log('Financeiro, parâmetros, agrupadores e tolerância após taxa OK');
 
 // Projeções do Experimental mantêm o ritmo restrito ao próprio turno.
 const forecastSource=read('modules/dashboard/experimental-forecast.js')
-  .replace('return {create,annual};','return {baseline,forecastDay,forecastMonth,liveSeries,hourForecast,futureDates,projectionClock,averagesByDay};');
+  .replace('return {create,annual,decode,dateKey,shift,name,exportHistory};','return {baseline,forecastDay,forecastMonth,liveSeries,hourForecast,futureDates,projectionClock,averagesByDay};');
 const forecast=new Function(forecastSource+'\nreturn experimentalForecast;')();
 const forecastBase=Array(24).fill(0),forecastActual=Array(24).fill(0);
 forecastBase[6]=1000;forecastBase[7]=1000;forecastBase[14]=2000;

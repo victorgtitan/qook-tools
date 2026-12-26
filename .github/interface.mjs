@@ -4,7 +4,7 @@ const read=file=>readFileSync(file,'utf8').trimEnd();
 export const packages=[
   ['interface','Interface','2.1.6',['menu','linhas-por-pagina','grupos-abertos']],
   ['dashboard','Dashboard','0.2.3',['painel']],
-  ['dashboard','Dashboard','0.1.32',['experimental'],'experimental'],
+  ['dashboard','Dashboard','0.1.33',['experimental'],'experimental'],
   ['produtos','Produtos','1.0.0',['copia-produto','precos-multiloja','insumos-produtos']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
@@ -18,7 +18,7 @@ function content(group,name){
   const style=file=>JSON.stringify(get(file));
   if(group==='dashboard' && name==='experimental'){
     const font=read('modules/interface/menu.css').split('.qn{display:none}')[0];
-    return 'const experimentalStyle='+JSON.stringify(font+'\n'+get('experimental.css'))+';\n'+get('experimental-forecast.js')+'\n'+get('experimental.js');
+    return 'const experimentalStyle='+JSON.stringify(font+'\n'+get('experimental.css'))+';\n'+get('experimental-forecast.js')+'\n'+get('experimental-comparison.js')+'\n'+get('experimental.js');
   }
   if(group==='dashboard')return [
     'syncQookTheme();',get('inicio.js'),
