@@ -17,10 +17,24 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     <span class="dx-metric-head">${escape(secondaryTitle)}${controls}</span>
     <strong>${escape(value)}</strong><strong>${escape(secondaryValue)}</strong>
   </span>`;
-  const actualMetric=(title,value,period,main=false)=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">
-    ${metricPair(title,value,'Variação','—')}
+  const actualMetric=(title,value,period,main=false,changeLabel='Variação')=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">
+    ${metricPair(title,value,changeLabel,'—')}
     <div class="dx-projection-progress" hidden><progress max="100" aria-label="Avanço da projeção"></progress><small></small></div>
   </article>`;
+  function paintActualMetric(card,actual,projected){
+    const content=card.querySelector('.dx-projection-progress');
+    const change=card.querySelector('.dx-metric-pair>strong:last-child');
+    const available=Number.isFinite(actual)&&projected>0;
+    content.hidden=!available;
+    if(!available){change.textContent='—';return;}
+    const ratio=actual/projected;
+    const reached=percent.format(ratio);
+    const bar=content.querySelector('progress');
+    bar.value=Math.min(100,Math.max(0,ratio*100));
+    bar.setAttribute('aria-valuetext',reached+' da projeção');
+    content.querySelector('small').textContent=reached;
+    change.textContent=projectionDifference.format(ratio-1);
+  }
   const metric=(name,value,note,main=false)=>`<article${main?' class="dx-main"':''}><div class="dx-metric-head">${name}</div><strong>${escape(value)}</strong>${note?`<small>${escape(note)}</small>`:''}</article>`;
   const series=data=>Object.values(data||{}).filter(s=>s?.Tipo==='bar');
   function chartCeiling(maximum){
@@ -247,6 +261,13 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const ratio=valid(bought)&&valid(sold)&&sold>0?(bought/sold).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2}):'—';
     return {sold,bought,ratio};
   }
+  function valueSwap(primary,secondary,description,tag='span'){
+    return `<${tag} class="dx-channel-swap">
+      <span class="dx-channel-percent" aria-hidden="true">${primary}</span>
+      <span class="dx-channel-amount" aria-hidden="true">${secondary}</span>
+      <span class="dx-channel-label">${escape(description)}</span>
+    </${tag}>`;
+  }
   function channelCard({groups}){
     const delivery=groups.find(group=>group.label==='Pagamento online').total;
     const total=groups.reduce((sum,group)=>sum+group.total,0);
@@ -256,11 +277,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const table='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>', bike='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>';
     const swap=(label,ratio,total,icon,first)=>{
       const pair=value=>first?icon+value:value+icon;
-      return `<strong class="dx-channel-swap">
-        <span class="dx-channel-percent" aria-hidden="true">${pair(available?percent.format(ratio):'—')}</span>
-        <span class="dx-channel-amount" aria-hidden="true">${pair(available?money(total):'—')}</span>
-        <span class="dx-channel-label">${label}${available?' '+percent.format(ratio)+' · '+money(total):''}</span>
-      </strong>`;
+      const ratioText=available?percent.format(ratio):'—';
+      const amountText=available?money(total):'—';
+      return valueSwap(pair(ratioText),pair(amountText),label+' '+ratioText+' · '+amountText,'strong');
     };
     return `<article class="dx-channels"${available?' tabindex="0"':''}><div class="dx-metric-head">Presencial vs Delivery</div>
       <div class="dx-client-metrics">${swap('Presencial',1-share,presencial,table,true)}${swap('Delivery',share,delivery,bike,false)}</div>
@@ -474,22 +493,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         card.title=value==null?status:result.period||'';
       }
       for(const card of panel.querySelectorAll('[data-projection-progress]')){
+        if(card.closest('.dx-compare'))continue;
         const period=card.dataset.projectionProgress;
         const projected=result?.[period];
         const raw=period==='day'?s.VL_VNDHJ:s.VL_VNDMES;
         const actual=raw==null||String(raw).trim()===''?NaN:salesNumber(raw)*100;
-        const content=card.querySelector('.dx-projection-progress');
-        const change=card.querySelector('.dx-metric-pair>strong:last-child');
-        const available=Number.isFinite(actual)&&projected>0;
-        content.hidden=!available;
-        if(!available){change.textContent='—';continue;}
-        const ratio=actual/projected;
-        const reached=percent.format(ratio);
-        const bar=content.querySelector('progress');
-        bar.value=Math.min(100,Math.max(0,ratio*100));
-        bar.setAttribute('aria-valuetext',reached+' da projeção');
-        content.querySelector('small').textContent=reached;
-        change.textContent=projectionDifference.format(ratio-1);
+        paintActualMetric(card,actual,projected);
       }
     };
     const forecast=experimentalForecast.create(signal,paintForecast);
@@ -520,7 +529,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     loading.className='dx-loading';
     loading.setAttribute('role','status');
     loading.textContent='Atualizando dados…';
-    const comparison=branchComparison.create(signal,{chartFrame,chartPoint,card,metric,metricPair,salesLabels});
+    const comparison=branchComparison.create(signal,{chartFrame,chartPoint,card,metricPair,actualMetric,paintActualMetric,salesLabels,valueSwap});
     const compareDraft={names:null,applied:[]};
     const refreshComparison=()=>{
       if(tab===3&&!original&&!panel.hidden&&!s.LoadingChart&&branchLabels!==null){
