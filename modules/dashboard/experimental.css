@@ -147,8 +147,8 @@
 .qdx .dx-channel-swap>:is(.dx-channel-percent,.dx-channel-amount){display:flex;align-items:center;justify-content:flex-start;gap:7px;grid-area:1/1;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .36s ease,filter .36s ease}
 .qdx .dx-channel-percent{transform:translateY(0);opacity:1;filter:blur(0)}
 .qdx .dx-channel-amount{transform:translateY(85%);opacity:0;filter:blur(3px);font-size:.83em}
-.qdx .dx-channels:is(:hover,:focus-within) .dx-channel-percent{transform:translateY(-85%);opacity:0;filter:blur(3px)}
-.qdx .dx-channels:is(:hover,:focus-within) .dx-channel-amount{transform:translateY(0);opacity:1;filter:blur(0)}
+.qdx :is(.dx-channels,.dx-swap-trigger):is(:hover,:focus-within) .dx-channel-percent{transform:translateY(-85%);opacity:0;filter:blur(3px)}
+.qdx :is(.dx-channels,.dx-swap-trigger):is(:hover,:focus-within) .dx-channel-amount{transform:translateY(0);opacity:1;filter:blur(0)}
 @media (prefers-reduced-motion:reduce){.qdx .dx-channel-swap>:is(.dx-channel-percent,.dx-channel-amount){transition:none}}
 
 .qdx .dx-chart-month{font-size:.84em;color:var(--dim);font-weight:650}
@@ -181,15 +181,8 @@
 .qdx .dx-compare h3{margin:0 0 12px}
 .qdx .dx-compare-status{margin:10px 0;color:var(--dim)}
 .qdx .dx-compare-legend,.qdx .dx-compare-key{display:flex;gap:10px;flex-wrap:wrap;color:var(--dim);font-size:12px;margin:0 0 10px}
-.qdx .dx-compare-legend span:before,.qdx .dx-compare-share li span:before,.qdx .dx-compare-key span:before{content:'';display:inline-block;background:var(--branch,var(--accent));width:8px;height:8px;border-radius:50%;margin-right:5px}
+.qdx .dx-compare-legend span:before,.qdx .dx-compare-share li span:before{content:'';display:inline-block;background:var(--branch,var(--accent));width:8px;height:8px;border-radius:50%;margin-right:5px}
 .qdx .dx-compare-key span:last-child:before{background:var(--qook-bright)}
-.qdx .dx-compare-sales{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr) auto;align-items:center;gap:10px;margin:8px 0;font-size:12px}
-.qdx .dx-compare-sales>div{display:grid;gap:3px}
-.qdx .dx-compare-sales>div:last-child{text-align:right}
-.qdx .dx-compare-sales small{color:var(--dim)}
-.qdx .dx-compare-sales span{display:block;min-height:6px;color:var(--dim)}
-.qdx .dx-compare-sales i{display:block;height:6px;border-radius:4px;background:var(--accent)}
-.qdx .dx-compare-sales i.prior{background:var(--qook-bright)}
 .qdx .dx-compare-share{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
 .qdx .dx-compare-donut{display:grid;place-items:center;width:95px;aspect-ratio:1;border-radius:50%}
 .qdx .dx-compare-donut b{display:grid;place-items:center;width:69%;aspect-ratio:1;border-radius:50%;background:white;font-size:13px}
@@ -239,3 +232,20 @@
 .qdx [data-compare-ranking] tfoot{font-weight:750}
 .qdx .dx-bars .dx-compare-group>i{position:static;transform:none;width:auto;max-width:none}
 @container (max-width:820px){.qdx .dx-compare-metrics>article{--span:12}}
+
+.qdx .dx-compare-overview>section{min-width:0}
+.qdx .dx-compare-overview-scroll{height:258px}
+.qdx .dx-compare-overview-scroll .dx-compare-share{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;justify-content:center;min-height:100%;gap:14px}
+.qdx .dx-compare-share li>span{min-width:0;overflow-wrap:anywhere}
+.qdx .dx-compare-share li>b{white-space:nowrap}
+.qdx .dx-comparison-branches{min-width:calc(80px + var(--slots)*118px);margin:16px 0 69px}
+.qdx .dx-compare-tower-caption{display:grid;justify-items:center;gap:3px;position:absolute;top:100%;padding:5px 3px 0;width:100%;min-width:0;font-size:11px;text-align:center}
+.qdx .dx-compare-tower-caption>b{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qdx .dx-compare-tower-caption>strong{margin:0;line-height:1.2;font-size:12px;white-space:nowrap}
+.qdx .dx-compare-tower-caption .dx-channel-swap{justify-items:center;color:var(--dim)}
+.qdx .dx-compare-changes{display:grid;gap:12px;list-style:none;margin:0;padding:0}
+.qdx .dx-compare-change{grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;margin:0}
+.qdx .dx-compare-change>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qdx .dx-compare-change>.dx-channel-swap{justify-items:end;font-weight:650}
+.qdx .dx-compare-change-track{grid-column:1/-1;border-radius:5px;background:var(--edge);height:6px}
+@container(max-width:540px){.qdx .dx-compare-overview-scroll .dx-compare-share{grid-template-columns:1fr;justify-items:center;align-content:center}}
