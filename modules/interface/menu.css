@@ -149,3 +149,14 @@ body,
 body :is(button,input,select,textarea,option,label,a,p,h1,h2,h3,h4,h5,h6,th,td,legend,summary,.md-input,.md-btn,.uk-button,.selectize-input,.selectize-dropdown,.uk-modal-title,.md-list-heading):not(:is([class*="icon-"],[class*="-icon"],[class*="material-icons"],[class*="material-symbols"],[class*="glyphicon"],.fa,.fas,.far,.fab,.fal,.fad,[class^="fa-"],[class*=" fa-"],[data-icon],svg *,pre *,code *,kbd *,samp *)){
   font-family:"DM Sans",sans-serif !important;
 }
+
+/* Pesos de leitura para telas operacionais da Cloudfy. */
+#page_content :is(input:not([type="button"],[type="submit"],[type="reset"]),select,textarea):not(.qdx *,.qook-dash *){
+  font-weight:400;
+}
+#page_content :is(tbody td,tbody th):not(.qdx *,.qook-dash *){
+  font-weight:380;
+}
+#page_content :is(thead th,thead td,label,legend):not(.qdx *,.qook-dash *){
+  font-weight:500;
+}
