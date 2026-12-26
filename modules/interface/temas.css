@@ -10,12 +10,10 @@
 .qook-theme-options label>span{display:grid;gap:4px;justify-items:center;padding:5px 2px;border:1px solid var(--qook-ui-border,#dce3eb);border-radius:7px;color:var(--qook-ui-text,#172338)}
 .qook-theme-options label>span>i{width:33px;height:18px;box-sizing:border-box;background:var(--sample-surface);border:4px solid var(--sample-canvas);border-radius:4px;box-shadow:0 0 0 1px #79859855}
 .qook-theme-options input:checked+span{border-color:var(--qook-ui-link,#1768b7);background:var(--qook-ui-hover,#e9f1fa)}
-.qook-theme-options input:focus-visible+span,.qook-theme-colors button:focus-visible,.qook-theme-custom input:focus-visible{outline:2px solid var(--qook-ui-link,#1768b7);outline-offset:2px}
+.qook-theme-options input:focus-visible+span,.qook-theme-colors button:focus-visible{outline:2px solid var(--qook-ui-link,#1768b7);outline-offset:2px}
 .qook-theme-colors{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .qook-theme-colors button{width:20px;height:20px;box-sizing:border-box;border:0;border-radius:50%;background:var(--swatch);cursor:pointer}
 .qook-theme-colors button[aria-pressed=true]{outline:2px solid var(--qook-ui-text,#172338);outline-offset:2px}
-.qook-theme-custom{display:inline-flex;gap:5px;align-items:center;font-size:11px;color:inherit}
-.qook-theme-custom input{width:23px;height:22px;padding:0;border:0;background:transparent;cursor:pointer}
 .qook-theme-panel fieldset:disabled{opacity:.55}
 
 /* Superfícies da retaguarda e do Qook */
@@ -46,3 +44,98 @@ html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx :is(b
 html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx button[aria-pressed=true]{background-color:var(--qook-ui-hover);color:var(--qook-ui-link)}
 html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx :is(.dx-main,.dx-ai){background-color:var(--qook-appearance-accent);color:var(--qook-appearance-on-accent)}
 html:is([data-qook-appearance="dark"],[data-qook-appearance="black"]) .qdx .dx-main :is(strong,.dx-metric-head,small){color:var(--qook-appearance-on-accent)}
+
+/* Navegação e superfícies utilitárias */
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main .qn,.qn .qn-side){
+  color:var(--qook-ui-text);border-color:var(--qook-ui-border)
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main .qn,.qn .qn-side) :is(label,.qn-head,.qn-list,.qn-section){
+  border-color:var(--qook-ui-border)
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#sidebar_main .qn,.qn .qn-side) label{
+  background:var(--qook-ui-raised);color:var(--qook-ui-muted);border-radius:8px
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn :is(input,button,.qn-go){color:inherit}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn input::placeholder{color:var(--qook-ui-muted);opacity:1}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn :is(.qn-go svg,label svg){color:var(--qook-ui-muted)!important}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn .qn-row:hover{background:var(--qook-ui-hover);color:var(--qook-ui-text)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn :is(.qn-row:has([aria-expanded=true]),.qn-row:has([aria-current]),.qn-enter-target,.qn-row:has(.qn-go:focus-visible)){
+  background:color-mix(in srgb,var(--qook-appearance-accent) 18%,var(--qook-ui-surface));
+  color:var(--qook-ui-text);box-shadow:inset 3px 0 var(--qook-ui-link)
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn .qn-side :is(.qn-subgroup){
+  background:var(--qook-ui-raised);color:var(--qook-ui-text);border-color:var(--qook-ui-border);border-radius:8px
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #top_bar :is(.breadcrumbs,.uk-breadcrumb,ul){
+  background:transparent!important;color:var(--qook-ui-text)
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) #top_bar :is(.breadcrumbs,.uk-breadcrumb) a{color:var(--qook-ui-link)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(button.md-btn,.uk-button,.selectize-input,.md-input,.uk-dropdown,.uk-modal-dialog){border-radius:8px}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.md-card,.uk-panel-box){border-radius:12px}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.md-card-toolbar,.md-card-head,.uk-panel-title.uk-panel-header,.uk-panel-box>.uk-panel-title:first-child){
+  border-radius:12px 12px 0 0
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.md-card-toolbar,.md-card-head):is([class*="md-bg-"],[class*="uk-background-"]){
+  color:var(--qook-appearance-on-accent)!important;background:var(--qook-appearance-accent)!important
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.md-card-toolbar,.md-card-head):is([class*="md-bg-"],[class*="uk-background-"]) :is(h1,h2,h3,h4,i,.md-card-toolbar-heading-text,.material-icons){
+  color:var(--qook-appearance-on-accent)!important
+}
+
+/* Campo de referência e calendários nativos, inclusive os portais fora do dashboard. */
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qdx [data-slot="date"] :is(.md-card,.md-card-content){
+  background:var(--qook-ui-surface)!important;border-radius:9px
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qdx [data-slot="date"] input{
+  background:var(--qook-ui-raised);color:var(--qook-ui-text);
+  border-color:var(--qook-ui-border);caret-color:var(--qook-ui-link);border-radius:6px 6px 0 0
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qdx [data-slot="date"] :is(i,.material-icons,label){color:var(--qook-ui-muted)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.uk-datepicker,.picker__box,.datepicker-dropdown,.mdp-container,.k-calendar){
+  background:var(--qook-ui-surface)!important;color:var(--qook-ui-text)!important;border:1px solid var(--qook-ui-border);
+  border-radius:10px;box-shadow:0 8px 25px #0003
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.uk-datepicker,.picker__box,.datepicker-dropdown,.mdp-container,.k-calendar) :is(table,thead,tbody,tr,th,td,button,a,select,span){
+  background-color:transparent;color:var(--qook-ui-text)
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.uk-datepicker-nav,.picker__header,.picker__date-display,.mdp-header,.k-calendar .k-header){
+  background:var(--qook-appearance-accent)!important;color:var(--qook-appearance-on-accent)!important;
+  border-radius:9px 9px 0 0
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.uk-datepicker-nav,.picker__header,.picker__date-display,.mdp-header,.k-calendar .k-header) :is(a,button,span,i,select,.material-icons){
+  color:var(--qook-appearance-on-accent)!important
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.uk-datepicker,.picker__box,.datepicker-dropdown,.mdp-container,.k-calendar) :is(.uk-datepicker-table a,.picker__day,.day,.mdp-day,.k-link):hover{
+  background:var(--qook-ui-hover);color:var(--qook-ui-text);border-radius:6px
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.uk-datepicker,.picker__box,.datepicker-dropdown,.mdp-container,.k-calendar) :is(.uk-active,.picker__day--selected,.picker__day--highlighted,.active.day,.mdp-day.selected,.k-state-selected,.k-selected){
+  background:var(--qook-appearance-accent)!important;color:var(--qook-appearance-on-accent)!important;border-radius:6px
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.uk-datepicker,.picker__box,.datepicker-dropdown,.mdp-container,.k-calendar) :is(.uk-disabled,.picker__day--outfocus,.picker__day--disabled,.old,.new,.k-other-month,.k-state-disabled){
+  color:var(--qook-ui-muted)!important
+}
+
+/* O carregamento nativo usa a mesma superfície da página. */
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(#main_view,#page_content,#page_content_inner,.page_loading,#page_loading,.page-loading,.view-loading,.dx-native-loading,.k-loading-mask,.k-loading-color,.blockUI.blockOverlay,.block-ui-overlay){
+  background-color:var(--qook-ui-canvas)!important;color:var(--qook-ui-text)
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.page_loading,#page_loading,.page-loading,.view-loading,.dx-native-loading,.k-loading-mask,.block-ui-overlay) :is(i,span,svg){
+  color:var(--qook-ui-link)
+}
+
+html[data-qook-appearance]:not([data-qook-appearance="original"]) .qn .qn-subgroup :is(h5,h6){color:var(--qook-ui-muted)}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.md-card-toolbar,.md-card-head):not([class*="md-bg-"],[class*="uk-background-"]){
+  background-color:var(--qook-ui-raised);border-color:var(--qook-ui-border)
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.mddtp-picker,.md-calendar,.md-calendar-scroll-container,.md-datepicker-calendar-pane,#ui-datepicker-div){
+  background:var(--qook-ui-surface)!important;color:var(--qook-ui-text);border-color:var(--qook-ui-border);border-radius:10px
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.mddtp-picker__header,.md-calendar-day-header,#ui-datepicker-div .ui-datepicker-header){
+  background:var(--qook-appearance-accent)!important;color:var(--qook-appearance-on-accent)!important;border-radius:9px 9px 0 0
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.mddtp-picker,.md-calendar,#ui-datepicker-div) :is(button,a,.md-calendar-date-selection-indicator){
+  color:var(--qook-ui-text)
+}
+html[data-qook-appearance]:not([data-qook-appearance="original"]) :is(.mddtp-picker .mddtp-picker__cell--selected,.md-calendar-selected-date .md-calendar-date-selection-indicator,#ui-datepicker-div .ui-state-active){
+  background:var(--qook-appearance-accent)!important;color:var(--qook-appearance-on-accent)!important
+}
