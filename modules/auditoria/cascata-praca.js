@@ -41,7 +41,8 @@
     return [...nodes.values()].sort((a, b) => a.path.localeCompare(b.path, 'pt-BR', { numeric: true }));
   }
 
-  function cascadeDraft(node) {
+  function cascadeDraft(node, color) {
+    if (!colorNames[Number(color) - 1]) throw new Error('Selecione a cor dos cartões.');
     let groups = 0;
     let products = 0;
     function validName(name) {
@@ -54,14 +55,14 @@
       groups++;
       const group = {
         CC039_IT_TIPO: 1, CC039_NR_CODSUP: parent ? 1 : null,
-        CC039_VC_GRUPO: validName(source.name), Produtos: [], Pai: parent, Novo: false
+        CC039_IT_COR: color, CC039_VC_GRUPO: validName(source.name), Produtos: [], Pai: parent, Novo: false
       };
       group.Produtos = source.children.map(child => folder(child, group));
       for (const product of source.products) {
         products++;
         group.Produtos.push({
           CC039_IT_TIPO: 2, CC039_NR_COD: product.id, CC039_NR_CODSUP: 1,
-          CC039_VC_GRUPO: validName(product.name), CC045_VC_CODREF: product.ref,
+          CC039_IT_COR: color, CC039_VC_GRUPO: validName(product.name), CC045_VC_CODREF: product.ref,
           CC040_VL_VVISTA: product.price, Produtos: [], Pai: group, Novo: false
         });
       }
@@ -75,9 +76,14 @@
     const root = element('div', null, 'qook-group-tools qook-cascade-tools');
     const toggle = action('Em cascata');
     const panel = element('div', null, 'qook-group-panel');
+    const colors = typeof scope.getCardStyle === 'function' ? createColors(context, scope, null) : null;
     const select = element('select');
     select.setAttribute('aria-label', 'Grupo do cadastro de produtos');
     const selectPlaceholder = () => select.replaceChildren(new Option('Selecione um grupo de produtos', ''));
+    const color = element('select');
+    color.setAttribute('aria-label', 'Cor inicial dos cartões');
+    color.add(new Option('Selecione a cor inicial', ''));
+    colorNames.forEach((name, index) => color.add(new Option(name, String(index + 1))));
     const create = action('Criar grupo na praça', true);
     const status = element('span');
     status.setAttribute('role', 'status');
@@ -87,8 +93,14 @@
     toggle.setAttribute('aria-expanded', 'false');
     selectPlaceholder();
     select.disabled = create.disabled = true;
-    panel.append(select, create, status);
+    panel.append(select, color, create, status);
     root.append(panel);
+    if (colors) root.append(colors.feedback, colors.panel);
+    colors?.toggle.addEventListener('click', () => {
+      panel.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      colors.setOpen(colors.panel.hidden);
+    });
 
     let nodes = [];
     let draft;
@@ -102,6 +114,7 @@
 
     toggle.addEventListener('click', async () => {
       panel.hidden = !panel.hidden;
+      colors?.setOpen(false);
       toggle.setAttribute('aria-expanded', String(!panel.hidden));
       if (panel.hidden || loading || nodes.length) return;
       loading = true;
@@ -123,25 +136,30 @@
       }
     });
 
-    select.addEventListener('change', () => {
+    function preview() {
       draft = null;
       create.disabled = true;
       status.textContent = '';
       const node = nodes.find(entry => entry.id === select.value);
       if (!node) return;
       try {
-        draft = cascadeDraft(node);
-        status.textContent = (draft.groups - 1) + ' subgrupo(s) · ' + draft.products + ' produto(s) ativos de venda ou uso misto.';
-        create.disabled = false;
+        const candidate = cascadeDraft(node, color.value || '1');
+        status.textContent = (candidate.groups - 1) + ' subgrupo(s) · ' + candidate.products + ' produto(s) ativos de venda ou uso misto.';
+        if (color.value) {
+          draft = candidate;
+          create.disabled = false;
+        }
       } catch (error) {
         status.textContent = error.message;
       }
-    });
+    }
+    select.addEventListener('change', preview);
+    color.addEventListener('change', preview);
 
     create.addEventListener('click', async () => {
       if (!draft || create.disabled) return;
       const pending = draft;
-      create.disabled = select.disabled = true;
+      create.disabled = select.disabled = color.disabled = true;
       try {
         await angularUpdate(scope, () => {
           if (!stillOpen()) throw new Error('A praça mudou. Abra a ferramenta novamente.');
@@ -159,7 +177,7 @@
       } catch (error) {
         status.textContent = error.message;
       } finally {
-        select.disabled = false;
+        select.disabled = color.disabled = false;
         create.disabled = !draft;
       }
     });
@@ -171,6 +189,7 @@
     );
     if (nativeSort) nativeSort.after(toggle);
     else root.prepend(toggle);
+    if (colors) toggle.after(colors.toggle);
     while (nativeSort && nativeSort.parentElement !== container) nativeSort = nativeSort.parentElement;
     if (nativeSort) nativeSort.after(root);
     else grid.before(root);
@@ -178,7 +197,130 @@
       root,
       remove() {
         toggle.remove();
+        colors?.toggle.remove();
         root.remove();
       }
     };
+  }
+
+  function placeColorTargets(items, targets = { folders: [], products: [] }) {
+    for (const item of items) {
+      const type = String(item.CC039_IT_TIPO);
+      if (type === '1') {
+        targets.folders.push(item);
+        placeColorTargets(item.Produtos || [], targets);
+      } else if (type === '2') {
+        targets.products.push(item);
+      }
+    }
+    return targets;
+  }
+
+  function paintPlaceCards(items, sequence) {
+    items.forEach((item, index) => {
+      item.CC039_IT_COR = sequence[Math.floor(index / 2) % sequence.length];
+    });
+  }
+
+  function createColors(context, scope, group) {
+    const picked = [];
+    const toggle = action('Cores em lote');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', 'qook-cores-praca-v2');
+
+    const feedback = element('p', null, 'uk-margin-small-top');
+    feedback.setAttribute('role', 'status');
+    feedback.hidden = true;
+    const panel = element('div', null, 'uk-margin-small-top');
+    panel.id = 'qook-cores-praca-v2';
+    panel.hidden = true;
+    const instruction = element('p', 'Clique nas cores na ordem que quiser. A sequência se repete a cada dois cartões, separadamente para grupos e produtos.');
+    const selection = element('select');
+    selection.setAttribute('aria-label', 'Aplicar cores em');
+    selection.add(new Option('Grupos, subgrupos e produtos', 'all'));
+    selection.add(new Option('Grupos e subgrupos', 'folders'));
+    selection.add(new Option('Produtos', 'products'));
+    selection.value = group ? 'all' : 'folders';
+    const targets = () => {
+      const found = placeColorTargets(group ? [group] : scope.GruposMain);
+      if (selection.value === 'products') found.folders.length = 0;
+      if (selection.value === 'folders') found.products.length = 0;
+      return found;
+    };
+    selection.addEventListener('change', update);
+    const palette = element('div');
+    palette.style.cssText = 'display:flex; flex-wrap:wrap; gap:4px;';
+    const summary = element('p');
+    summary.setAttribute('aria-live', 'polite');
+    const apply = element('button', 'Aplicar cores', 'md-btn md-btn-primary');
+    apply.type = 'button';
+    apply.disabled = true;
+
+    const cards = colorNames.map((name, index) => {
+      const id = String(index + 1);
+      const button = element('button', null, 'cfy-praca-card');
+      button.type = 'button';
+      button.style.cssText = 'width:100px; height:100px; border:0;';
+      button.setAttribute('aria-label', name);
+      const style = scope.getCardStyle({ CC039_IT_COR: id });
+      button.style.background = style.background;
+      button.style.boxShadow = style['box-shadow'];
+      const body = element('span', null, 'cfy-praca-card__body');
+      body.append(element('span', name, 'cfy-praca-card__name'));
+      const order = element('span', null, 'cfy-praca-card__price');
+      order.setAttribute('aria-hidden', 'true');
+      button.append(body, order);
+      palette.append(button);
+      button.addEventListener('click', () => {
+        const index = picked.indexOf(id);
+        if (index === -1) picked.push(id);
+        else picked.splice(index, 1);
+        update();
+      });
+      return { id, button, order };
+    });
+
+    function update() {
+      for (const { id, button, order } of cards) {
+        const position = picked.indexOf(id) + 1;
+        button.setAttribute('aria-pressed', String(position > 0));
+        button.style.border = position ? '3px solid currentColor' : '0';
+        order.hidden = position === 0;
+        order.textContent = position ? String(position) : '';
+      }
+      const { folders, products } = targets();
+      apply.disabled = picked.length === 0 || folders.length + products.length === 0;
+      summary.textContent = picked.length
+        ? 'Sequência — ' + picked.map(id => colorNames[Number(id) - 1]).join(' → ')
+        : 'Selecione as cores para montar a sequência.';
+    }
+
+    function setOpen(open) {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) update();
+    }
+
+    apply.addEventListener('click', () => {
+      if (apply.disabled) return;
+      const sequence = picked.slice();
+      apply.disabled = true;
+      scope.$evalAsync(() => {
+        const active = current();
+        const editor = placeEditor(active);
+        if (!same(context, active) || !panel.isConnected || editor?.scope !== scope ||
+            (editor.group || null) !== (group || null)) return;
+        const { folders, products } = targets();
+        paintPlaceCards(folders, sequence);
+        paintPlaceCards(products, sequence);
+        feedback.hidden = false;
+        feedback.textContent = folders.length + ' grupo(s) e subgrupo(s) · ' + products.length +
+          ' produto(s). Clique em Salvar na Cloudfy para gravar as cores.';
+        setOpen(false);
+        toggle.focus();
+      });
+    });
+
+    panel.append(instruction, selection, palette, summary, apply);
+    return { toggle, feedback, panel, setOpen };
   }

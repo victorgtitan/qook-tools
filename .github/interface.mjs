@@ -10,8 +10,8 @@ export const packages=[
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
   ['financeiro','Financeiro','1.3.3',['conciliador-bancario','fechamento']],
   ['fiscal','Fiscal','1.0.0',['nfce-pendentes']],
-  ['auditoria','Auditoria','1.1.0',['auditoria-praca','pesquisa-cupons']],
-  ['auditoria','Auditoria','1.1.0',['auditoria-praca-estavel'],'scripts']
+  ['auditoria','Auditoria','1.1.1',['auditoria-praca','pesquisa-cupons']],
+  ['auditoria','Auditoria','1.1.1',['auditoria-praca-estavel'],'scripts']
 ];
 function content(group,name){
   const get=file=>read('modules/'+group+'/'+file);
