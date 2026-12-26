@@ -87,7 +87,7 @@
         SearchField: [{ Field: 'CC040_VC_PROD', Value: '', Operacao: 1 }],
         OrderBy: [{ Field: 'CC040_NR_PROD', Direction: 1 }],
         OffSet: offset,
-        Limit: 50,
+        Limit: 500,
         GerarCount: offset === 0
       });
       if (offset === 0) total = page.count;

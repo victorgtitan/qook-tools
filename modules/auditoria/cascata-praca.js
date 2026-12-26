@@ -41,6 +41,45 @@
     return [...nodes.values()].sort((a, b) => a.path.localeCompare(b.path, 'pt-BR', { numeric: true }));
   }
 
+  async function cascadeProducts(context, root, isCurrent, progress) {
+    const branch = [];
+    function copy(node) {
+      const entry = { ...node, products: [] };
+      branch.push(entry);
+      entry.children = node.children.map(copy);
+      return entry;
+    }
+    const selected = copy(root);
+    let next = 0;
+    let completed = 0;
+    let needsCatalog = false;
+    async function worker() {
+      while (isCurrent() && !needsCatalog && next < branch.length) {
+        const node = branch[next++];
+        const { rows, count } = await query(context, 'QueryApi', {
+          Query: 'site/H02SF0101R/QueryGetProdGrp',
+          QueryParameter: { ENT_NR_GRP: node.id }
+        }, true);
+        if (!isCurrent()) return;
+        // A consulta da praça nem sempre informa situação e tipo. Nessa
+        // resposta, use o catálogo para preservar a elegibilidade dos itens.
+        if (count > rows.length || rows.some(row =>
+          !code(row.CC040_NR_PROD) || !['1', '2'].includes(String(row.CC040_IT_SITUAC)) ||
+          !['10', '20', '30'].includes(String(row.CC040_IT_PROD)) ||
+          (code(row.CC040_NR_CODGRP) && code(row.CC040_NR_CODGRP) !== node.id) ||
+          !String(row.CC040_VC_PROD ?? '').trim()
+        )) {
+          needsCatalog = true;
+          return;
+        }
+        node.products = activeProducts(rows);
+        progress(++completed, branch.length);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(branch.length, 4) }, worker));
+    return needsCatalog ? null : selected;
+  }
+
   function cascadeDraft(node, color) {
     if (!colorNames[Number(color) - 1]) throw new Error('Selecione a cor dos cartões.');
     let groups = 0;
@@ -103,6 +142,9 @@
     });
 
     let nodes = [];
+    let groupRows = [];
+    let selectionRevision = 0;
+    let loadedBranch;
     let draft;
     let loading = false;
     function stillOpen() {
@@ -118,14 +160,14 @@
       toggle.setAttribute('aria-expanded', String(!panel.hidden));
       if (panel.hidden || loading || nodes.length) return;
       loading = true;
-      status.textContent = 'Consultando grupos e produtos…';
+      status.textContent = 'Consultando grupos…';
       try {
-        const [{ rows }, products] = await Promise.all([
-          query(context, 'QueryApi', { Query: 'site/H02SF0101R/QuerySearchGrupoProd', QueryParameter: {} }),
-          loadProducts(message => { if (stillOpen()) status.textContent = message; }, true)
-        ]);
+        const { rows } = await query(context, 'QueryApi', {
+          Query: 'site/H02SF0101R/QuerySearchGrupoProd', QueryParameter: {}
+        });
         if (!stillOpen()) return;
-        nodes = cascadeCatalog(rows, products);
+        groupRows = rows;
+        nodes = cascadeCatalog(rows, []);
         for (const node of nodes) select.add(new Option(node.path, node.id));
         select.disabled = !nodes.length;
         status.textContent = nodes.length ? '' : 'Nenhum grupo encontrado no cadastro.';
@@ -139,11 +181,9 @@
     function preview() {
       draft = null;
       create.disabled = true;
-      status.textContent = '';
-      const node = nodes.find(entry => entry.id === select.value);
-      if (!node) return;
+      if (!loadedBranch) return;
       try {
-        const candidate = cascadeDraft(node, color.value || '1');
+        const candidate = cascadeDraft(loadedBranch, color.value || '1');
         status.textContent = (candidate.groups - 1) + ' subgrupo(s) · ' + candidate.products + ' produto(s) ativos de venda ou uso misto.';
         if (color.value) {
           draft = candidate;
@@ -153,7 +193,35 @@
         status.textContent = error.message;
       }
     }
-    select.addEventListener('change', preview);
+    select.addEventListener('change', async () => {
+      const revision = ++selectionRevision;
+      const isCurrent = () => revision === selectionRevision && stillOpen();
+      const node = nodes.find(entry => entry.id === select.value);
+      loadedBranch = draft = null;
+      create.disabled = true;
+      status.textContent = '';
+      if (!node) return;
+      status.textContent = 'Consultando produtos de ' + node.name + '…';
+      try {
+        let branch = await cascadeProducts(context, node, isCurrent, (done, total) => {
+          status.textContent = 'Consultando produtos · ' + done + ' de ' + total + ' grupos';
+        });
+        if (!isCurrent()) return;
+        if (!branch) {
+          const report = message => { if (isCurrent()) status.textContent = message; };
+          report('Conferindo situação e tipo dos produtos no catálogo…');
+          const products = await loadProducts(report);
+          if (!isCurrent()) return;
+          branch = cascadeCatalog(groupRows, products).find(entry => entry.id === node.id);
+        }
+        loadedBranch = branch;
+        preview();
+      } catch (error) {
+        if (!isCurrent()) return;
+        select.value = '';
+        status.textContent = error.message;
+      }
+    });
     color.addEventListener('change', preview);
 
     create.addEventListener('click', async () => {
@@ -169,7 +237,7 @@
           }
           scope.GruposMain.push(pending.root);
         });
-        draft = null;
+        loadedBranch = draft = null;
         select.value = '';
         status.textContent = 'Grupo criado com ' + (pending.groups - 1) + ' subgrupo(s) e ' +
           pending.products + ' produto(s). Clique em Salvar na Cloudfy.';
