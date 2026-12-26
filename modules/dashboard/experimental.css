@@ -236,3 +236,6 @@
 .qdx .dx-compare-grid>.kpi{grid-column:span 4}
 @media(max-width:860px){.qdx .dx-compare-grid>.kpi{grid-column:1/-1}}
 .qdx .dx-comparison-hour .dx-chart-current{font-weight:700}
+
+.qdx .dx-comparison-week .dx-bars>.dx-compare-week{display:grid}
+.qdx .dx-comparison-hour .dx-bars>.dx-compare-hour{display:block}
