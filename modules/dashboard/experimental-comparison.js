@@ -109,7 +109,7 @@ const branchComparison=(()=>{
       const y=value=>100-Math.max(0,value/scale)*100;
       const lines=curves.map(row=>{
         const path=row.values.map((value,i)=>value==null?'':(i&&row.values[i-1]!=null?'L':'M')+(i+.5)+','+y(value)).join(' ');
-        return '<path style="stroke:'+row.color+';fill:none" vector-effect="non-scaling-stroke" stroke-width="2" d="'+path+'"/>';
+        return '<path style="stroke:'+row.color+'!important;fill:none" vector-effect="non-scaling-stroke" stroke-width="2" d="'+path+'"/>';
       }).join('');
       const points=Array.from({length:24},(_,i)=>chartPoint(hourLabel(i),curves.map(row=>[row.label,row.values[i]]))).join('');
       return points+'<svg class="dx-annual-line" viewBox="0 0 24 100" preserveAspectRatio="none" aria-hidden="true">'+lines+'</svg>';
