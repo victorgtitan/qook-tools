@@ -549,8 +549,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           ?`<div class="dx-tab-content${direction}">${tab===3?'<div data-branch-comparison></div>':`<div class="dx-grid">${view(s,period,previousPeriod)}</div>`}</div>`
           :paymentDetail(payments(s.ChartFormaPagamento).groups[payment]);
         if(!original&&payment===null){previousTab=tab;previousPeriod=period;}
-        panel.innerHTML=`<header><div><small>Qook Dashboard · Experimental</small><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
-          <div class="dx-controls">${original?'':(tab===3?'<div data-compare-start></div>':'')+'<div data-slot="date"></div><div data-slot="ai"></div>'}
+        panel.innerHTML=`<header><div><button type="button" class="dx-dashboard-audit-link" data-dashboard-audit title="Abrir auditor">QOOK DASHBOARD</button><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
+          <div class="dx-controls">${original?'':'<div data-slot="date"></div><div data-slot="ai"></div>'}
           <button data-toggle>${original?'Voltar ao Experimental':'Visão Cloudfy'}</button></div></header>`+
           (original?'':`<div class="dx-branches" role="group" aria-label="Filiais"></div><div data-slot="branches"></div><nav>${tabs.map((t,i)=>`<button data-tab="${i}" aria-pressed="${tab===i&&payment===null}">${t}</button>`).join('')}</nav>${body}`);
         if(!original){
@@ -584,7 +584,6 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         const comparisonSlot=panel.querySelector('[data-branch-comparison]');
         if(comparisonSlot){
           comparisonSlot.append(comparison.node);
-          panel.querySelector('[data-compare-start]').append(comparison.start);
           refreshComparison();
         }
         const nav=panel.querySelector('nav'), activeTab=nav?.querySelector('[aria-pressed="true"]');
@@ -653,6 +652,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     });
     panel.onclick=e=>{
       const button=e.target.closest('button');
+      if(button?.hasAttribute('data-dashboard-audit')){comparison.openAudit();return;}
       if(!button||button.closest('[data-slot]')||panel.hasAttribute('aria-busy')&&!button.hasAttribute('data-toggle'))return;
       const {dataset}=button;
       if('toggle' in dataset){original=!original;if(original)forecast.invalidate();syncNativeLoading();focusSelector='[data-toggle]';}
@@ -692,7 +692,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       schedule();
     });
     schedule();
-    return ()=>{hideChartTip();window.removeEventListener('scroll',hideChartTip,true);window.removeEventListener('resize',hideChartTip);
+    return ()=>{comparison.closeAudit();hideChartTip();window.removeEventListener('scroll',hideChartTip,true);window.removeEventListener('resize',hideChartTip);
       unwatch();forecast.invalidate();cancelAnimationFrame(frame);restore();controls.forEach(({marker})=>marker.remove());panel.remove();welcome?.classList.remove('dx-hide');host.classList.remove('qdx-active');};
   }
   let nativeRoot,nativeObserver;
