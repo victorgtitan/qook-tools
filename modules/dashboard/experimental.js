@@ -96,6 +96,17 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         annual:yearly?.[i]??null};
     });
   }
+  let dailyGrouping='month';
+  function weekdayTotals(points,reference){
+    const first=new Date(reference.slice(0,7)+'-01T12:00:00Z').getUTCDay();
+    const totals=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(label=>({label,actual:null}));
+    points.forEach((point,index)=>{
+      const group=totals[(first+6+index)%7];
+      if(point.actual!=null)group.actual=(group.actual??0)+point.actual;
+      if(point.highlight)group.highlight=true;
+    });
+    return totals;
+  }
   function chartMonth(s,format){
     return new Intl.DateTimeFormat('pt-BR',{month:format,timeZone:'UTC'})
       .format(new Date(dashboardDate(s)+'T12:00:00Z'));
@@ -140,7 +151,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         const actualHeight=100*Math.abs(actual??0)/scale, forecastHeight=100*(forecast??0)/scale;
         const bars=`<i class="dx-realized${actual<0?' negative':mode==='hour'&&high?.label===label?' peak':''}" style="height:${actualHeight}%"></i>
           ${forecastHeight>0?`<i class="dx-forecast-bar" style="bottom:${actualHeight}%;height:${forecastHeight}%"></i>`:''}`;
-        return chartPoint(label,[['Realizado',actual],['Previsto',forecast],[averageLabel,annual]],bars,mode==='day'?month:'',highlight);
+        return chartPoint(label,mode==='weekday'?[['Total realizado',actual]]:[['Realizado',actual],['Previsto',forecast],[averageLabel,annual]],bars,mode==='day'?month:'',highlight);
       }).join('')}${hasAnnual?`<svg class="dx-annual-line" viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" vector-effect="non-scaling-stroke"/></svg>`:''}
       `;
     });
@@ -275,14 +286,13 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const available=total>0&&delivery>=0&&presencial>=0;
     const share=available?delivery/total:0;
     const table='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>', bike='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>';
-    const swap=(label,ratio,total,icon,first)=>{
-      const pair=value=>first?icon+value:value+icon;
+    const swap=(label,ratio,total,icon)=>{
       const ratioText=available?percent.format(ratio):'—';
       const amountText=available?money(total):'—';
-      return valueSwap(pair(ratioText),pair(amountText),label+' '+ratioText+' · '+amountText,'strong');
+      return `<div class="dx-channel-value"><span class="dx-channel-name">${icon}${label}</span>${valueSwap(ratioText,amountText,label+' '+ratioText+' · '+amountText,'strong')}</div>`
     };
     return `<article class="dx-channels"${available?' tabindex="0"':''}><div class="dx-metric-head">Presencial vs Delivery</div>
-      <div class="dx-client-metrics">${swap('Presencial',1-share,presencial,table,true)}${swap('Delivery',share,delivery,bike,false)}</div>
+      <div class="dx-client-metrics">${swap('Presencial',1-share,presencial,table)}${swap('Delivery',share,delivery,bike)}</div>
       ${available?`<div class="dx-channel-bar" aria-hidden="true"><i style="width:${share*100}%"></i></div>`:''}
     </article>`;
   }
@@ -293,7 +303,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   function view(s,period,previous){
     const hours=(width=8)=>card('Vendas por hora '+animatedPeriod(period.year,previous?.year),'<div data-sales-chart="hour"></div>',width);
-    const daily=()=>card('Vendas por dia '+animatedPeriod(period.month,previous?.month),'<div data-sales-chart="day"></div>',8);
+    const daily=()=>card('Vendas por dia '+animatedPeriod(period.month,previous?.month),'<div class="dx-day-switch" role="group" aria-label="Agrupar vendas por"><button type="button" data-day-group="month">Dia do mês</button><button type="button" data-day-group="weekday">Dia da semana</button></div><div data-sales-chart="day"></div>',8);
     const {day:dayLabel,month:monthLabel}=salesLabels(dashboardDate(s));
     const paymentGroups=payments(s.ChartFormaPagamento);
     const cmc=purchaseRatio(s.ChartCompras);
@@ -477,7 +487,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       for(const chart of panel.querySelectorAll('[data-sales-chart]')){
         const mode=chart.dataset.salesChart;
         const projection=dashboardDate(s)===today?forecastValue:null;
-        chart.innerHTML=graph(chartPoints(s,mode,projection,yearly),mode,projection?.period,chartMonth(s,'short'));
+        const points=chartPoints(s,mode,projection,yearly);
+        const weekly=mode==='day'&&dailyGrouping==='weekday';
+        chart.innerHTML=graph(weekly?weekdayTotals(points,dashboardDate(s)):points,weekly?'weekday':mode,projection?.period,chartMonth(s,'short'));
+        if(mode==='day')for(const button of chart.previousElementSibling.querySelectorAll('[data-day-group]')){
+          button.setAttribute('aria-pressed',String(button.dataset.dayGroup===dailyGrouping));
+        }
       }
     };
     const paintForecast=(result=forecastValue,status=forecastStatus)=>{
@@ -670,6 +685,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       if(button?.hasAttribute('data-dashboard-audit')){comparison.openAudit();return;}
       if(!button||button.closest('[data-slot]')||panel.hasAttribute('aria-busy')&&!button.hasAttribute('data-toggle'))return;
       const {dataset}=button;
+      if(dataset.dayGroup){dailyGrouping=dataset.dayGroup;drawCharts();return;}
       if('toggle' in dataset){original=!original;if(original)forecast.invalidate();syncNativeLoading();focusSelector='[data-toggle]';}
       else if('rank' in dataset){
         const track=panel.querySelector('.dx-rank-track');

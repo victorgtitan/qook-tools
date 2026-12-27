@@ -249,3 +249,12 @@
 .qdx .dx-compare-change>.dx-channel-swap{justify-items:end;font-weight:650}
 .qdx .dx-compare-change-track{grid-column:1/-1;border-radius:5px;background:var(--edge);height:6px}
 @container(max-width:540px){.qdx .dx-compare-overview-scroll .dx-compare-share{grid-template-columns:1fr;justify-items:center;align-content:center}}
+.qdx .dx-day-switch{display:flex;gap:4px;margin-bottom:12px}
+.qdx .dx-day-switch button{padding:5px 10px;font-size:12px}
+.qdx .dx-channel-value{min-width:0;display:grid;justify-items:start}
+.qdx .dx-channel-value:last-child{justify-items:end;text-align:right}
+.qdx .dx-channel-name{display:inline-flex;align-items:center;gap:6px;color:var(--dim);font-size:12px}
+.qdx .dx-channel-name .dx-channel-icon{width:19px;height:19px}
+.qdx .dx-channel-value:last-child .dx-channel-swap{justify-items:end}
+.qdx .dx-channel-value .dx-channel-swap{max-width:100%}
+.qdx .dx-channel-value .dx-channel-amount{white-space:normal;overflow-wrap:anywhere}
