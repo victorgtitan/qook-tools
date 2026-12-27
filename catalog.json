@@ -71,10 +71,10 @@
   "qook-produtos": {
     "name": "Qook Produtos",
     "channels": {
-      "beta": "1.0.0"
+      "beta": "1.1.0"
     },
     "updated": {
-      "beta": "2026-12-19T18:21:23.000Z"
+      "beta": "2026-12-27T00:24:18.945Z"
     }
   },
   "qook-usuarios": {
