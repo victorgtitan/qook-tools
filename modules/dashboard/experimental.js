@@ -1,14 +1,14 @@
-// A tela inicial continua dona dos filtros, permiss�es e consultas.
+// A tela inicial continua dona dos filtros, permissões e consultas.
 Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(location.hash),
 ({onExit,css,every,signal})=>{
   syncQookTheme();
   css(experimentalStyle);
   const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
   const valid=n=>n!=null && n!=='' && Number.isFinite(Number(n));
-  const money=n=>valid(n)?currency.format(n):'-';
-  const escape=v=>String(v??'-').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-  const tabs=['Vis�o geral','Vendas','Compras e CMC','Comparativo de filiais'];
-  const empty='<p>Sem dados para a sele��o atual.</p>';
+  const money=n=>valid(n)?currency.format(n):'—';
+  const escape=v=>String(v??'—').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  const tabs=['Visão geral','Vendas','Compras e CMC','Comparativo de filiais'];
+  const empty='<p>Sem dados para a seleção atual.</p>';
   const card=(name,body,width=6)=>`<section style="--span:${width}"><h3>${name}</h3>${body}</section>`;
   const future=(name,desc,width)=>card(name,`<span class="dx-status">Em desenvolvimento</span><p>${desc}</p>`,width);
   const projectionDifference=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
@@ -17,21 +17,21 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     <span class="dx-metric-head">${escape(secondaryTitle)}${controls}</span>
     <strong>${escape(value)}</strong><strong>${escape(secondaryValue)}</strong>
   </span>`;
-  const actualMetric=(title,value,period,main=false,changeLabel='Varia��o')=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">
-    ${metricPair(title,value,changeLabel,'-')}
-    <div class="dx-projection-progress" hidden><progress max="100" aria-label="Avan�o da proje��o"></progress><small></small></div>
+  const actualMetric=(title,value,period,main=false,changeLabel='Variação')=>`<article${main?' class="dx-main"':''} data-projection-progress="${period}">
+    ${metricPair(title,value,changeLabel,'—')}
+    <div class="dx-projection-progress" hidden><progress max="100" aria-label="Avanço da projeção"></progress><small></small></div>
   </article>`;
   function paintActualMetric(card,actual,projected){
     const content=card.querySelector('.dx-projection-progress');
     const change=card.querySelector('.dx-metric-pair>strong:last-child');
     const available=Number.isFinite(actual)&&projected>0;
     content.hidden=!available;
-    if(!available){change.textContent='-';return;}
+    if(!available){change.textContent='—';return;}
     const ratio=actual/projected;
     const reached=percent.format(ratio);
     const bar=content.querySelector('progress');
     bar.value=Math.min(100,Math.max(0,ratio*100));
-    bar.setAttribute('aria-valuetext',reached+' da proje��o');
+    bar.setAttribute('aria-valuetext',reached+' da projeção');
     content.querySelector('small').textContent=reached;
     change.textContent=projectionDifference.format(ratio-1);
   }
@@ -99,7 +99,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   let dailyGrouping='month';
   function weekdayTotals(points,reference){
     const first=new Date(reference.slice(0,7)+'-01T12:00:00Z').getUTCDay();
-    const totals=['Seg','Ter','Qua','Qui','Sex','S�b','Dom'].map(label=>({label,actual:null}));
+    const totals=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(label=>({label,actual:null}));
     points.forEach((point,index)=>{
       const group=totals[(first+6+index)%7];
       if(point.actual!=null)group.actual=(group.actual??0)+point.actual;
@@ -115,12 +115,12 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Belem'}).format(new Date());
     const isToday=!reference||reference===today;
     return {
-      day:isToday?'Vendas de hoje at� ent�o':'Vendas da data de refer�ncia',
-      month:isToday?'Vendas do m�s at� ent�o':'Vendas do m�s at� a data de refer�ncia'
+      day:isToday?'Vendas de hoje até então':'Vendas da data de referência',
+      month:isToday?'Vendas do mês até então':'Vendas do mês até a data de referência'
     };
   }
   function chartPoint(label,entries,bars='',detail='',highlight=false){
-    const description=[label,detail,...entries.map(([name,value])=>name+' '+money(value))].filter(Boolean).join(' � ');
+    const description=[label,detail,...entries.map(([name,value])=>name+' '+money(value))].filter(Boolean).join(' · ');
     return `<div tabindex="0" aria-label="${escape(description)}" data-chart-point>${bars}
       <small${highlight?' class="dx-chart-current"':''}>${escape(label)}</small>
       <div class="dx-chart-tooltip" popover="manual" aria-hidden="true">
@@ -138,9 +138,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const hasAnnual=points.some(p=>p.annual!=null);
     const high=points.reduce((a,b)=>b.actual>0&&(!a||b.actual>a.actual)?b:a,null);
     const maximum=Math.max(1,...points.map(p=>Math.max(Math.abs(p.actual??0)+(p.forecast??0),p.annual??0)));
-    const averageLabel='M�dia do ano';
+    const averageLabel='Média do ano';
     return '<div class="dx-chart-meta">'+
-      (high?(mode==='hour'?`<p>Pico de vendas � <b>${high.label} � ${money(high.actual)}</b></p>`:''):'<p>Sem vendas registradas para a sele��o.</p>')+
+      (high?(mode==='hour'?`<p>Pico de vendas · <b>${high.label} · ${money(high.actual)}</b></p>`:''):'<p>Sem vendas registradas para a seleção.</p>')+
       '<div class="dx-chart-legend"><span>Realizado</span>'+
       (hasForecast?`<span class="dx-key-forecast"${period?' title="'+escape(period)+'"':''}>Previsto</span>`:'')+
       (hasAnnual?'<span class="dx-key-annual">'+averageLabel+'</span>':'')+
@@ -156,7 +156,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       `;
     });
   }
-  const paymentLabels=['Dinheiro','Cart�o de d�bito','Cart�o de cr�dito','Pix','Voucher','Pagamento online'];
+  const paymentLabels=['Dinheiro','Cartão de débito','Cartão de crédito','Pix','Voucher','Pagamento online'];
   function paymentIndex(label){
     const name=label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
     if(/\b(ONLINE|IFOOD|99\s?FOOD|BRENDI|GOOMER)\b/.test(name))return 5;
@@ -189,11 +189,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   const percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
   function barRow(label,value,total,max,{index,quantity,position}={}){
-    const share=Number.isFinite(value)&&total>0?percent.format(value/total):'-';
+    const share=Number.isFinite(value)&&total>0?percent.format(value/total):'—';
     const width=Number.isFinite(value)?Math.abs(value)*100/max:0;
     const units=quantity?'<small>'+escape(quantity)+'</small>':'';
     const content='<span class="dx-bar-label">'+position+'. '+escape(label)+' '+units+'</span>'+
-      '<span class="dx-bar-total"><small aria-label="Participa��o: '+share+'">'+share+'</small><b>'+money(value)+'</b></span>'+
+      '<span class="dx-bar-total"><small aria-label="Participação: '+share+'">'+share+'</small><b>'+money(value)+'</b></span>'+
       '<i aria-hidden="true" style="width:'+width+'%"></i>';
     return index===undefined?'<div>'+content+'</div>':'<button type="button" data-payment="'+index+'">'+content+'</button>';
   }
@@ -206,8 +206,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   function paymentDetail(group){
     return `<div class="dx-detail">
-      <button type="button" data-payment-back>< Voltar � vis�o geral</button>
-      <section><h3>${group.label}</h3><strong>${group.parts.length?money(group.total):'-'}</strong>
+      <button type="button" data-payment-back>‹ Voltar à visão geral</button>
+      <section><h3>${group.label}</h3><strong>${group.parts.length?money(group.total):'—'}</strong>
       ${group.parts.length?group.parts.map(({name,total,subgroups})=>
         `<details open><summary><span>${escape(name)}</span><b>${money(total)}</b></summary>
         ${[...subgroups].filter(([label])=>label!==name||subgroups.size>1).map(([label,value])=>
@@ -225,8 +225,8 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       .sort((a,b)=>(Number.isFinite(b.value)?b.value:-Infinity)-(Number.isFinite(a.value)?a.value:-Infinity));
     const max=Math.max(1,...ranked.map(item=>item.value).filter(Number.isFinite).map(Math.abs));
     return '<div class="dx-bar-list">'+ranked.map(({row,value},index)=>{
-      const name=String(row.VC_USR??'-');
-      const unit=product?name.match(/\s*[---]\s*(UND|KG)\s*$/i):null;
+      const name=String(row.VC_USR??'—');
+      const unit=product?name.match(/\s*[-–—]\s*(UND|KG)\s*$/i):null;
       const label=unit?name.slice(0,unit.index):name;
       const quantity=product&&valid(row.NR_QTDE)
         ?String(row.NR_QTDE)+(unit?(unit[1].toUpperCase()==='UND'?' und.':' kg'):''):'';
@@ -245,7 +245,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       (key==='period'&&i===0&&rankSlide===1?' disabled':'')+'>'+label+'</button>').join('');
     return card('Ranking de vendas',
       '<div class="dx-rank-controls"><div role="group" aria-label="Ranking">'+switches(rankingLabels,'rank',rankSlide)+
-      '</div><div role="group" aria-label="Per�odo">'+switches(['Dia','M�s'],'period',Number(month))+
+      '</div><div role="group" aria-label="Período">'+switches(['Dia','Mês'],'period',Number(month))+
       '</div></div><div class="dx-rank-track" tabindex="0" aria-label="Rankings com rolagem horizontal">'+
       [
         ranking(month?s.TotalProd:s.TotalProdDia,true,total),
@@ -257,19 +257,19 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   let rankSlide=0;
   let tab=0,month=false,clientsMonth=false,original=false,payment=null,top,dispose;
   function clientsCard(s){
-    const controls=`<span class="dx-clients-period" role="group" aria-label="Per�odo de clientes atendidos">
-      ${['Dia','M�s'].map((label,i)=>`<button type="button" data-clients-period="${i}" aria-pressed="${i===Number(clientsMonth)}">${label}</button>`).join('')}
+    const controls=`<span class="dx-clients-period" role="group" aria-label="Período de clientes atendidos">
+      ${['Dia','Mês'].map((label,i)=>`<button type="button" data-clients-period="${i}" aria-pressed="${i===Number(clientsMonth)}">${label}</button>`).join('')}
     </span>`;
     return `<article class="dx-clients">${metricPair(
       'Clientes atendidos',clientsMonth?s.IT_CLIMES:s.IT_CLIHJ,
-      'Ticket m�dio',clientsMonth?s.VL_TMEDMES:s.VL_TMEDHJ,controls
+      'Ticket médio',clientsMonth?s.VL_TMEDMES:s.VL_TMEDHJ,controls
     )}</article>`;
   }
   function purchaseRatio(chart){
     const data=series(chart);
     const sold=data.find(r=>r.Color==='#7cb342')?.DataY?.[0];
     const bought=data.find(r=>r.Color==='#ffa000')?.DataY?.[0];
-    const ratio=valid(bought)&&valid(sold)&&sold>0?(bought/sold).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2}):'-';
+    const ratio=valid(bought)&&valid(sold)&&sold>0?(bought/sold).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2}):'—';
     return {sold,bought,ratio};
   }
   function valueSwap(primary,secondary,description,tag='span'){
@@ -287,9 +287,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const share=available?delivery/total:0;
     const table='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="10" ry="3.5" fill="currentColor"/><path d="M12 9v8m0 0c-3.8 0-6 2-6 4m6-4c3.8 0 6 2 6 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>', bike='<svg class="dx-channel-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17.5" r="3.4"/><circle cx="19" cy="17.5" r="3.4"/><path d="m19 17.5-4.5-11h3M5 17.5h7l3-6H8l-3 6M6 10h4"/></g><path fill="currentColor" d="M10 10h5l1 3-4 3H8z"/></svg>';
     const swap=(label,ratio,total,icon)=>{
-      const ratioText=available?percent.format(ratio):'-';
-      const amountText=available?money(total):'-';
-      return `<div class="dx-channel-value"><span class="dx-channel-name">${icon}${label}</span>${valueSwap(ratioText,amountText,label+' '+ratioText+' � '+amountText,'strong')}</div>`
+      const ratioText=available?percent.format(ratio):'—';
+      const amountText=available?money(total):'—';
+      return `<div class="dx-channel-value"><span class="dx-channel-name">${icon}${label}</span>${valueSwap(ratioText,amountText,label+' '+ratioText+' · '+amountText,'strong')}</div>`
     };
     return `<article class="dx-channels"${available?' tabindex="0"':''}><div class="dx-metric-head">Presencial vs Delivery</div>
       <div class="dx-client-metrics">${swap('Presencial',1-share,presencial,table)}${swap('Delivery',share,delivery,bike)}</div>
@@ -303,11 +303,11 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
   }
   function createPurchases(signal){
     const {decode,shift,name,exportDailySales,exportDailyPurchases}=experimentalForecast;
-    const pct=value=>value==null?'-':percent.format(value);
+    const pct=value=>value==null?'–':percent.format(value);
     const sum=values=>[...values].reduce((total,value)=>total+value,0);
     const ratio=(bought,sold)=>sold>0?bought/sold:null;
-    const delta=(value,prior)=>prior>0?new Intl.NumberFormat('pt-BR',{style:'percent',signDisplay:'exceptZero',maximumFractionDigits:1}).format(value/prior-1):'-';
-    const pp=(value,prior)=>value==null||prior==null?'-':
+    const delta=(value,prior)=>prior>0?new Intl.NumberFormat('pt-BR',{style:'percent',signDisplay:'exceptZero',maximumFractionDigits:1}).format(value/prior-1):'–';
+    const pp=(value,prior)=>value==null||prior==null?'–':
       new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:1}).format((value-prior)*100)+' p.p.';
     let key='',cacheKey='',ready=null,pending=null,mode='accumulated',sort='label',descending=false;
     const node=document.createElement('div');
@@ -327,13 +327,24 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       for(let day=range.from;day<=range.to;day=shift(day,1)){
         const bought=sum(rows.map(row=>row.purchases.get(day)??0)),sold=sum(rows.map(row=>row.sales.get(day)??0));
         accBought+=bought;accSold+=sold;
-        days.push({day,value:mode==='daily'?ratio(bought,sold):ratio(accBought,accSold)});
+        days.push({day,bought,sold,value:mode==='daily'?ratio(bought,sold):ratio(accBought,accSold)});
       }
       const graph=chartFrame(days.length,Math.max(1,...days.map(day=>Math.abs(day.value??0)*100)),scale=>days.map(({day,value})=>
-        '<div tabindex="0" aria-label="'+formatDate(day)+'  CMC '+pct(value)+'" title="'+formatDate(day)+'  CMC '+pct(value)+'">'+
+        '<div tabindex="0" aria-label="'+formatDate(day)+' • CMC '+pct(value)+'" title="'+formatDate(day)+' • CMC '+pct(value)+'">'+
         (value==null?'':'<i class="dx-realized'+(value<0?' negative':'')+'" style="height:'+Math.abs(value)*10000/scale+'%"></i>')+
         '<small>'+day.slice(-2)+'</small></div>').join(''),'dx-purchases-chart',value=>pct(value/100));
-      const columns=[['label','Filial'],['bought','Compras'],['sold','Vendas'],['cmc','CMC'],['change','Varia��o']];
+      const amounts=chartFrame(days.length,Math.max(1,...days.map(day=>day.bought/100)),scale=>days.map(({day,bought,sold})=>
+        chartPoint(day.slice(-2),[['Compras',bought/100],['Vendas',sold/100]],
+          '<i class="dx-realized'+(bought<0?' negative':'')+'" style="height:'+Math.min(100,Math.abs(bought)/scale)+'%"></i>',formatDate(day))).join(''));
+      const suppliers=new Map();
+      for(const row of rows)for(const [label,value] of row.suppliers)suppliers.set(label,(suppliers.get(label)??0)+value);
+      const largest=[...suppliers].sort((a,b)=>b[1]-a[1]).slice(0,8);
+      const maximum=Math.max(1,...largest.map(([,value])=>value));
+      const supplierList=largest.length?'<div class="dx-bar-list">'+largest.map(([label,value])=>
+        '<div><span>'+escape(label)+'</span><span class="dx-bar-total"><b>'+money(value/100)+'</b><small>'+
+        pct(totals.bought>0?value/totals.bought:null)+'</small></span><i aria-hidden="true" style="width:'+
+        Math.max(0,value/maximum*100)+'%"></i></div>').join('')+'</div>':'<p>Sem fornecedores no período.</p>';
+      const columns=[['label','Filial'],['bought','Compras'],['sold','Vendas'],['cmc','CMC'],['change','Variação']];
       const display=[...rows].sort((a,b)=>{
         const x=a[sort],y=b[sort];
         if(x==null||y==null)return Number(x==null)-Number(y==null);
@@ -347,16 +358,18 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         '</tr></thead><tbody>'+display.map(row=>line(row.label,row.bought,row.sold,row.cmc,row.priorCmc)).join('')+
         '</tbody><tfoot>'+line('Total',totals.bought,totals.sold,cmc,prior)+'</tfoot></table></div>';
       const metric=(label,value,change,main=false)=>'<article style="--span:4"'+(main?' class="dx-main"':'')+
-        '><div class="dx-metric-head">'+label+'</div><strong>'+value+'</strong><small>'+change+' vs. per�odo anterior</small></article>';
+        '><div class="dx-metric-head">'+label+'</div><strong>'+value+'</strong><small>'+change+' vs. período anterior</small></article>';
       node.innerHTML='<p class="dx-period">'+formatDate(range.from)+' a '+formatDate(range.to)+
-        ' � Compara��o '+formatDate(range.priorFrom)+' a '+formatDate(range.priorTo)+'</p><div class="dx-grid">'+
+        ' · Comparação '+formatDate(range.priorFrom)+' a '+formatDate(range.priorTo)+'</p><div class="dx-grid">'+
         metric('CMC',pct(cmc),pp(cmc,prior),true)+metric('Compras',money(totals.bought/100),delta(totals.bought,totals.priorBought))+
         metric('Vendas',money(totals.sold/100),delta(totals.sold,totals.priorSold))+
-        card('Evolu��o do CMC','<div class="dx-day-switch" role="group" aria-label="Evolu��o do CMC">'+
+        card('Evolução do CMC','<div class="dx-day-switch" role="group" aria-label="Evolução do CMC">'+
           ['accumulated','daily'].map((value,index)=>'<button type="button" data-cmc-mode="'+value+'" aria-pressed="'+(mode===value)+'">'+
-          ['Acumulado','Di�rio'][index]+'</button>').join('')+'</div>'+graph,12)+
-        card('CMC por filial',table,12)+'</div>'+
-        '<p>CMC = compras � vendas. Compras pelo total do relat�rio sint�tico da Cloudfy. Esse relat�rio n�o identifica transfer�ncias e devolu��es separadamente.</p>';
+          ['Acumulado','Diário'][index]+'</button>').join('')+'</div>'+graph,12)+
+        card('CMC por filial',table,12)+card('Compras por dia',amounts,8)+
+        card('Principais fornecedores','<p>'+suppliers.size.toLocaleString('pt-BR')+' fornecedores · '+
+          sum(rows.map(row=>row.documents)).toLocaleString('pt-BR')+' lançamentos de compra</p>'+supplierList,4)+'</div>'+
+        '<p>CMC = compras ÷ vendas. Compras pelo total do relatório sintético da Cloudfy. Esse relatório não identifica transferências e devoluções separadamente.</p>';
     }
     node.addEventListener('click',event=>{
       const button=event.target.closest('button');
@@ -375,34 +388,34 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       if(next===cacheKey&&ready){key=next;pending=null;draw();return;}
       if(next===key&&pending)return;
       key=next;
-      node.innerHTML='<p role="status">Consultando compras e vendas na Cloudfy.</p>';
+      node.innerHTML='<p role="status">Consultando compras e vendas na Cloudfy…</p>';
       const request={};pending=request;
       const live=()=>!signal.aborted&&pending===request;
       try{
-        if(company?.CompanyNumber==null||user.UserNr==null)throw Error('Sess�o indispon�vel.');
+        if(company?.CompanyNumber==null||user.UserNr==null)throw Error('Sessão indisponível.');
         const api=injector.get('FacNodeHttp'),socket=injector.get('FacNodeWs');
         const all=decode(await api.Post('QueryApi',{Query:'site/Corp/QueryGetFilial',
           QueryParameter:{Transacao:'H02SF0130B'}},false,undefined,20000));
         const chosen=labels.length?labels.map(label=>all.filter(row=>name(row.ad002_vc_filial??'')===name(label))):
           [all.filter(row=>String(row.ad002_nr_filial)===String(company.BranchNumber))];
-        if(chosen.some(matches=>matches.length!==1))throw Error('Sele��o de filiais indispon�vel para compras.');
+        if(chosen.some(matches=>matches.length!==1))throw Error('Seleção de filiais indisponível para compras.');
         const range=ranges(reference),rows=[];
         for(const [branch] of chosen){
           if(!live())return;
           const code=String(branch.ad002_nr_filial);
-          if(!/^\d+$/.test(code))throw Error('C�digo de filial inv�lido.');
+          if(!/^\d+$/.test(code))throw Error('Código de filial inválido.');
           const read=(from,to)=>Promise.all([exportDailyPurchases(socket,code,from,to,signal),exportDailySales(socket,code,from,to,signal)]);
-          const [purchases,sales]=await read(range.from,range.to);
+          const [{days:purchases,suppliers,documents},sales]=await read(range.from,range.to);
           if(!live())return;
-          const [previousPurchases,previousSales]=await read(range.priorFrom,range.priorTo);
+          const [{days:previousPurchases},previousSales]=await read(range.priorFrom,range.priorTo);
           const bought=sum(purchases.values()),sold=sum(sales.values()),priorBought=sum(previousPurchases.values()),priorSold=sum(previousSales.values());
           const cmc=ratio(bought,sold),priorCmc=ratio(priorBought,priorSold);
-          rows.push({label:branch.ad002_vc_filial,purchases,sales,bought,sold,priorBought,priorSold,cmc,priorCmc,
+          rows.push({label:branch.ad002_vc_filial,purchases,sales,suppliers,documents,bought,sold,priorBought,priorSold,cmc,priorCmc,
             change:cmc==null||priorCmc==null?null:cmc-priorCmc});
         }
         if(live()){ready={rows,range};cacheKey=next;draw();}
       }catch(error){
-        if(live())node.textContent='N�o foi poss�vel consultar Compras e CMC. '+(error?.message||'Tente abrir a aba novamente.');
+        if(live())node.textContent='Não foi possível consultar Compras e CMC. '+(error?.message||'Tente abrir a aba novamente.');
       }finally{if(live())pending=null;}
     }
     return {node,show};
@@ -410,27 +423,27 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
 
   function view(s,period,previous){
     const hours=(width=8)=>card('Vendas por hora '+animatedPeriod(period.year,previous?.year),'<div data-sales-chart="hour"></div>',width);
-    const daily=()=>card('Vendas por dia '+animatedPeriod(period.month,previous?.month),'<div class="dx-day-switch" role="group" aria-label="Agrupar vendas por"><button type="button" data-day-group="month">Dia do m�s</button><button type="button" data-day-group="weekday">Dia da semana</button></div><div data-sales-chart="day"></div>',8);
+    const daily=()=>card('Vendas por dia '+animatedPeriod(period.month,previous?.month),'<div class="dx-day-switch" role="group" aria-label="Agrupar vendas por"><button type="button" data-day-group="month">Dia do mês</button><button type="button" data-day-group="weekday">Dia da semana</button></div><div data-sales-chart="day"></div>',8);
     const {day:dayLabel,month:monthLabel}=salesLabels(dashboardDate(s));
     const paymentGroups=payments(s.ChartFormaPagamento);
     const cmc=purchaseRatio(s.ChartCompras);
     const sales=actualMetric(dayLabel,s.VL_VNDHJ,'day',true)+
-      `<article data-forecast="day">${metricPair('Proje��o de vendas do dia','-','At�','-')}</article>`+
+      `<article data-forecast="day">${metricPair('Projeção de vendas do dia','—','Até','—')}</article>`+
       clientsCard(s)+
       `<article class="dx-cmc"><button type="button" data-cmc>
-        ${metricPair('Compras do m�s',money(cmc.bought),'CMC',cmc.ratio)}
-        ${cmc.ratio==='-'?'':`<progress max="100" value="${Math.max(0,Math.min(100,cmc.bought/cmc.sold*100))}"
+        ${metricPair('Compras do mês',money(cmc.bought),'CMC',cmc.ratio)}
+        ${cmc.ratio==='—'?'':`<progress max="100" value="${Math.max(0,Math.min(100,cmc.bought/cmc.sold*100))}"
           aria-label="Compras sobre vendas" aria-valuetext="${cmc.ratio} das vendas de ${money(cmc.sold)}"
-          title="Compras ${money(cmc.bought)} � Vendas ${money(cmc.sold)}"></progress>`}
+          title="Compras ${money(cmc.bought)} · Vendas ${money(cmc.sold)}"></progress>`}
       </button></article>`+
       actualMetric(monthLabel,s.VL_VNDMES,'month')+
-      `<article data-forecast="month">${metricPair('Proje��o de vendas do m�s','-','At�','-')}</article>`+
+      `<article data-forecast="month">${metricPair('Projeção de vendas do mês','—','Até','—')}</article>`+
       `<article>${metricPair('Comandas em aberto',s.IT_CMDABERTAS,'Valor em aberto',s.VL_CMDABERTAS)}</article>`+channelCard(paymentGroups);
     switch(tab){
       case 0:return sales+daily()+card('Formas de pagamento',paymentSummary(paymentGroups),4)+hours()+rankingCard(s);
       case 1:return hours(12)+
-        future('Comparativo de 28 dias','Evolu��o das vendas frente ao per�odo anterior.',4)+
-        future('Mapa de calor','Vendas por hor�rio e dia da semana nas �ltimas 10 semanas.',12);
+        future('Comparativo de 28 dias','Evolução das vendas frente ao período anterior.',4)+
+        future('Mapa de calor','Vendas por horário e dia da semana nas últimas 10 semanas.',12);
       case 2:return '<div data-purchases style="grid-column:1/-1"></div>';
     }
   }
@@ -579,7 +592,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
         marker.after(control);
       });
     };
-    let frame,focusSelector,forecastValue=null,forecastStatus='Calculando.';
+    let frame,focusSelector,forecastValue=null,forecastStatus='Calculando…';
     let projectionRevision=0,projectionSnapshot='',wasLoading=false;
     let branchLabels=controls.some(control=>control.slot==='branches')?null:[];
     let yearly=null,yearlyKey='';
@@ -602,10 +615,10 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
       drawCharts();
       for(const card of panel.querySelectorAll('[data-forecast]')){
         const value=result?.[card.dataset.forecast];
-        card.querySelector('strong').textContent=value==null?'-':money(value/100);
+        card.querySelector('strong').textContent=value==null?'—':money(value/100);
         const cutoff=card.querySelector('strong:last-child');
-        cutoff.textContent=value==null?'-':card.dataset.forecast==='month'
-          ?dashboardDate(s).slice(-2):result.cutoff?.replace(':','h')??'-';
+        cutoff.textContent=value==null?'—':card.dataset.forecast==='month'
+          ?dashboardDate(s).slice(-2):result.cutoff?.replace(':','h')??'—';
         card.title=value==null?status:result.period||'';
       }
       for(const card of panel.querySelectorAll('[data-projection-progress]')){
@@ -636,7 +649,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           yearly=result;
           drawCharts();
         }).catch(error=>{
-          if(!signal.aborted&&yearlyKey===key)console.warn('[Qook M�dia anual]',error.message);
+          if(!signal.aborted&&yearlyKey===key)console.warn('[Qook Média anual]',error.message);
         });
       }
       forecast.refresh(s.RS?.DataRef,branchLabels,projectionRevision,projectionSnapshot);
@@ -644,7 +657,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     const loading=document.createElement('div');
     loading.className='dx-loading';
     loading.setAttribute('role','status');
-    loading.textContent='Atualizando dados.';
+    loading.textContent='Atualizando dados…';
     const comparison=branchComparison.create(signal,{chartFrame,chartPoint,card,metricPair,actualMetric,paintActualMetric,salesLabels,valueSwap});
     const purchases=createPurchases(signal);
     const refreshPurchases=()=>{
@@ -688,9 +701,9 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
           ?`<div class="dx-tab-content${direction}">${tab===3?'<div data-branch-comparison></div>':`<div class="dx-grid">${view(s,period,previousPeriod)}</div>`}</div>`
           :paymentDetail(payments(s.ChartFormaPagamento).groups[payment]);
         if(!original&&payment===null){previousTab=tab;previousPeriod=period;}
-        panel.innerHTML=`<header><div><button type="button" class="dx-dashboard-audit-link" data-dashboard-audit title="Abrir auditor">QOOK DASHBOARD</button><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' � ')||'Resumo da opera��o')}</h2></div>
+        panel.innerHTML=`<header><div><button type="button" class="dx-dashboard-audit-link" data-dashboard-audit title="Abrir auditor">QOOK DASHBOARD</button><h2>${escape([s.CompanyName,s.BranchName].filter(Boolean).join(' · ')||'Resumo da operação')}</h2></div>
           <div class="dx-controls">${original?'':'<div data-slot="date"></div><div data-slot="ai"></div>'}
-          <button data-toggle>${original?'Voltar ao Experimental':'Vis�o Cloudfy'}</button></div></header>`+
+          <button data-toggle>${original?'Voltar ao Experimental':'Visão Cloudfy'}</button></div></header>`+
           (original?'':`<div class="dx-branches" role="group" aria-label="Filiais"></div><div data-slot="branches"></div><nav>${tabs.map((t,i)=>`<button data-tab="${i}" aria-pressed="${tab===i&&payment===null}">${t}</button>`).join('')}</nav>${body}`);
         if(!original){
           for(const {control,slot} of controls){
@@ -845,7 +858,7 @@ Qook.screen(()=>location.pathname==='/site/' && /^(?:#\/?(?:\?.*)?)?$/.test(loca
     if(!nativeRoot)return;
     nativeRoot.classList.toggle('dx-experimental-view',!original);
     if(original)return;
-    const isLoading=text=>/^carregando dashboards\s*(?:\.{3}|.)?$/i.test(text.trim());
+    const isLoading=text=>/^carregando dashboards\s*(?:\.{3}|…)?$/i.test(text.trim());
     const walker=document.createTreeWalker(nativeRoot,NodeFilter.SHOW_TEXT);
     for(let node=walker.nextNode();node;node=walker.nextNode()){
       if(!isLoading(node.nodeValue))continue;

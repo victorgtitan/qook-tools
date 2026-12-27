@@ -32,7 +32,7 @@ const experimentalForecast=(()=>{
       if(days[candidate]&&samples.length<6)samples.push(days[candidate]);
     }
     if(samples.length>=3)return Array.from({length:24},(_,hour)=>median(samples.map(sample=>sample[hour])));
-    // Um dia da semana sem movimento s� � esperado como fechado com cobertura recorrente.
+    // Um dia da semana sem movimento só é esperado como fechado com cobertura recorrente.
     if(!samples.length&&eligible>=4&&Object.keys(days).length>=3)return Array(24).fill(0);
     return null;
   }
@@ -85,28 +85,28 @@ const experimentalForecast=(()=>{
     if(Number(response?.Status)!==0)throw Error('Consulta recusada');
     const packed=typeof response.ResultSet==='string'?JSON.parse(response.ResultSet):response.ResultSet;
     const rows=packed?.ResultSet??packed;
-    if(!Array.isArray(rows))throw Error('Resposta inv�lida');
+    if(!Array.isArray(rows))throw Error('Resposta inválida');
     return rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key.toLowerCase(),value])));
   }
 
   function liveSeries(rows,code,date){
     const selected=rows.filter(row=>Number(row.tp_reg)===12&&Number(row.nr_qtvend)===1);
     if(selected.length!==1||String(selected[0].it_camera)!==code)throw Error('Filial diferente');
-    if(rows.some(row=>row.cd_erro!=null&&Number(row.cd_erro)!==0))throw Error('Consulta de vendas inv�lida');
+    if(rows.some(row=>row.cd_erro!=null&&Number(row.cd_erro)!==0))throw Error('Consulta de vendas inválida');
     const summaries=rows.filter(row=>Number(row.tp_reg)===8);
     const sales=Math.round(numeric(summaries[0]?.vl_vndhj)*100);
     const month=Math.round(numeric(summaries[0]?.vl_vndmes)*100);
-    if(summaries.length!==1||!Number.isFinite(sales)||!Number.isFinite(month))throw Error('Resumo indispon�vel');
+    if(summaries.length!==1||!Number.isFinite(sales)||!Number.isFinite(month))throw Error('Resumo indisponível');
     const actual=Array(24).fill(0), annual=Array(24).fill(null), seen=new Set();
     for(const row of rows.filter(row=>Number(row.tp_reg)===9)){
       const hour=numeric(row.dt_movto), value=numeric(row.vl_vndhj);
-      if(!Number.isInteger(hour)||hour<0||hour>=24||!Number.isFinite(value)||seen.has(hour))throw Error('S�rie hor�ria inv�lida');
+      if(!Number.isInteger(hour)||hour<0||hour>=24||!Number.isFinite(value)||seen.has(hour))throw Error('Série horária inválida');
       seen.add(hour);
       const index=hourIndex(hour),mean=numeric(row.vl_vndmes);
       actual[index]=Math.round(value*100);
       annual[index]=Number.isFinite(mean)?Math.round(mean*100):null;
     }
-    if(Math.abs(sum(actual)-sales)>=5)throw Error('S�rie hor�ria incompleta');
+    if(Math.abs(sum(actual)-sales)>=5)throw Error('Série horária incompleta');
     const delta=sales-sum(actual);
     if(delta){
       const last=actual.findLastIndex(value=>value!==0);
@@ -137,17 +137,17 @@ const experimentalForecast=(()=>{
     return {actual,annual,daily,sales,month};
   }
 
-  // L� o diret�rio ZIP e os XMLs necess�rios, sem executar f�rmulas.
+  // Lê o diretório ZIP e os XMLs necessários, sem executar fórmulas.
   async function readSalesSheet(buffer){
     const bytes=new Uint8Array(buffer), view=new DataView(buffer);
     const u16=offset=>view.getUint16(offset,true), u32=offset=>view.getUint32(offset,true);
     let end=bytes.length-22;
     const limit=Math.max(0,bytes.length-65557);
     while(end>=limit&&u32(end)!==0x06054b50)end--;
-    if(end<limit)throw Error('XLSX inv�lido');
+    if(end<limit)throw Error('XLSX inválido');
     const decoder=new TextDecoder(), entries=new Map();
     for(let count=0,pos=u32(end+16);count<u16(end+10);count++){
-      if(u32(pos)!==0x02014b50)throw Error('Diret�rio XLSX inv�lido');
+      if(u32(pos)!==0x02014b50)throw Error('Diretório XLSX inválido');
       entries.set(decoder.decode(bytes.subarray(pos+46,pos+46+u16(pos+28))),pos);
       pos+=46+u16(pos+28)+u16(pos+30)+u16(pos+32);
     }
@@ -156,7 +156,7 @@ const experimentalForecast=(()=>{
       if(pos==null)return null;
       const local=u32(pos+42), offset=local+30+u16(local+26)+u16(local+28);
       const size=u32(pos+24), method=u16(pos+10);
-      if(size>64000000||![0,8].includes(method))throw Error('XLSX incompat�vel');
+      if(size>64000000||![0,8].includes(method))throw Error('XLSX incompatível');
       let content=bytes.subarray(offset,offset+u32(pos+20));
       if(method===8){
         const reader=new Blob([content]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
@@ -173,7 +173,7 @@ const experimentalForecast=(()=>{
         if(written!==size)throw Error('XLSX incompleto');
       }
       const document=new DOMParser().parseFromString(decoder.decode(content),'application/xml');
-      if(document.querySelector('parsererror'))throw Error('XML inv�lido');
+      if(document.querySelector('parsererror'))throw Error('XML inválido');
       return document;
     }
     const [book,relationships,strings]=await Promise.all([
@@ -182,9 +182,9 @@ const experimentalForecast=(()=>{
     const id=book?.querySelector('sheet')?.getAttribute('r:id');
     const path=[...relationships?.querySelectorAll('Relationship')||[]]
       .find(entry=>entry.getAttribute('Id')===id)?.getAttribute('Target');
-    if(!path)throw Error('Aba de vendas indispon�vel');
+    if(!path)throw Error('Aba de vendas indisponível');
     const sheet=await xml(path.startsWith('/')?path.slice(1):'xl/'+path);
-    if(!sheet)throw Error('Aba de vendas indispon�vel');
+    if(!sheet)throw Error('Aba de vendas indisponível');
     const text=node=>[...node.querySelectorAll('t')].map(part=>part.textContent).join('');
     const shared=[...strings?.querySelectorAll('si')||[]].map(text);
     const base1904=/^(1|true)$/.test(book.querySelector('workbookPr')?.getAttribute('date1904')||'');
@@ -232,7 +232,7 @@ const experimentalForecast=(()=>{
       if(includeCoupons){coupons[code].count++;coupons[code].sales+=Math.round(value*100);}
       (history[code][date]??=Array(24).fill(0))[hourIndex(hour)]+=Math.round(value*100);
     }
-    if(!columns)throw Error('Colunas de vendas indispon�veis');
+    if(!columns)throw Error('Colunas de vendas indisponíveis');
     return includeCoupons?{history,coupons}:history;
   }
 
@@ -248,7 +248,7 @@ const experimentalForecast=(()=>{
             ENT_DT_INI:Number(de.replaceAll('-','')),ENT_DT_FIM:ate.replaceAll('-',''),
             ENT_IT_NFCE:'0',ENT_IT_TPREL:'1',ENT_IT_TPCUP:'1',ENT_VC_GRUPOS:''
           },
-          Parameters:{RelSubTitulo:'Hist�rico para proje��o'},OrderBy:[],TypeExport:2
+          Parameters:{RelSubTitulo:'Histórico para projeção'},OrderBy:[],TypeExport:2
         }
       },null,null,null,false);
     }catch(error){
@@ -262,11 +262,11 @@ const experimentalForecast=(()=>{
   async function fetchSalesExport(reply,signal){
     if(signal.aborted)return null;
     const result=typeof reply==='string'?JSON.parse(reply):reply;
-    if(!result?.Finalizar||!result.Retorno)throw Error('Exporta��o indispon�vel');
+    if(!result?.Finalizar||!result.Retorno)throw Error('Exportação indisponível');
     const url=new URL(result.Retorno);
-    if(url.origin!=='https://api.cloudfy.net.br'||!/\.xlsx$/i.test(url.pathname))throw Error('URL de exporta��o inv�lida');
+    if(url.origin!=='https://api.cloudfy.net.br'||!/\.xlsx$/i.test(url.pathname))throw Error('URL de exportação inválida');
     const response=await fetch(url,{cache:'no-store',signal});
-    if(!response.ok)throw Error('Falha ao ler o hist�rico');
+    if(!response.ok)throw Error('Falha ao ler o histórico');
     return response.arrayBuffer();
   }
 
@@ -281,7 +281,7 @@ const experimentalForecast=(()=>{
             ENT_VC_FILIAL:code,ENT_IT_PERIOD:'02',ENT_IT_EXIB:'01',ENT_VC_CAIXA:'',
             ENT_DT_INI:de.replaceAll('-',''),ENT_DT_FIM:Number(ate.replaceAll('-',''))
           },
-          Parameters:{RelSubTitulo:'Resumo di�rio de vendas',DescricaoTitulo:'Total de vendas',
+          Parameters:{RelSubTitulo:'Resumo diário de vendas',DescricaoTitulo:'Total de vendas',
             TituloColuna01:'Dia',TituloColuna02:'Total de vendas'},
           OrderBy:[],TypeExport:2
         }
@@ -317,10 +317,10 @@ const experimentalForecast=(()=>{
       const amount=numeric(/^-?\d{1,3}(?:,\d{3})+\.\d+$/.test(rawValue)?rawValue.replaceAll(',',''):
         rawValue.includes(',')?rawValue.replaceAll('.','').replace(',','.'):rawValue);
       if(date<de||date>ate||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(amount)||days.has(date))
-        throw Error('Linha di�ria inv�lida ou duplicada no Resumo de Vendas');
+        throw Error('Linha diária inválida ou duplicada no Resumo de Vendas');
       days.set(date,Math.round(amount*100));
     }
-    if(!dateColumn||!valueColumn)throw Error('Colunas do Resumo de Vendas indispon�veis');
+    if(!dateColumn||!valueColumn)throw Error('Colunas do Resumo de Vendas indisponíveis');
     return days;
   }
 
@@ -336,14 +336,14 @@ const experimentalForecast=(()=>{
           Parameters:{RelSubTitulo:'Compras por data da compra'},OrderBy:[],TypeExport:2}
       },null,null,null,false);
     }catch(error){
-      if(name(error?.message??error).includes('nao ha dados para popular este arquivo excel'))return new Map();
+      if(name(error?.message??error).includes('nao ha dados para popular este arquivo excel'))return {days:new Map(),suppliers:new Map(),documents:0};
       throw error;
     }
     const buffer=await fetchSalesExport(reply,signal);
-    if(!buffer)throw Error('Exporta��o de compras indispon�vel.');
+    if(!buffer)throw Error('Exportação de compras indisponível.');
     const {sheet,text,shared,base1904}=await readSalesSheet(buffer);
-    const days=new Map();
-    let dateColumn,valueColumn;
+    const days=new Map(),suppliers=new Map();
+    let dateColumn,valueColumn,supplierColumn,documents=0;
     for(const row of sheet.querySelectorAll('sheetData row')){
       const cells=new Map([...row.querySelectorAll('c')].map(cell=>{
         const column=cell.getAttribute('r')?.match(/^[A-Z]+/)?.[0];
@@ -354,6 +354,7 @@ const experimentalForecast=(()=>{
         for(const [column,value] of cells){
           if(name(value)==='data')dateColumn=column;
           if(name(value)==='total da compra')valueColumn=column;
+          if(name(value)==='fornecedor')supplierColumn=column;
         }
         continue;
       }
@@ -365,11 +366,14 @@ const experimentalForecast=(()=>{
       const value=(cells.get(valueColumn)??'').replace(/[R$\s]/g,'');
       const amount=value?numeric(value.includes(',')?value.replaceAll('.','').replace(',','.'):value):NaN;
       if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<de||date>ate||!Number.isFinite(amount))
-        throw Error('Linha inv�lida no relat�rio sint�tico de compras.');
-      days.set(date,(days.get(date)??0)+Math.round(amount*100));
+        throw Error('Linha inválida no relatório sintético de compras.');
+      const cents=Math.round(amount*100),supplier=cells.get(supplierColumn)||'Fornecedor não informado';
+      days.set(date,(days.get(date)??0)+cents);
+      suppliers.set(supplier,(suppliers.get(supplier)??0)+cents);
+      documents++;
     }
-    if(!dateColumn||!valueColumn)throw Error('Colunas do relat�rio de compras indispon�veis.');
-    return days;
+    if(!dateColumn||!valueColumn)throw Error('Colunas do relatório de compras indisponíveis.');
+    return {days,suppliers,documents};
   }
 
   const memory=new Map();
@@ -443,7 +447,7 @@ const experimentalForecast=(()=>{
       const injector=window.angular?.element(document.body).injector();
       const user=injector?.get('FacAppParameter').getUser();
       const company=user?.CompanyBranch?.CompanyNumber, current=user?.CompanyBranch?.BranchNumber;
-      if(company==null||user.UserNr==null||current==null)throw Error('Sess�o indispon�vel');
+      if(company==null||user.UserNr==null||current==null)throw Error('Sessão indisponível');
       const api=injector.get('FacNodeHttp');
       const query=(path,parameters)=>api.Post('QueryApi',{Query:path,QueryParameter:parameters},false,undefined,20000).then(decode);
       const companyKey=user.UserNr+'/'+company+'/'+today;
@@ -457,11 +461,11 @@ const experimentalForecast=(()=>{
       const branches=companyBranches.list;
       if(signal.aborted||!notify())return;
       if(!branches.length||new Set(branches.map(b=>name(b.label))).size!==branches.length||
-        new Set(branches.map(b=>b.code)).size!==branches.length)throw Error('Filiais indispon�veis');
+        new Set(branches.map(b=>b.code)).size!==branches.length)throw Error('Filiais indisponíveis');
       const wanted=labels.length
         ?labels.map(label=>branches.find(branch=>name(branch.label)===name(label)))
         :[branches.find(branch=>branch.code===String(current))];
-      if(wanted.some(branch=>!branch))throw Error('Sele��o de filiais indispon�vel');
+      if(wanted.some(branch=>!branch))throw Error('Seleção de filiais indisponível');
 
       const first=shift(today,-56), last=shift(today,-1);
       const codes=branches.map(branch=>branch.code).sort().join(',');
@@ -534,9 +538,9 @@ const experimentalForecast=(()=>{
       }
       const firstTime=times[0],lastTime=times.at(-1);
       const elapsedLabel=time=>Math.floor(time.elapsed/60)+'h'+String(time.elapsed%60).padStart(2,'0');
-      const period=lastTime?.beforeStart?'Dia operacional come�a �s 05h':firstTime?.label===lastTime?.label
-        ?firstTime&&elapsedLabel(firstTime)+' decorridas � at� '+firstTime.label
-        :elapsedLabel(firstTime)+'-'+elapsedLabel(lastTime)+' decorridas';
+      const period=lastTime?.beforeStart?'Dia operacional começa às 05h':firstTime?.label===lastTime?.label
+        ?firstTime&&elapsedLabel(firstTime)+' decorridas · até '+firstTime.label
+        :elapsedLabel(firstTime)+'–'+elapsedLabel(lastTime)+' decorridas';
       const combine=values=>{
         if(values.some(value=>!value))return null;
         return values[0].map((_,i)=>{
@@ -557,7 +561,7 @@ const experimentalForecast=(()=>{
       const today=dateFormat.format(new Date());
       if(dateKey(reference)&&dateKey(reference)!==today){
         invalidate();
-        paint(null,'Dispon�vel para hoje');
+        paint(null,'Disponível para hoje');
         return;
       }
       const key=JSON.stringify([today,labels,revision]);
@@ -570,11 +574,11 @@ const experimentalForecast=(()=>{
         pending=true;
         try{
           const result=await run(today,labels,snapshot,valid);
-          if(valid()&&result)paint(result,'Hist�rico insuficiente');
+          if(valid()&&result)paint(result,'Histórico insuficiente');
         }catch(error){
           if(valid()){
-            paint(null,'Dados indispon�veis');
-            console.warn('[Qook Proje��es]',error.message);
+            paint(null,'Dados indisponíveis');
+            console.warn('[Qook Projeções]',error.message);
           }
         }finally{
           pending=false;
@@ -583,7 +587,7 @@ const experimentalForecast=(()=>{
           if(next)void next();
         }
       };
-      paint(null,'Calculando.');
+      paint(null,'Calculando…');
       if(pending)queued=execute;
       else void execute();
     }
