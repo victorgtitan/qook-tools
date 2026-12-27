@@ -61,9 +61,9 @@
       const active = () => !signal.aborted && mode() === 'U' &&
         scope.RS?.CC040_NR_PROD === productId && input.isConnected &&
         fieldScope.$eval(field.getAttribute('skn-field').split('.')[0]) === record;
-      let linked = false;
+      let linked = true;
       function sync() {
-        if (linked && active() && record[term] !== record[cash]) record[term] = record[cash];
+        if (linked && active() && !input.disabled && record[term] !== record[cash]) record[term] = record[cash];
       }
       function render() {
         input.readOnly = linked;
@@ -71,7 +71,7 @@
         button.title = linked ? 'Desvincular os preços' : 'Igualar o preço a prazo ao preço à vista';
         icon.textContent = linked ? 'link' : 'link_off';
       }
-      const stopPrices = fieldScope.$watchGroup([() => record[cash], () => record[term]], sync);
+      const stopPrices = fieldScope.$watchGroup([() => record[cash], () => record[term], () => input.disabled], sync);
       button.addEventListener('click', () => {
         if (!active() || input.disabled) return;
         fieldScope.$evalAsync(() => {
@@ -82,6 +82,7 @@
         });
       });
       render();
+      fieldScope.$evalAsync(sync);
       return {
         active,
         refresh() { button.disabled = input.disabled; },

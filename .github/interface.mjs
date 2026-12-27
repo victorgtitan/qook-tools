@@ -5,7 +5,7 @@ export const packages=[
   ['interface','Interface','2.1.9',['menu','linhas-por-pagina','grupos-abertos']],
   ['dashboard','Dashboard','0.2.3',['painel']],
   ['dashboard','Dashboard','0.1.44',['experimental'],'experimental'],
-  ['produtos','Produtos','1.1.0',['copia-produto','precos-multiloja','insumos-produtos','cadastro-produto']],
+  ['produtos','Produtos','1.1.1',['copia-produto','precos-multiloja','insumos-produtos','cadastro-produto']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
   ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
   ['financeiro','Financeiro','1.3.3',['conciliador-bancario','fechamento']],
