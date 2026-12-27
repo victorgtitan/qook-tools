@@ -39,7 +39,7 @@
       "beta": "2026-12-26T20:37:20.000Z",
       "experimental": "2026-12-26T04:17:12.220Z"
     },
-    "experimental": "0.1.43"
+    "experimental": "0.1.44"
   },
   "qook-estoque": {
     "name": "Qook Estoque",
@@ -78,7 +78,7 @@
     }
   },
   "qook-usuarios": {
-    "name": "Qook Usuários",
+    "name": "Qook Usu�rios",
     "channels": {
       "beta": "0.1.0"
     },
