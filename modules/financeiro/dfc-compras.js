@@ -250,7 +250,6 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, identity}) => {
   async function load(job, parameters, detail) {
     try {
       const titles = titlesFrom(detail, job.report.total);
-      refresh(job, 'Consultando as entradas de mercadorias…');
       const [entries, catalog] = await Promise.all([
         query(purchaseQuery, {DtIni: purchaseStart(parameters.ENT_DT_INI), DtFim: parameters.ENT_DT_FIM, ENT_IT_TPCP: '3'}),
         query(productGroupQuery, {})
