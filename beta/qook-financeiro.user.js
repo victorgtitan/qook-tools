@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Financeiro [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.4.1
+// @version      1.4.2
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
