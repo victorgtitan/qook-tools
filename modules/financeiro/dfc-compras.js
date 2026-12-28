@@ -223,7 +223,7 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, identity}) => {
       return [...tree.values()].flatMap(group => {
         const id = String(next--);
         const row = {...parent, fi011_nr_cat: id, fi011_nr_catsup: category,
-          fi011_nr_nivel: String(depth), fi011_vc_cat: ' '.repeat((depth - 1) * 4) + group.label,
+          fi011_nr_nivel: String(depth), fi011_vc_cat: (depth > rootDepth ? '\u200b' + '\u2003'.repeat(depth - rootDepth) + '└ ' : '') + group.label,
           fi030_vl_total: (group.amount / 100).toFixed(2)};
         for (const field of Object.keys(row)) {
           if (/^fi030_vl_m/.test(field)) row[field] = field.endsWith(slot) ? row.fi030_vl_total : '0.00';
@@ -233,7 +233,8 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, identity}) => {
         return [row, ...build(group.children, id, depth + 1)];
       });
     }
-    return build(cascade(result.totals, result.groups, result.other), parent.fi011_nr_cat, Number(parent.fi011_nr_nivel) + 1);
+    const rootDepth = Number(parent.fi011_nr_nivel) + 1;
+    return build(cascade(result.totals, result.groups, result.other), parent.fi011_nr_cat, rootDepth);
   }
 
   const angular = window.angular;

@@ -79,7 +79,7 @@ const source = script.slice(script.indexOf('  function cascade'),script.indexOf(
 const {nativeRows} = vm.runInNewContext(source + '\n({nativeRows})');
 const opening = nativeRows({...fornecedores,fi011_nr_nivel:'3'}, '01', {...result, groups});
 assert.equal(opening.find(row=>row.fi011_vc_cat.trim()==='Matéria-Prima').fi030_vl_m01, '-20617.78');
-assert.equal(opening.find(row=>row.fi011_vc_cat.trim()==='Insumos Gerais').fi011_nr_catsup,
+assert.equal(opening.find(row=>row.fi011_vc_cat.endsWith('Insumos Gerais')).fi011_nr_catsup,
   opening.find(row=>row.fi011_vc_cat.trim()==='Matéria-Prima').fi011_nr_cat);
 assert.equal(opening.find(row=>row.fi011_vc_cat.trim()==='Outras compras').fi030_vl_m01, '-2.00');
 assert.equal(opening.filter(row=>row.fi011_nr_catsup==='19').reduce((sum,row)=>sum + Math.round(Number(row.fi030_vl_m01)*100),0),-2437078);
