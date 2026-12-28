@@ -74,86 +74,13 @@ assert.equal(split.totals.get('3'), -1500);
 assert.equal(split.other, -1000);
 assert.equal(divide(2, [['1', 1], ['2', 1], ['3', 1]]).map(([, value]) => value).join(), '1,1,0');
 
-function node(text = '') {
-  return {
-    text, children: [], dataset: {}, attributes: {}, parentElement: null,
-    get textContent() {return this.text + this.children.map(child => child.textContent).join(' ');},
-    get firstElementChild() {return this.children[0];},
-    append(child) {child.parentElement = this; this.children.push(child);},
-    prepend(child) {child.parentElement = this; this.children.unshift(child);},
-    remove() {
-      const parent = this.parentElement;
-      if (parent) parent.children.splice(parent.children.indexOf(this), 1);
-      this.parentElement = null;
-    },
-    replaceChildren() {for (const child of [...this.children]) child.remove();},
-    setAttribute(key, value) {this.attributes[key] = value;}
-  };
-}
 
-const categoryCell = node(), detailCard = node(), queue = [], calls = [], cleanups = [];
-categoryCell.append(node('     Fornecedores'));
-const paths = {
-  summary: 'site/H02SF0201M/PFI0201029_EXEC', detail: 'site/H02SF0201M/PFI0201044_EXEC',
-  index: 'site/H02SF0130A/QueryGetCompras', entry: 'site/H02SF0130A/QueryGetCompra',
-  groups: 'site/H02SF0130B/QuerySearchGrupoProd'
-};
-const replies = new Map([[paths.summary, [fornecedores]], [paths.detail, detail], [paths.index, [entry]],
-  [paths.entry, purchaseData], [paths.groups, groupData]]);
-const post = async (endpoint, payload) => {
-  assert.equal(endpoint, 'QueryApi');
-  assert.ok(replies.has(payload.Query));
-  calls.push([payload.Query, payload.QueryParameter]);
-  return {Status: 0, ResultSet: JSON.stringify({ResultSet: replies.get(payload.Query)})};
-};
-const api = {Post: post};
-const nativeLink = {
-  getAttribute: () => 'onDetalhaLanc(75 , 01)', getClientRects: () => [{}],
-  click() {
-    api.Post('QueryApi', {Query: paths.detail, QueryParameter: {
-      ENT_NR_CATF: '19', ENT_DT_BASE: '20261200', ENT_IT_REG: 30, ENT_IT_PERIOD: 30,
-      ENT_DT_INI: 20261201, ENT_DT_FIM: 20261231, ENT_VC_FILIAIS: '3@.@2@.@1'
-    }});
-  }
-};
-const root = {querySelectorAll: () => [{cells: [categoryCell], querySelectorAll: () => [nativeLink]}]};
-vm.runInNewContext(script, {
-  Qook: {screen(select, mount) {
-    assert.equal(select('H02SF0201M'), true);
-    mount({signal: {aborted: false}, identity: () => 'account/1', css() {}, onExit: fn => cleanups.push(fn)});
-  }},
-  window: {angular: {element: () => ({injector: () => ({get: name => name === 'FacNodeHttp' ? api : {
-    getUser: () => ({CompanyBranch: {BranchNumber: 1}})
-  }})})}},
-  document: {body: root, querySelector: selector => selector.includes('ng-controller') ? detailCard : root, createElement: () => node()},
-  qxNode(parent, tag, value, className) {const el = node(value ?? ''); el.className = className; parent.append(el); return el;},
-  MutationObserver: class {observe() {} disconnect() {}},
-  requestAnimationFrame: fn => queue.push(fn), cancelAnimationFrame() {}, setTimeout: () => 1, clearTimeout() {}
-});
-
-async function render() {
-  await new Promise(resolve => setImmediate(resolve));
-  for (const draw of queue.splice(0)) draw();
-}
-
-await api.Post('QueryApi', {Query: paths.summary, QueryParameter: {...period, ENT_IT_REGIME: 1}});
-await render();
-assert.equal(categoryCell.children.length, 1);
-await api.Post('QueryApi', {Query: paths.summary, QueryParameter: period});
-await render();
-const button = categoryCell.children.find(child => child.className === 'qook-dfc-trigger');
-assert.ok(button);
-button.onclick({stopPropagation() {}});
-await render();
-assert.match(categoryCell.textContent, /Produtos de Revenda/);
-assert.match(categoryCell.textContent, /Matéria-Prima › Insumos Gerais/);
-assert.match(detailCard.textContent, /Outras compras/);
-assert.match(detailCard.textContent, /1 de 1 títulos/);
-assert.equal(calls.find(([path]) => path === paths.entry)[1].ENT_NR_COMPRA, '7346');
-assert.equal(calls.find(([path]) => path === paths.index)[1].DtIni, 20261101);
-assert.equal(calls.find(([path]) => path === paths.detail)[1].ENT_VC_FILIAIS, '3@.@2@.@1');
-for (const clean of cleanups) clean();
-assert.equal(api.Post, post);
-assert.equal(categoryCell.children.length, 1);
-
-console.log('DFC: competência mensal, compra 727267, filial, valores ambíguos, parcelas e saldo residual OK');
+const source = script.slice(script.indexOf('  function cascade'),script.indexOf('  const angular'));
+const {nativeRows} = vm.runInNewContext(source + '\n({nativeRows})');
+const opening = nativeRows({...fornecedores,fi011_nr_nivel:'3'}, '01', {...result, groups});
+assert.equal(opening.find(row=>row.fi011_vc_cat.trim()==='Matéria-Prima').fi030_vl_m01, '-20617.78');
+assert.equal(opening.find(row=>row.fi011_vc_cat.trim()==='Insumos Gerais').fi011_nr_catsup,
+  opening.find(row=>row.fi011_vc_cat.trim()==='Matéria-Prima').fi011_nr_cat);
+assert.equal(opening.find(row=>row.fi011_vc_cat.trim()==='Outras compras').fi030_vl_m01, '-2.00');
+assert.equal(opening.filter(row=>row.fi011_nr_catsup==='19').reduce((sum,row)=>sum + Math.round(Number(row.fi030_vl_m01)*100),0),-2437078);
+console.log('DFC: nota 727267, parcelas, saldo residual e hierarquia OK');

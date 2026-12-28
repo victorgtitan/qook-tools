@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Financeiro [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.4.0
+// @version      1.4.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -3580,15 +3580,13 @@ Qook.screen(route=>route==='H02SF0108B',({every,onExit,css})=>{
 });
 mount('cloudfy-dfc-compras',()=>{
 // O total e os títulos vêm da própria consulta do Demonstrativo Financeiro.
-Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, css, identity}) => {
+Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, identity}) => {
   const summaryQuery = 'site/H02SF0201M/PFI0201029_EXEC';
   const drilldownQuery = 'site/H02SF0201M/PFI0201044_EXEC';
   const purchaseQuery = 'site/H02SF0130A/QueryGetCompras';
   const purchaseDetailQuery = 'site/H02SF0130A/QueryGetCompra';
   const productGroupQuery = 'site/H02SF0130B/QuerySearchGrupoProd';
   const productsQuery = 'site/H02SF0102B/QueryGetProduto';
-  const money = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
-  const format = amount => money.format(amount / 100);
   const code = value => /^\d+$/.test(String(value ?? '').trim()) ? String(Number(value)) : '';
   const fold = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toUpperCase();
   const documentId = value => fold(value).replace(/\s+/g, '').replace(/\d+/g, n => n.replace(/^0+(?=\d)/, ''));
@@ -3778,6 +3776,47 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, css, identity}) =
     return month === 1 ? (year - 1) * 10000 + 1201 : year * 10000 + (month - 1) * 100 + 1;
   }
 
+  function cascade(totals, groups, other) {
+    const roots = new Map();
+    for (const [id, amount] of totals) {
+      const path = [], seen = new Set();
+      let key = id;
+      while (groups.has(key) && !seen.has(key)) {
+        seen.add(key);
+        path.unshift(key);
+        key = groups.get(key).parent;
+      }
+      let tree = roots;
+      for (const group of path) {
+        if (!tree.has(group)) tree.set(group, {id: group, amount: 0, label: groups.get(group).name, children: new Map()});
+        const line = tree.get(group);
+        line.amount += amount;
+        tree = line.children;
+      }
+    }
+    roots.set('other', {id: 'other', label: 'Outras compras', amount: other, children: new Map()});
+    return roots;
+  }
+
+  function nativeRows(parent, slot, result) {
+    let next = -1;
+    function build(tree, category, depth) {
+      return [...tree.values()].flatMap(group => {
+        const id = String(next--);
+        const row = {...parent, fi011_nr_cat: id, fi011_nr_catsup: category,
+          fi011_nr_nivel: String(depth), fi011_vc_cat: ' '.repeat((depth - 1) * 4) + group.label,
+          fi030_vl_total: (group.amount / 100).toFixed(2)};
+        for (const field of Object.keys(row)) {
+          if (/^fi030_vl_m/.test(field)) row[field] = field.endsWith(slot) ? row.fi030_vl_total : '0.00';
+          if (/^fi030_it_m/.test(field)) row[field] = '0';
+          if (/^fi030_(nr_pcm|pc_total)/.test(field)) row[field] = '0.00';
+        }
+        return [row, ...build(group.children, id, depth + 1)];
+      });
+    }
+    return build(cascade(result.totals, result.groups, result.other), parent.fi011_nr_cat, Number(parent.fi011_nr_nivel) + 1);
+  }
+
   const angular = window.angular;
   const injector = angular?.element(document.body).injector();
   const api = injector?.get('FacNodeHttp');
@@ -3786,137 +3825,8 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, css, identity}) =
   const activeIdentity = identity();
   const currentBranch = code(injector.get('FacAppParameter').getUser()?.CompanyBranch?.BranchNumber);
   const alive = () => !signal.aborted && identity() === activeIdentity;
-  const query = async (Query, QueryParameter) => rows(await post.call(api, 'QueryApi', {Query, QueryParameter}, false, undefined, 30000));
-
-  let report = null, request = null, generation = 0, frame = null;
-  let trigger, inline, modal;
-  let openingTimer;
-  function clearRequest() {
-    clearTimeout(openingTimer);
-    request = null;
-    inline?.remove();
-    modal?.remove();
-    inline = modal = null;
-  }
-
-  function paint(node, job) {
-    node.replaceChildren();
-    if (!job.result) {
-      const status = qxNode(node, 'p', job.status, job.failed ? 'qook-dfc-error' : '');
-      status.setAttribute('role', 'status');
-      return;
-    }
-    const {totals, other, classified, groups, titleCount, failed} = job.result;
-    const heading = qxNode(node, 'strong', 'Compras por grupo');
-    heading.className = 'qook-dfc-heading';
-    const list = qxNode(node, 'dl', null, 'qook-dfc-list');
-    const entries = [...totals].map(([key, amount]) => [groupPath(key, groups), amount]);
-    entries.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]) || a[0].localeCompare(b[0], 'pt-BR'));
-    for (const [label, amount] of [...entries, ['Outras compras', other], ['Total de Fornecedores', job.report.total]]) {
-      qxNode(list, 'dt', label);
-      qxNode(list, 'dd', format(amount));
-    }
-    const coverage = [`${classified} de ${titleCount} títulos com valor atribuído a um grupo.`];
-    if (failed) coverage.push(`${failed} ${failed === 1 ? 'entrada com falha na consulta' : 'entradas com falha na consulta'}.`);
-    if (job.groupLookupFailed) coverage.push('A consulta complementar ao cadastro de produtos falhou.');
-    qxNode(node, 'p', coverage.join(' '));
-  }
-
-  function rowAnchor() {
-    const root = document.querySelector('#page_content_inner');
-    if (!root || !report) return null;
-    const row = [...root.querySelectorAll('table tbody tr[ng-repeat]')].find(line =>
-      fold(line.cells[0]?.firstElementChild?.textContent ?? line.cells[0]?.textContent) === 'FORNECEDORES');
-    if (!row) return null;
-    const link = [...row.querySelectorAll('a[ng-click^="onDetalhaLanc("]')].find(a =>
-      Number(a.getAttribute('ng-click').match(/,\s*(\d+)\s*\)/)?.[1]) === Number(report.slot) && a.getClientRects().length);
-    return link ? {cell: row.cells[0], link} : null;
-  }
-
-  function modalAnchor() {
-    return document.querySelector('.uk-modal.uk-open main[ng-controller="H02SF0201M-2"] .md-card-content');
-  }
-
-  function update() {
-    frame = null;
-    if (!alive()) return;
-    const anchor = rowAnchor();
-    if (trigger && (!anchor || trigger.parentElement !== anchor.cell)) {
-      trigger.remove();
-      trigger = null;
-    }
-    if (anchor && !trigger) {
-      trigger = qxNode(anchor.cell, 'button', 'Compras por grupo', 'qook-dfc-trigger');
-      trigger.type = 'button';
-      trigger.onclick = event => {
-        event.stopPropagation();
-        if (request?.report === report && request.result) {
-          request.expanded = !request.expanded;
-          schedule();
-          return;
-        }
-        if (request && !request.failed) return;
-        const current = rowAnchor();
-        if (!current) return;
-        clearRequest();
-        const job = request = {report, expanded: true, opened: false, status: 'Abrindo os títulos de Fornecedores…'};
-        openingTimer = setTimeout(() => {
-          if (!job.opened && request === job) fail(job, Error('O detalhamento de Fornecedores não foi carregado. Tente novamente.'));
-        }, 20000);
-        current.link.click();
-        schedule();
-      };
-    }
-    if (trigger) {
-      trigger.disabled = Boolean(request && !request.result && !request.failed);
-      trigger.setAttribute('aria-expanded', String(Boolean(request?.expanded)));
-    }
-    if (!request) return;
-    if (anchor && request.expanded) {
-      if (inline?.parentElement !== anchor.cell) {
-        inline?.remove();
-        inline = qxNode(anchor.cell, 'div', null, 'qook-dfc-panel');
-        inline.onclick = event => event.stopPropagation();
-      }
-      if (inline.dataset.state !== String(request.revision ?? 0)) {
-        paint(inline, request);
-        inline.dataset.state = String(request.revision ?? 0);
-      }
-    } else if (inline) {
-      inline.remove();
-      inline = null;
-    }
-    const target = request.opened ? modalAnchor() : null;
-    if (modal && modal.parentElement !== target) {
-      modal.remove();
-      modal = null;
-    }
-    if (target && !modal) {
-      modal = document.createElement('div');
-      modal.className = 'qook-dfc-panel';
-      target.prepend(modal);
-    }
-    if (modal && modal.dataset.state !== String(request.revision ?? 0)) {
-      paint(modal, request);
-      modal.dataset.state = String(request.revision ?? 0);
-    }
-  }
-
-  function schedule() {
-    if (frame == null && alive()) frame = requestAnimationFrame(update);
-  }
-
-  function refresh(job, status) {
-    job.status = status;
-    job.revision = (job.revision ?? 0) + 1;
-    schedule();
-  }
-
-  function fail(job, error) {
-    if (request !== job || !alive()) return;
-    job.failed = true;
-    refresh(job, error.message || 'Não foi possível detalhar as compras.');
-  }
+  const query = async (Query, QueryParameter) => rows(await post.call(api, 'QueryApi', {Query, QueryParameter}, false));
+  let request;
 
   async function load(job, parameters, detail) {
     try {
@@ -3936,23 +3846,22 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, css, identity}) =
       const candidates = titles.map(title => title.amount < 0 ? candidatesFor(title, index) : []);
       const unique = [...new Map(candidates.flat().map(entry => [entry.id + '/' + entry.seq, entry])).values()];
       const purchases = new Map();
-      let next = 0, completed = 0, failed = 0;
-      const progress = () => refresh(job, `Conferindo notas e parcelas (${completed}/${unique.length})…`);
-      if (unique.length) progress();
-      async function worker() {
-        while (next < unique.length && request === job && alive()) {
-          const entry = unique[next++], key = entry.id + '/' + entry.seq;
-          try {
-            const data = await query(purchaseDetailQuery, {ENT_NR_COMPRA: entry.id, ENT_NR_SEQ: entry.seq});
-            purchases.set(key, readPurchase(data, key, currentBranch));
-          } catch {
-            failed++;
+      let failed = 0;
+      // A consulta nativa aceita um identificador de entrada por chamada.
+      for (let offset = 0; offset < unique.length && request === job && alive(); offset += 100) {
+        const batch = unique.slice(offset, offset + 100);
+        let next = 0;
+        async function worker() {
+          while (next < batch.length && request === job && alive()) {
+            const entry = batch[next++], key = entry.id + '/' + entry.seq;
+            try {
+              const data = await query(purchaseDetailQuery, {ENT_NR_COMPRA: entry.id, ENT_NR_SEQ: entry.seq});
+              purchases.set(key, readPurchase(data, key, currentBranch));
+            } catch { failed++; }
           }
-          completed++;
-          if (completed % 10 === 0 && request === job) progress();
         }
+        await Promise.all(Array.from({length: Math.min(3, batch.length)}, worker));
       }
-      await Promise.all(Array.from({length: Math.min(3, unique.length)}, worker));
       if (request !== job || !alive()) return;
       const itemsWithoutGroup = [...purchases.values()].flatMap(purchase => purchase.items)
         .filter(item => item.product && !groups.has(item.group));
@@ -3971,59 +3880,51 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, css, identity}) =
         return possible.some(purchase => !purchase) ? [] : matchPayments(title, possible, job.report.category);
       });
       job.result = {...reconcile(titles, matches, groups), groups, titleCount: titles.length, failed};
-      refresh(job, '');
+      return job.result;
     } catch (error) {
-      fail(job, error);
+      throw error;
     }
   }
 
   function watchPost(endpoint, payload, ...args) {
-    const result = post.call(this, endpoint, payload, ...args);
-    if (!alive() || endpoint !== 'QueryApi') return result;
-    const parameters = payload?.QueryParameter ?? {};
-    if (payload?.Query === summaryQuery) {
-      const sequence = ++generation, month = baseMonth(parameters);
-      report = null;
-      clearRequest();
-      schedule();
-      if (month) Promise.resolve(result).then(value => {
-        if (sequence !== generation || !alive()) return;
-        report = suppliersFrom(rows(value), month);
-        schedule();
-      }).catch(() => {});
-    } else if (payload?.Query === drilldownQuery && request && !request.opened && !request.failed &&
-        code(parameters.ENT_NR_CATF) === report?.category && String(parameters.ENT_DT_BASE) === report.month &&
-        Number(parameters.ENT_IT_REG) === 30 && Number(parameters.ENT_IT_PERIOD) === 30) {
-      const job = request;
-      job.opened = true;
-      clearTimeout(openingTimer);
-      refresh(job, 'Carregando o detalhamento de Fornecedores…');
-      Promise.resolve(result).then(value => {
-        if (request === job && alive()) return load(job, parameters, rows(value));
-      }).catch(error => fail(job, error));
-    }
-    return result;
+    const pending = post.call(this, endpoint, payload, ...args);
+    if (!alive() || endpoint !== 'QueryApi' || payload?.Query !== summaryQuery) return pending;
+    const filters = payload.QueryParameter ?? {}, month = baseMonth(filters);
+    const job = request = {};
+    if (!month) return pending;
+    return pending.then(async response => {
+      try {
+        const data = rows(response);
+        job.report = suppliersFrom(data, month);
+        if (!job.report || request !== job || !alive()) return response;
+        const [branches, accounts] = await Promise.all([
+          filters.ENT_VC_FILIAIS ? [] : query('site/H02SF0201M/QueryGetFiliais', {}),
+          filters.ENT_VC_CONTAS ? [] : query('site/H02SF0201M/QueryGetContasBancarias', {})
+        ]);
+        if (request !== job || !alive()) return response;
+        const parameters = {...filters, ENT_VC_FILIAIS: filters.ENT_VC_FILIAIS || branches.map(row => row.ad002_nr_filial).join('@.@'),
+          ENT_VC_CONTAS: filters.ENT_VC_CONTAS || accounts.map(row => row.fi020_nr_conta).join('@.@'),
+          ENT_IT_REG: 30, ENT_IT_TIPO: filters.ENT_IT_SITUAC, ENT_IT_TOTAL: 0,
+          ENT_NR_CATF: job.report.category, ENT_DT_BASE: month};
+        delete parameters.ENT_IT_REGIME;
+        delete parameters.ENT_IT_SITUAC;
+        const detail = await query(drilldownQuery, parameters);
+        if (request !== job || !alive()) return response;
+        const result = await load(job, parameters, detail);
+        if (!result || request !== job || !alive()) return response;
+        const original = typeof response.ResultSet === 'string' ? JSON.parse(response.ResultSet) : response.ResultSet;
+        const index = data.findIndex(row => code(row.fi011_nr_cat) === job.report.category);
+        const injected = nativeRows(data[index], job.report.slot, result);
+        const updated = {...original, ResultSet: [...original.ResultSet.slice(0, index + 1), ...injected, ...original.ResultSet.slice(index + 1)]};
+        return {...response, ResultSet: typeof response.ResultSet === 'string' ? JSON.stringify(updated) : updated};
+      } catch (error) {
+        console.warn('[Qook Financeiro] Compras por grupo:', error.message);
+        return response;
+      }
+    });
   }
-
   api.Post = watchPost;
-  css(`
-    .qook-dfc-trigger{margin-left:10px;padding:3px 8px;border:1px solid #9bb5d0;border-radius:4px;background:#fff;color:#194c77;cursor:pointer;font:inherit}
-    .qook-dfc-trigger:disabled{opacity:.65;cursor:wait}
-    .qook-dfc-trigger:focus-visible{outline:2px solid #194c77;outline-offset:2px}
-    .qook-dfc-panel{margin:8px 0 10px;padding:7px 11px;max-width:620px;border-left:3px solid #5081af;background:#f5f8fc;color:#213144;white-space:normal}
-    .qook-dfc-panel p{margin:4px 0;font-size:12px}.qook-dfc-error{color:#9b261d}
-    .qook-dfc-list{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 16px;margin:5px 0}
-    .qook-dfc-list dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}.qook-dfc-list dt:last-of-type,.qook-dfc-list dd:last-of-type{border-top:1px solid #a9b9ca;padding-top:4px;font-weight:bold}
-  `);
-  const observer = new MutationObserver(schedule);
-  observer.observe(document.querySelector('#main_view') || document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style']});
-  onExit(() => {
-    observer.disconnect();
-    if (frame != null) cancelAnimationFrame(frame);
-    if (api.Post === watchPost) api.Post = post;
-    trigger?.remove();
-    clearRequest();
-  });
+  onExit(() => { if (api.Post === watchPost) api.Post = post; });
 });
 });
 });
