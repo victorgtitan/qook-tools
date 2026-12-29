@@ -247,6 +247,33 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, identity}) => {
   const alive = () => !signal.aborted && identity() === activeIdentity;
   const query = async (Query, QueryParameter) => rows(await post.call(api, 'QueryApi', {Query, QueryParameter}, false));
   let request;
+  let purchaseView = 'group';
+  const viewFilter = document.createElement('select');
+  viewFilter.className = 'md-btn md-btn-wave qook-dfc-purchase-view';
+  viewFilter.setAttribute('aria-label', 'Apresentação das compras');
+  for (const [value, label] of [['group', 'Compras por grupo'], ['category', 'Compras por categoria']]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    viewFilter.append(option);
+  }
+  viewFilter.addEventListener('change', () => { purchaseView = viewFilter.value; });
+
+  function mountViewFilter() {
+    if (!alive() || viewFilter.isConnected) return;
+    const buttons = document.querySelectorAll('#page_content_inner button');
+    const regime = [...buttons].find(button => fold(button.textContent).startsWith('REGIME DE '));
+    if (!regime) return;
+    const wrapper = regime.closest('[data-uk-dropdown]');
+    (wrapper && wrapper.querySelectorAll('button').length === 1 ? wrapper : regime).after(viewFilter);
+  }
+
+  const filterStyle = document.createElement('style');
+  filterStyle.textContent = '.qook-dfc-purchase-view{width:auto;margin:0 8px;vertical-align:middle;background-color:white;text-align:left;cursor:pointer}';
+  document.head.append(filterStyle);
+  const filterObserver = new MutationObserver(mountViewFilter);
+  filterObserver.observe(document.querySelector('#main_view') || document.body, {childList: true, subtree: true});
+  mountViewFilter();
 
   async function load(job, parameters, detail) {
     try {
@@ -310,7 +337,7 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, identity}) => {
     if (!alive() || endpoint !== 'QueryApi' || payload?.Query !== summaryQuery) return pending;
     const filters = payload.QueryParameter ?? {}, month = baseMonth(filters);
     const job = request = {};
-    if (!month) return pending;
+    if (!month || purchaseView === 'category') return pending;
     return pending.then(async response => {
       try {
         const data = rows(response);
@@ -343,5 +370,10 @@ Qook.screen(route => route === 'H02SF0201M', ({signal, onExit, identity}) => {
     });
   }
   api.Post = watchPost;
-  onExit(() => { if (api.Post === watchPost) api.Post = post; });
+  onExit(() => {
+    filterObserver.disconnect();
+    viewFilter.remove();
+    filterStyle.remove();
+    if (api.Post === watchPost) api.Post = post;
+  });
 });
