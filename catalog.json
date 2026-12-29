@@ -44,10 +44,10 @@
   "qook-estoque": {
     "name": "Qook Estoque",
     "channels": {
-      "beta": "1.0.0"
+      "beta": "1.1.0"
     },
     "updated": {
-      "beta": "2026-12-19T18:21:23.000Z"
+      "beta": "2026-12-29T16:04:04.595Z"
     }
   },
   "qook-financeiro": {

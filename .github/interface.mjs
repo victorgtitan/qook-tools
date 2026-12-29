@@ -7,7 +7,7 @@ export const packages=[
   ['dashboard','Dashboard','0.1.45',['experimental'],'experimental'],
   ['produtos','Produtos','1.1.1',['copia-produto','precos-multiloja','insumos-produtos','cadastro-produto']],
   ['clientes','Clientes','1.0.0',['clientes-lote']],
-  ['estoque','Estoque','1.0.0',['inventario','entrada-mercadorias']],
+  ['estoque','Estoque','1.1.0',['inventario','entrada-mercadorias','cobranca-entrada']],
   ['financeiro','Financeiro','1.4.8',['conciliador-bancario','fechamento','dfc-compras','dashboard-financeiro']],
   ['fiscal','Fiscal','1.0.0',['nfce-pendentes']],
   ['auditoria','Auditoria','1.1.2',['auditoria-praca','pesquisa-cupons']],
