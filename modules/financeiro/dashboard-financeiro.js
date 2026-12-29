@@ -80,6 +80,41 @@ function payableRows(records, context, overdue) {
   }).sort((left, right) => left.date - right.date);
 }
 
+function payableBalance(rows) {
+  const values = rows.map(({ FI020_VL_SDO: value }) => value == null || String(value).trim() === '' ? NaN : Math.round(Number(value) * 100));
+  return values.length && values.every(Number.isSafeInteger) ? values.reduce((sum, value) => sum + value, 0) : null;
+}
+
+function suggestPayables(rows, balance) {
+  const selected = new Set();
+  for (const row of rows) {
+    if (row.total > 0 && row.total <= balance) {
+      selected.add(row);
+      balance -= row.total;
+    }
+  }
+  return selected;
+}
+
+function queryPayableBalance(context) {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => finish(null), 20000);
+    function finish(value) {
+      clearTimeout(timer);
+      resolve(value);
+    }
+    try {
+      context.injector.get('FacQuery').Exec({
+        Query: 'H02SF0201I/QueryGetContasBancarias',
+        Parameters: { ENT_DT_REF: context.date, ENT_VC_FILIAIS: context.branches.join('@.@') },
+        ShowWaitWindow: false,
+        OnSucess: rows => finish(Array.isArray(rows) ? payableBalance(rows) : null),
+        OnError: () => finish(null)
+      });
+    } catch { finish(null); }
+  });
+}
+
 Qook.screen(route => route === 'H02SF0201I', ({ signal, listen, onExit, every, css, identity }) => {
   const cards = new Set();
   let dialog;
@@ -87,10 +122,18 @@ Qook.screen(route => route === 'H02SF0201I', ({ signal, listen, onExit, every, c
   css(`
     ${cardSelector}{cursor:pointer}
     ${cardSelector}:hover,${cardSelector}:focus-visible{outline:2px solid var(--qook-accent,#1976d2);outline-offset:2px}
-    dialog.qook-payable-dialog{padding:0;border:0;background:transparent;width:min(1060px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 32px);color:inherit}
+    dialog.qook-payable-dialog{padding:0;border:0;background:transparent;width:min(1260px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 32px);color:inherit}
     .qook-payable-dialog::backdrop{background:rgba(0,0,0,.6)}
-    .qook-payable-dialog>.qook-payable-panel{box-sizing:border-box;padding:24px;margin:0}
-    .qook-payable-dialog .qook-payable-table{overflow:auto;max-height:52vh}
+    .qook-payable-dialog>.qook-payable-panel{box-sizing:border-box;padding:24px;margin:0;border-radius:12px}
+    .qook-payable-dialog .qook-payable-table{overflow:auto;max-height:44vh;border:1px solid var(--qook-border,#dce3eb);border-radius:8px}
+    .qook-payable-dialog .qook-payable-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+    .qook-payable-dialog .qook-payable-summary>div{border:1px solid var(--qook-border,#dce3eb);border-radius:8px;padding:12px}
+    .qook-payable-dialog .qook-payable-summary strong{display:block;font-size:19px;margin-top:4px;font-variant-numeric:tabular-nums}
+    .qook-payable-dialog .qook-payable-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}
+    .qook-payable-dialog .qook-payable-table table{margin:0}
+    .qook-payable-dialog .qook-payable-table th{position:sticky;top:0;background:var(--qook-surface,#fff);white-space:nowrap}
+    .qook-payable-dialog .qook-payable-table tr.qook-payable-selected{background:var(--qook-soft,#eaf4ff)}
+    .qook-payable-dialog input[type=checkbox]{width:17px;height:17px;accent-color:var(--qook-accent,#1976d2)}
     .qook-payable-dialog .qook-payable-table td:last-child,
     .qook-payable-dialog .qook-payable-table th:last-child{text-align:right;white-space:nowrap}
   `);
@@ -136,13 +179,55 @@ Qook.screen(route => route === 'H02SF0201I', ({ signal, listen, onExit, every, c
     };
   }
 
-  function showRows(body, rows, context) {
+  function showRows(body, rows, context, balance) {
     const total = rows.reduce((sum, row) => sum + row.total, 0);
     body.textContent = '';
     qxNode(body, 'p', payableCount.format(rows.length) + ' lançamentos · Total ' + payableCurrency.format(total / 100));
     if (total !== context.amount) {
       qxNode(body, 'p', 'O total da consulta difere do card (' + payableCurrency.format(context.amount / 100) + '). Atualize o dashboard para conferir.', 'uk-alert uk-alert-warning');
     }
+    const money = cents => cents === null ? 'Indisponível' : payableCurrency.format(cents / 100);
+    const summary = qxNode(body, 'div', null, 'qook-payable-summary');
+    function metric(label) {
+      const tile = qxNode(summary, 'div');
+      qxNode(tile, 'span', label, 'uk-text-muted');
+      return qxNode(tile, 'strong');
+    }
+    metric('Saldo das contas filtradas').textContent = money(balance);
+    const selectedValue = metric('Total selecionado');
+    const remainingValue = metric('Saldo após seleção');
+    const toolbar = qxNode(body, 'div', null, 'qook-payable-toolbar');
+    const suggest = qxNode(toolbar, 'button', 'Selecionar o que cabe no saldo', 'md-btn md-btn-primary');
+    const clear = qxNode(toolbar, 'button', 'Limpar seleção', 'md-btn md-btn-flat');
+    suggest.type = clear.type = 'button';
+    suggest.disabled = balance === null || balance <= 0 || !rows.length;
+    const status = qxNode(toolbar, 'span', '', 'uk-text-muted');
+    status.setAttribute('role', 'status');
+    const controls = new Map();
+    let selection = new Set();
+    function update() {
+      const selected = [...selection].reduce((sum, row) => sum + row.total, 0);
+      const remaining = balance === null ? null : balance - selected;
+      const shortfall = remaining !== null && remaining < 0 && selection.size > 0;
+      selectedValue.textContent = money(selected);
+      remainingValue.textContent = money(remaining);
+      remainingValue.classList.toggle('md-color-red-600', remaining !== null && remaining < 0);
+      status.textContent = shortfall ? 'Faltam ' + money(-remaining) + ' para cobrir a seleção' : payableCount.format(selection.size) + ' selecionados';
+      clear.disabled = !selection.size;
+      for (const [entry, checkbox] of controls) {
+        checkbox.checked = selection.has(entry);
+        checkbox.closest('tr').classList.toggle('qook-payable-selected', checkbox.checked);
+      }
+    }
+    suggest.addEventListener('click', () => {
+      selection = suggestPayables(rows, balance);
+      update();
+    });
+    clear.addEventListener('click', () => {
+      selection.clear();
+      update();
+    });
+    update();
     if (!rows.length) {
       qxNode(body, 'p', 'Nenhum lançamento em aberto para este recorte.', 'uk-text-muted');
       return;
@@ -150,12 +235,23 @@ Qook.screen(route => route === 'H02SF0201I', ({ signal, listen, onExit, every, c
     const scroll = qxNode(body, 'div', null, 'qook-payable-table');
     const table = qxNode(scroll, 'table', null, 'uk-table uk-table-striped uk-table-hover uk-table-condensed');
     const header = qxNode(qxNode(table, 'thead'), 'tr');
-    for (const label of ['Vencimento', 'Filial', 'Descrição', 'Fornecedor', 'Documento', 'Categoria', 'Valor']) {
+    for (const label of ['Selecionar', 'Vencimento', 'Filial', 'Descrição', 'Fornecedor', 'Documento', 'Categoria', 'Valor']) {
       qxNode(header, 'th', label).scope = 'col';
     }
     const list = qxNode(table, 'tbody');
-    for (const { date, record, total } of rows) {
+    for (const entry of rows) {
+      const { date, record, total } = entry;
       const row = qxNode(list, 'tr');
+      const checkbox = qxNode(qxNode(row, 'td'), 'input');
+      checkbox.type = 'checkbox';
+      checkbox.disabled = total <= 0;
+      checkbox.setAttribute('aria-label', 'Selecionar ' + (record.FI030_VC_LANC || record.FI030_VC_NRDOC || 'lançamento') + ' · ' + money(total));
+      controls.set(entry, checkbox);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) selection.add(entry);
+        else selection.delete(entry);
+        update();
+      });
       for (const value of [payableDate(date), record.AD002_VC_FILIAL, record.FI030_VC_LANC,
         record.AD020_VC_PESSOA, record.FI030_VC_NRDOC, record.FI011_VC_CAT, payableCurrency.format(total / 100)]) {
         qxNode(row, 'td', value || '—');
@@ -203,8 +299,11 @@ Qook.screen(route => route === 'H02SF0201I', ({ signal, listen, onExit, every, c
         return;
       }
       body.textContent = 'Consultando lançamentos…';
-      const rows = await queryPayableTitles(context.injector, context, config.overdue, isCurrent);
-      if (isCurrent()) showRows(body, payableRows(rows, context, config.overdue), context);
+      const [rows, balance] = await Promise.all([
+        queryPayableTitles(context.injector, context, config.overdue, isCurrent),
+        queryPayableBalance(context)
+      ]);
+      if (isCurrent()) showRows(body, payableRows(rows, context, config.overdue), context, balance);
       else if (popup === dialog) closeDialog();
     } catch {
       if (isCurrent()) body.textContent = 'Não foi possível consultar os lançamentos. Feche e tente novamente.';
