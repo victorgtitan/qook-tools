@@ -53,10 +53,10 @@
   "qook-financeiro": {
     "name": "Qook Financeiro",
     "channels": {
-      "beta": "1.4.6"
+      "beta": "1.4.7"
     },
     "updated": {
-      "beta": "2026-12-29T15:08:39.751Z"
+      "beta": "2026-12-29T15:16:18.655Z"
     }
   },
   "qook-fiscal": {

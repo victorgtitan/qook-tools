@@ -89,7 +89,7 @@ Qook.screen(route => route === 'H02SF0201I', ({ signal, listen, onExit, every, c
     ${cardSelector}:hover,${cardSelector}:focus-visible{outline:2px solid var(--qook-accent,#1976d2);outline-offset:2px}
     dialog.qook-payable-dialog{padding:0;border:0;background:transparent;width:min(1060px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 32px);color:inherit}
     .qook-payable-dialog::backdrop{background:rgba(0,0,0,.6)}
-    .qook-payable-dialog>.uk-modal-dialog{box-sizing:border-box;width:auto;max-width:none;margin:0}
+    .qook-payable-dialog>.qook-payable-panel{box-sizing:border-box;padding:24px;margin:0}
     .qook-payable-dialog .qook-payable-table{overflow:auto;max-height:52vh}
     .qook-payable-dialog .qook-payable-table td:last-child,
     .qook-payable-dialog .qook-payable-table th:last-child{text-align:right;white-space:nowrap}
@@ -170,7 +170,7 @@ Qook.screen(route => route === 'H02SF0201I', ({ signal, listen, onExit, every, c
     const context = contextFor(card, config);
     const popup = qxNode(document.body, 'dialog', null, 'qook-payable-dialog');
     dialog = popup;
-    const panel = qxNode(popup, 'section', null, 'uk-modal-dialog');
+    const panel = qxNode(popup, 'section', null, 'md-card qook-payable-panel');
     const heading = qxNode(panel, 'header', null, 'uk-modal-header');
     const title = qxNode(heading, 'h2', config.label, 'uk-modal-title');
     title.id = 'qook-payable-title';
