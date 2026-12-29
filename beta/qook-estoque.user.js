@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Estoque [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.1.0
+// @version      1.1.1
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -600,7 +600,6 @@ mount('cloudfy-entrada-mercadorias',()=>{
   Qook.poll(screen=>screen==='H02SF0130A',sync, 500);
   sync();
 });
-});
 mount('cloudfy-cobranca-entrada',()=>{
   'use strict';
   const categorySelector = '[skn-id="Components.FI011_NR_CAT"]';
@@ -683,7 +682,8 @@ mount('cloudfy-cobranca-entrada',()=>{
         max-width:100%; padding:3px 3px 7px }
       .qook-charge-rail button { flex:none; white-space:nowrap; border:1px solid #8b9aaa60;
         border-radius:8px; padding:10px 14px; font:inherit; font-weight:700;
-        color:inherit; background:#8b9aaa12; cursor:pointer }
+        color:var(--qook-charge-text,#536172); background:var(--qook-charge-surface,#fff); cursor:pointer }
+      body.dark_theme .qook-charge-rail { --qook-charge-text:#e9eef4; --qook-charge-surface:#253246 }
       .qook-charge-rail button[aria-pressed="true"] { color:white; background:#155b9e; border-color:#155b9e }
       .qook-charge-rail button:focus-visible { outline:2px solid #1976d2; outline-offset:1px }
       .qook-charge-rail button[hidden] { display:none }
@@ -709,7 +709,7 @@ mount('cloudfy-cobranca-entrada',()=>{
       detach();
       if (!purchase || !scope.DP || !scope.Components?.FI011_NR_CAT) return;
 
-      const validator = category.closest('[skn-id="Components.ValidatorPag"]');
+      const validator = category.closest('[ng-if="!Compra.CobrancaImportada"]');
       const query = element.injector()?.get('FacQuery');
       if (!validator || !query) return;
       const controls = fields.map(field => ({
@@ -753,5 +753,6 @@ mount('cloudfy-cobranca-entrada',()=>{
     every(sync, 400);
     sync();
   });
+});
 });
 })();
