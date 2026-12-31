@@ -116,19 +116,28 @@ function query(service,Query,Parameters){
 }
 const paymentLabel=v=>norm(v).replace(/[^A-Z0-9]+/g,' ').trim();
 const paymentType=v=>paymentLabel(v).match(/\b(CREDITO|DEBITO|VOUCHER|PIX|ONLINE)\b/)?.[1]||'';
+const cardBrand=v=>paymentLabel(v).replace(/^(VC|VISA) ELECTRON$/,'VISA ELECTRON');
 function matchCardParts(parts,transactions,couponTotal,mixed){
   const candidates=parts.map(p=>{
-    const type=paymentType(p.form),brand=paymentLabel(p.brand),network=paymentLabel(p.network);
+    const type=paymentType(p.form),brand=cardBrand(p.brand),network=paymentLabel(p.network);
     if(!type||mixed&&!brand||manualName(p.form))return [];
-    return transactions.filter(t=>{
+    const hits=transactions.filter(t=>{
       const nsu=String(t.CC074_VC_NSU??'').trim();
-      const typeTEF=paymentType(t.CC074_VC_FPAGAME),networkTEF=paymentLabel(t.CC074_VC_ADQUI);
+      const typeTEF=paymentType(t.CC074_VC_FPAGAME);
       const paid=cents(t.CC074_VL_PAGAME);
       return nsu&&p.net===paid&&(!typeTEF||typeTEF===type)&&
-        (!brand||brand===paymentLabel(t.CC074_VC_PRDCARI))&&(!network||!networkTEF||network===networkTEF)&&
+        (!brand||brand===cardBrand(t.CC074_VC_PRDCARI))&&
         (!p.nsu||String(p.nsu).trim()===nsu)&&
         (mixed||cents(t.CC074_VL_TOTAL)===couponTotal);
     });
+    const sameNetwork=t=>{
+      const label=paymentLabel(t.CC074_VC_ADQUI);
+      return !network||!label||network===label;
+    };
+    const direct=hits.filter(sameNetwork);
+    if(direct.length||!mixed)return direct;
+    // The same acquirer can have different labels in the payment and card reports.
+    return hits.filter(t=>cents(t.CC074_VL_TOTAL)===couponTotal);
   });
   const uses=new Map();
   for(const hits of candidates)for(const t of hits){
