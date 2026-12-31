@@ -265,6 +265,21 @@ console.log('Vínculo por janela única, sobreposição, lacuna e precedência d
   assert.equal(result.payments.length,268);
   assert.equal(result.payments.reduce((n,x)=>n+x.net,0),268000);
   assert.equal(result.exclusions.size,0);
+  const fiscalCheck=vm.runInNewContext(source.split('Qook.screen(')[0]+';fiscalRows',{syncQookTheme(){}});
+  const makeNote=(cupom,n,value='10.00',status='Emitida',code=20)=>({
+    cc081_nr_cupom:cupom,cc081_vc_chave:String(n).padStart(44,'0'),cc081_dt_emiss:day,
+    cc081_vl_total:value,cc081_vc_situac:status,cc081_it_situac:code
+  });
+  const notes=rows.map((c,i)=>makeNote(c.CC072_NR_CUPOM,i+1));
+  assert.equal(fiscalCheck(rows,notes,windows,windows,day).filter(r=>r.status==='Vinculado').length,268);
+  const sample=rows.slice(0,5), second=sample[1].CC072_NR_CUPOM, fifth=sample[4].CC072_NR_CUPOM;
+  const custom=[notes[0],makeNote(second,900,'9.00'),notes[2],makeNote(sample[2].CC072_NR_CUPOM,901),
+    makeNote(fifth,902,'10.00','Cancelada',99),makeNote('999999',903)];
+  assert.deepEqual(Array.from(fiscalCheck(sample,custom,windows,windows,day),r=>r.status),[
+    'Vinculado','Valor divergente','Mais de uma nota emitida','Sem documento localizado','Revisar situação fiscal','Nota sem cupom no recorte'
+  ]);
+  const repeated={...sample[0],CC072_NR_CAIXA:2,CC072_IT_HRFECHM:'151000'};
+  assert.equal(fiscalCheck([sample[0],repeated],[notes[0]],windows,[windows[0]],day)[0].status,'Vínculo ambíguo');
   const overnight={...windows[0],CC077_DT_ABERT:'19:45',CC077_DT_FECHAM:'01/01/2027 02:18'};
   const afterMidnight={...rows[0],CC072_IT_HRFECHM:'013001'};
   assert.equal(indexShifts([overnight],[afterMidnight]).matches.get(afterMidnight)[0],overnight);

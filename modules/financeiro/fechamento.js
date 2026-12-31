@@ -421,6 +421,51 @@ function cardEvidence(models,transactions,coupons,shifts){
   }
   return result;
 }
+function fiscalRows(coupons,documents,moves,selected,day){
+  const shifts=indexShifts(moves,coupons);
+  const byCupom=new Map(), byDocument=new Map(), seen=new Set();
+  for(const c of coupons){
+    if(+c.CC072_IT_SITUAC!==9)continue;
+    const key=JSON.stringify([c.CC072_DT_MOVTO,c.CC072_NR_CAIXA,c.CC072_NR_CUPOM].map(String));
+    if(seen.has(key))continue;
+    seen.add(key);
+    const id=String(c.CC072_NR_CUPOM??'');
+    if(!byCupom.has(id))byCupom.set(id,[]);
+    byCupom.get(id).push(c);
+  }
+  const issued=n=>String(n.cc081_it_situac)==='20'&&norm(n.cc081_vc_situac)==='EMITIDA'&&/^\d{44}$/.test(String(n.cc081_vc_chave));
+  const docKey=n=>JSON.stringify([n.cc081_vc_chave,n.cc081_vc_nnfe,n.cc081_dt_emiss,n.cc081_nr_cupom,n.cc081_it_situac,n.cc081_vl_total].map(String));
+  for(const n of documents)byDocument.set(docKey(n),n);
+  const notes=[...byDocument.values()], consumed=new Set(), rows=[];
+  const notesByCupom=new Map();
+  for(const n of notes){
+    const id=String(n.cc081_nr_cupom??'');
+    if(!notesByCupom.has(id))notesByCupom.set(id,[]);
+    notesByCupom.get(id).push(n);
+  }
+  const all=moves.every(m=>selected.includes(m));
+  const selectedBoxes=new Set(selected.map(m=>String(m.CC077_NR_CAIXA)));
+  for(const [id,sales] of byCupom)for(const c of sales){
+    const shift=shifts.matches.get(c),move=shift.length===1?shift[0]:null;
+    const emissionDay=move?couponDay(move,c):day;
+    const docs=(notesByCupom.get(id)||[]).filter(n=>[day,emissionDay].includes(String(n.cc081_dt_emiss)));
+    for(const n of docs)consumed.add(n);
+    if(move?!selected.includes(move):!selectedBoxes.has(String(c.CC072_NR_CAIXA)))continue;
+    const active=docs.filter(issued);
+    const sale=cents(c.CC072_VL_TOTAL);
+    const ambiguous=!move||sales.length>1;
+    const fiscal=ambiguous?null:sum(active,n=>cents(n.cc081_vl_total));
+    const status=ambiguous?'Vínculo ambíguo':active.length>1?'Mais de uma nota emitida':
+      !docs.length?'Sem documento localizado':!active.length?'Revisar situação fiscal':
+      fiscal!==sale?'Valor divergente':docs.some(n=>!issued(n))?'Emitida com histórico fiscal':'Vinculado';
+    rows.push({id,box:c.CC003_VC_CAIXA,sale,fiscal,status,docs});
+  }
+  if(all)for(const n of notes){
+    if(consumed.has(n)||String(n.cc081_dt_emiss)!==day)continue;
+    rows.push({id:n.cc081_nr_cupom||'',box:'',sale:null,fiscal:issued(n)?cents(n.cc081_vl_total):0,status:'Nota sem cupom no recorte',docs:[n]});
+  }
+  return rows;
+}
 function advanceKey(c,p){
   return JSON.stringify([c.CC072_DT_MOVTO,c.CC072_NR_CAIXA,c.CC072_NR_CUPOM,p.CC074_NR_PAGTO].map(String));
 }
@@ -609,6 +654,11 @@ const style=String.raw`
 .uk-modal-dialog[data-qfc-wide]:has(.qfc .audit-panel){
   width:max(var(--qfc-width),min(91vw,1820px))!important
 }
+.qfc .fiscal-card{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.qfc .fiscal-card strong,.qfc .fiscal-card small{display:block}
+.qfc .fiscal-panel .measures{margin:12px 0}
+.qfc .fiscal-panel .fiscal-tools{display:flex;align-items:center;gap:12px;margin:10px 0;flex-wrap:wrap}
+.qfc .fiscal-detail{margin:8px 0;overflow-wrap:anywhere}
 .qfc:has(.audit-panel){padding:8px}
 .qfc .audit-panel{margin-top:8px;padding:0 16px 12px;min-width:0}
 .qfc .audit-panel>h3:first-child{margin:0 -16px;padding:14px 16px;font-size:19px;line-height:1.25;border-bottom:1px solid var(--line)}
@@ -820,11 +870,12 @@ function calendarStats(groups){
   const done=days.filter(list=>list.every(m=>+m.CC077_IT_SITUAC===3)).length;
   return {done,pending:days.length-done,sales:sum(rows,m=>cents(m.CC077_VL_VENDAS||0)),rows};
 }
+const fiscalCalendarRequests=new WeakMap();
 function mountCalendar(pane,s,injector){
   const app=injector.get('FacAppParameter'),branch=()=>String(app.getUser().CompanyBranch.BranchNumber);
   const original=s.onAtualizaDataGrid,root=document.createElement('div');
   const today=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);};
-  let mode='all',end=today(),groups=new Map(),selected='',serial=0,loaded='',alive=true;
+  let mode='all',end=today(),groups=new Map(),selected='',serial=0,loaded='',alive=true,fiscalPick=false;
   const valid=()=>alive&&!s.$$destroyed&&pane.isConnected;
   root.className='qfc qfc-calendar';
   pane.before(root);pane.classList.add('qfc-off');
@@ -847,6 +898,8 @@ function mountCalendar(pane,s,injector){
       (message?'<div role="status">'+esc(message)+'</div>':
       '<div class="bar cal-summary"><span>Vendas <b>R$ '+fmt(stats.sales)+'</b></span><span>Dias conciliados <b>'+stats.done+'</b></span><span>Dias pendentes <b>'+stats.pending+'</b></span><span>Diferença dos fechados '+dayDelta(stats.rows)+'</span>'+
       '<select aria-label="Filtrar dias">'+Object.entries(modes).map(([key,label])=>'<option value="'+key+'" '+(key===mode?'selected':'')+'>'+label+'</option>').join('')+'</select></div>'+
+      '<div class="fiscal-card"><div><strong>Validação fiscal</strong><small>Fechamento de '+date(last)+'</small></div>'+
+      '<button class="action" type="button" data-day="'+last+'" data-fiscal '+(!groups.get(last)?.length?'disabled':'')+'>Abrir fiscal da data final</button></div>'+
       '<div class="days">'+days.map((d,i)=>{
         const list=groups.get(d)||[],n=list.length,partial=list.some(m=>+m.CC077_IT_SITUAC===1)&&list.some(m=>+m.CC077_IT_SITUAC!==1);
         const done=list.filter(m=>+m.CC077_IT_SITUAC===3).length;
@@ -906,6 +959,7 @@ function mountCalendar(pane,s,injector){
     if('close' in x)return root.querySelector('dialog').close();
     const day=x.day||selected,list=groups.get(day);
     if(!list?.length)return;
+    if(x.day)fiscalPick='fiscal' in x;
     if(x.day&&list.length>1)return choose(day,list);
     const dialog=root.querySelector('dialog');
     const rows=x.day?list:Array.from(dialog.querySelectorAll('input:checked:not(:disabled)'),el=>list[+el.value]);
@@ -913,6 +967,8 @@ function mountCalendar(pane,s,injector){
     if(!x.day)dialog.close();
     s.$evalAsync(()=>{
       if(!valid()||loaded!==branch()||groups.get(day)!==list||+s.VARS.MODO_TELA!==1)return;
+      if(fiscalPick)fiscalCalendarRequests.set(s,{day,filial:loaded});
+      else fiscalCalendarRequests.delete(s);
       if(rows.length>1){
         if(batchAllowed(list,s.PermissaoConcLote)&&canBatch(rows,s.PermissaoConcLote))s.CheckBoxOnClickMovimentos(rows.map(m=>({...m})));
       }else s.onConsultaFechamento({...rows[0]});
@@ -1063,6 +1119,7 @@ function start(pane,s,injector,dayRows=[]){
     $('.save-status')?.remove();
     draw();
   }
+  const fiscalResults=new WeakMap();
   let note=head.CC077_VC_OBS||'',view='main',generation=0,dirty=false;
   const fee=()=>cfg.keep?Math.abs(b.find(0).calc):0;
   const btn=(id,label,cls='')=>'<button type="button" data-act="'+id+'" class="action '+cls+'">'+label+'</button>';
@@ -1284,7 +1341,7 @@ function start(pane,s,injector,dayRows=[]){
   function cleanup(){generation++;release();release=()=>{};}
   function draw(){
     cleanup();
-    root.innerHTML='<div class="bar top"><h3 class="grow">'+(b.again?'Reconciliação':'Conferência de caixa')+' · '+date(day)+' · '+(active<0?b.moves.length+' mov.':movementName(b.moves[0]))+'</h3>'+btn('main','Conciliação',view==='main'?'active':'')+btn('audit/all','Auditoria',view==='audit'?'active':'')+btn('prefs','Parâmetros')+btn('original','Tela original')+'</div><div id="qfc-body"></div>';
+    root.innerHTML='<div class="bar top"><h3 class="grow">'+(b.again?'Reconciliação':'Conferência de caixa')+' · '+date(day)+' · '+(active<0?b.moves.length+' mov.':movementName(b.moves[0]))+'</h3>'+btn('main','Conciliação',view==='main'?'active':'')+btn('audit/all','Auditoria',view==='audit'?'active':'')+btn('fiscal','Fiscal',view==='fiscal'?'active':'')+btn('prefs','Parâmetros')+btn('original','Tela original')+'</div><div id="qfc-body"></div>';
     const body=$('#qfc-body');
     if(view==='prefs'){
       body.innerHTML='<div class="box"><h3>Parâmetros da filial '+esc(filial)+'</h3>'+
@@ -1296,9 +1353,10 @@ function start(pane,s,injector,dayRows=[]){
         '<p>Separe termos por vírgulas. Salvar reinicia a conferência. Preferências locais por empresa e filial.</p>'+btn('store','Salvar parâmetros','main')+'</div>';
       return;
     }
-    if(view==='audit')return;
+    if(view==='audit'||view==='fiscal')return;
     const sale=sum(b.moves,m=>cents(m.CC077_VL_VENDAS)),term=b.find(50)?.calc||0;
     body.innerHTML='<div class="measures">'+metric('Total de vendas',fmt(sale))+metric('Vendas à vista',fmt(sale-term))+metric('Vendas a prazo',fmt(term))+metric('Diferença do movimento',delta(movementDifference(b)))+'</div>'+
+      fiscalCard()+
       '<div class="signals" id="signals" aria-live="polite">'+signals(b)+'</div>'+
       '<div class="columns"><div><div class="box ledger"><div class="section"><button type="button" class="auditlink" data-act="audit/cash">Dinheiro</button>'+lens('cash')+'</div>'+ledger()+
       '<div class="actions">'+confirm('cash')+'</div></div>'+
@@ -1440,6 +1498,78 @@ function start(pane,s,injector,dayRows=[]){
       throw error;
     });
     return job.promise;
+  }
+  const loadCoupons=()=>get('H02SF0108C/QueryGetCupons',{ENT_DT_INI:day,ENT_DT_FIM:day,ENT_IT_TIPO:'0',ENT_IT_TPCUP:'3'});
+  function fiscalCard(){
+    const result=fiscalResults.get(b);
+    const text=result?result.linked+' de '+result.sales+' cupons vinculados · '+result.review+' para revisão':'Confira emissões e valores dos cupons deste fechamento.';
+    return '<div class="fiscal-card"><div><strong>Validação fiscal</strong><small>'+esc(text)+'</small></div>'+btn('fiscal',result?'Abrir validação':'Consultar fiscal')+'</div>';
+  }
+  async function showFiscal(){
+    view='fiscal';
+    draw();
+    const model=b,token=generation,body=$('#qfc-body');
+    const current=()=>valid()&&token===generation&&String(branch.BranchNumber)===filial;
+    body.innerHTML='<div class="box fiscal-panel"><h3>Validação fiscal</h3><p role="status">Consultando emissões e cupons.</p></div>';
+    try{
+      if(!current())throw Error('Selecione a filial deste fechamento.');
+      const moves=dayMovesForAudit(total.moves,dayRows);
+      const moveKey=m=>[m.CC077_NR_CAIXA,m.CC077_NR_MOVTO].map(String).join('/');
+      const included=new Set(moves.map(moveKey));
+      for(const m of dayRows){
+        if(String(m.CC077_NR_FILIAL)!==filial||String(m.CC077_DT_MOVTO)!==day||included.has(moveKey(m)))continue;
+        moves.push(m);
+        included.add(moveKey(m));
+      }
+      const end=moves.some(m=>shiftWindow(m)?.endDay===nextDay(day))?nextDay(day):day;
+      const types=[['2','10'],['2','20'],['3','10'],['3','20']];
+      const [coupons,...batches]=await Promise.all([loadCoupons(),...types.map(([IT_TPINTCOM,ENT_TP_EMISS])=>
+        get('H02SF0109A/QueryGetNFe',{DtIni:day,DtFim:+end,IT_TPINTCOM,ENT_TP_EMISS}))]);
+      if(!current())return;
+      const rows=fiscalRows(coupons,batches.flat(),moves,model.moves,day);
+      const sales=rows.filter(r=>r.sale!==null).length;
+      const linked=rows.filter(r=>r.status==='Vinculado').length;
+      const review=rows.length-linked;
+      const sale=sum(rows,r=>r.sale??0),fiscal=sum(rows,r=>r.fiscal??0);
+      const excluded=rows.some(r=>r.status==='Vínculo ambíguo');
+      fiscalResults.set(model,{sales,linked,review});
+      body.innerHTML='<div class="box fiscal-panel"><h3>Validação fiscal</h3><div class="measures">'+
+        '<div class="metric">Cupons vinculados<strong>'+linked+' de '+sales+'</strong></div>'+
+        '<div class="metric">Para revisão<strong>'+review+'</strong></div>'+
+        metric('Vendas dos cupons',fmt(sale))+metric('Notas emitidas no recorte',fmt(fiscal))+
+        metric(excluded?'Diferença parcial · fiscal − vendas':'Diferença · fiscal − vendas',delta(fiscal-sale))+'</div>'+
+        '<div class="fiscal-tools"><label>Exibir <select aria-label="Exibir na validação fiscal"><option value="review">Para revisão</option><option value="all">Todos os cupons e documentos</option></select></label>'+
+        '<span role="status"></span></div><div class="fiscal-detail" hidden></div><div class="fiscal-grid"></div></div>';
+      const detail=body.querySelector('.fiscal-detail'),grid=body.querySelector('.fiscal-grid');
+      const cols=[['CUPOM','Cupom'],['CAIXA','Caixa'],['VENDA','Venda','valor'],['FISCAL','Fiscal','valor'],['DIFERENCA','Diferença','valor'],['STATUS','Situação'],['NOTAS','Nº da nota']];
+      let table;
+      const render=()=>{
+        table?.dispose();
+        grid.replaceChildren();
+        detail.hidden=true;
+        const allRows=body.querySelector('select').value==='all';
+        const entries=rows.map((r,index)=>({r,index})).filter(({r})=>allRows||r.status!=='Vinculado');
+        body.querySelector('[role=status]').textContent=entries.length?entries.length+' registro(s)':sales?'Nenhuma ocorrência para revisão.':'Nenhum cupom ou documento encontrado no recorte.';
+        if(!entries.length)return;
+        table=nativeGrid(grid,'Fiscal',entries.map(({r,index})=>({
+          INDEX:index,CUPOM:r.id,CAIXA:r.box,VENDA:r.sale==null?'':r.sale/100,FISCAL:r.fiscal==null?'':r.fiscal/100,
+          DIFERENCA:r.sale==null||r.fiscal==null?'':(r.fiscal-r.sale)/100,STATUS:r.status,NOTAS:r.docs.map(n=>n.cc081_vc_nnfe).filter(Boolean).join(', ')
+        })),cols,data=>{
+          const r=rows[data?.INDEX??table.state.Rows[data?.sknIndex]?.INDEX];
+          if(!r)return;
+          detail.hidden=false;
+          detail.innerHTML='<h4>Cupom '+esc(r.id||'sem número')+'</h4>'+
+            (r.docs.length?r.docs.map(n=>'<p><strong>'+esc(n.cc081_vc_nnfe||'Documento')+'</strong> · '+esc(n.cc081_vc_situac||'Situação indisponível')+
+              ' · R$ '+fmt(cents(n.cc081_vl_total))+'<br>Chave: '+esc(n.cc081_vc_chave||'indisponível')+
+              (n.cc081_vc_ret?'<br>'+esc(n.cc081_vc_ret):'')+'</p>').join(''):'<p>Nenhum documento retornado para este cupom.</p>');
+        });
+      };
+      release=()=>table?.dispose();
+      body.querySelector('select').onchange=render;
+      render();
+    }catch(e){
+      if(valid()&&token===generation)body.querySelector('[role=status]').textContent='Consulta fiscal indisponível. '+e.message;
+    }
   }
   async function collectAudit(current,progress){
     if(!current()||String(branch.BranchNumber)!==filial)throw Error('Ative a filial do fechamento antes de consultar os cupons.');
@@ -1990,6 +2120,7 @@ function start(pane,s,injector,dayRows=[]){
       if(id==='move')return await selectMovement(Number(arg));
       if(id==='investigate')return await openDifferences();
       if(id==='audit')return await audit(arg);
+      if(id==='fiscal')return await showFiscal();
       if(id==='store'){
         if(dirty&&!window.confirm('Reiniciar a conferência com os novos parâmetros?'))return;
         const next={keep:$('#keep').checked,cheque:$('#cheque').checked};
@@ -2037,6 +2168,9 @@ function start(pane,s,injector,dayRows=[]){
   const resetWidth=widenDialog(pane.closest?.('.uk-modal-dialog'),window);
   draw();pane.before(root);pane.classList.add('qfc-off');
   loadExtract(b);
+  const fiscalRequest=fiscalCalendarRequests.get(s);
+  fiscalCalendarRequests.delete(s);
+  if(fiscalRequest?.day===day&&fiscalRequest.filial===filial)showFiscal();
   return {valid,stop(){auditJob=null;resetWidth();cleanup();root.remove();pane.classList.remove('qfc-off');}};
 }
 Qook.screen(route=>route==='H02SF0108B',({every,onExit,css})=>{
