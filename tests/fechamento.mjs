@@ -272,6 +272,8 @@ console.log('Vínculo por janela única, sobreposição, lacuna e precedência d
   });
   const notes=rows.map((c,i)=>makeNote(c.CC072_NR_CUPOM,i+1));
   assert.equal(fiscalCheck(rows,notes,windows,windows,day).filter(r=>r.status==='Vinculado').length,268);
+  const uppercase=Object.fromEntries(Object.entries(notes[0]).map(([key,value])=>[key.toUpperCase(),value]));
+  assert.equal(fiscalCheck([rows[0]],[uppercase],windows,windows,day)[0].status,'Vinculado');
   const sample=rows.slice(0,5), second=sample[1].CC072_NR_CUPOM, fifth=sample[4].CC072_NR_CUPOM;
   const custom=[notes[0],makeNote(second,900,'9.00'),notes[2],makeNote(sample[2].CC072_NR_CUPOM,901),
     makeNote(fifth,902,'10.00','Cancelada',99),makeNote('999999',903)];

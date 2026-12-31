@@ -2054,7 +2054,11 @@ function fiscalRows(coupons,documents,moves,selected,day){
   }
   const issued=n=>String(n.cc081_it_situac)==='20'&&norm(n.cc081_vc_situac)==='EMITIDA'&&/^\d{44}$/.test(String(n.cc081_vc_chave));
   const docKey=n=>JSON.stringify([n.cc081_vc_chave,n.cc081_vc_nnfe,n.cc081_dt_emiss,n.cc081_nr_cupom,n.cc081_it_situac,n.cc081_vl_total].map(String));
-  for(const n of documents)byDocument.set(docKey(n),n);
+  for(const document of documents){
+    const n=Object.fromEntries(Object.entries(document).map(([key,value])=>[key.toLowerCase(),value]));
+    if(n.cc081_dt_emiss==null||n.cc081_it_situac==null)throw Error('A consulta não retornou os campos fiscais esperados.');
+    byDocument.set(docKey(n),n);
+  }
   const notes=[...byDocument.values()], consumed=new Set(), rows=[];
   const notesByCupom=new Map();
   for(const n of notes){
@@ -2489,7 +2493,7 @@ function calendarStats(groups){
   const done=days.filter(list=>list.every(m=>+m.CC077_IT_SITUAC===3)).length;
   return {done,pending:days.length-done,sales:sum(rows,m=>cents(m.CC077_VL_VENDAS||0)),rows};
 }
-const fiscalCalendarRequests=new WeakMap();
+let fiscalCalendarRequest=null;
 function mountCalendar(pane,s,injector){
   const app=injector.get('FacAppParameter'),branch=()=>String(app.getUser().CompanyBranch.BranchNumber);
   const original=s.onAtualizaDataGrid,root=document.createElement('div');
@@ -2586,8 +2590,7 @@ function mountCalendar(pane,s,injector){
     if(!x.day)dialog.close();
     s.$evalAsync(()=>{
       if(!valid()||loaded!==branch()||groups.get(day)!==list||+s.VARS.MODO_TELA!==1)return;
-      if(fiscalPick)fiscalCalendarRequests.set(s,{day,filial:loaded});
-      else fiscalCalendarRequests.delete(s);
+      fiscalCalendarRequest=fiscalPick?{day,filial:loaded}:null;
       if(rows.length>1){
         if(batchAllowed(list,s.PermissaoConcLote)&&canBatch(rows,s.PermissaoConcLote))s.CheckBoxOnClickMovimentos(rows.map(m=>({...m})));
       }else s.onConsultaFechamento({...rows[0]});
@@ -3787,8 +3790,8 @@ function start(pane,s,injector,dayRows=[]){
   const resetWidth=widenDialog(pane.closest?.('.uk-modal-dialog'),window);
   draw();pane.before(root);pane.classList.add('qfc-off');
   loadExtract(b);
-  const fiscalRequest=fiscalCalendarRequests.get(s);
-  fiscalCalendarRequests.delete(s);
+  const fiscalRequest=fiscalCalendarRequest;
+  fiscalCalendarRequest=null;
   if(fiscalRequest?.day===day&&fiscalRequest.filial===filial)showFiscal();
   return {valid,stop(){auditJob=null;resetWidth();cleanup();root.remove();pane.classList.remove('qfc-off');}};
 }
