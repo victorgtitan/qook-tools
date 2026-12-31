@@ -65,7 +65,7 @@ function decompose(c,parts){
   const result=parts.map(p=>{
     const paid=cents(p.CC074_VL_PAGAME);
     if(paid<0)throw Error('Conferir composição');
-    return {form:p.CC074_VC_FPAGAME,brand:p.CC074_VC_PRDCAR,network:p.CC074_VC_ADQUI,nsu:p.CC074_VC_NSU,paid,back:0,net:paid};
+    return {form:p.CC074_VC_FPAGAME,brand:p.CC074_VC_PRDCAR,network:p.CC074_VC_ADQUI,nsu:p.CC074_VC_NSU,number:p.CC074_NR_PAGTO,paid,back:0,net:paid};
   });
   // O troco pertence ao cupom. Abater primeiro da última parcela em dinheiro.
   let change=sum(result,p=>p.paid)-total;
@@ -126,7 +126,7 @@ function matchCardParts(parts,transactions,couponTotal,mixed){
     if(!type||mixed&&!brand||manualName(p.form))return [];
     const hits=transactions.filter(t=>{
       const nsu=String(t.CC074_VC_NSU??'').trim();
-      const typeTEF=paymentType(t.CC074_VC_FPAGAME);
+      const typeTEF=t.qookPaymentType||paymentType(t.CC074_VC_FPAGAME);
       const paid=cents(t.CC074_VL_PAGAME);
       return nsu&&p.net===paid&&(!typeTEF||typeTEF===type)&&
         (!brand||brand===cardBrand(t.CC074_VC_PRDCARI,type))&&
@@ -1407,7 +1407,8 @@ function start(pane,s,injector,dayRows=[]){
       if(queried.has(key))continue;
       queried.add(key);
       const list=await get('H02SF0111A/PCC0111003_EXEC',params);
-      result.push(...list);
+      const qookPaymentType=({CCRE:'CREDITO',CDEB:'DEBITO','V.R.':'VOUCHER'})[norm(a.CC078_VC_TPPRD)];
+      for(const transaction of list)result.push({...transaction,qookPaymentType});
     }
     return result;
   }
@@ -1533,6 +1534,11 @@ function start(pane,s,injector,dayRows=[]){
       }
       if(target==='f30')return cfg.cheque?manual&&!pixAcquirer(brand)&&!matches(brand,cfg.pix):/CHEQUE/.test(f);
       return target!=='f69'||!manual;
+    }).map(x=>{
+      if(x.p.number==null||!advances.has(advanceKey(x.c,{CC074_NR_PAGTO:x.p.number})))return x;
+      const values=x.values.slice();
+      values[16]='Adiantamento conferido';
+      return {...x,values,uncovered:false,advance:true};
     });
     const unmatchedCards=new Set(list.filter(x=>x.uncovered).map(x=>x.c.CC072_NR_CUPOM));
     const coverage=checkCards&&b.cards.length&&!missingNSU&&!incomplete&&evidence.size?'Cruzamento por composição · '+evidence.size+' cupom(ns) com combinação compatível no lote. ':'';
@@ -1562,7 +1568,8 @@ function start(pane,s,injector,dayRows=[]){
     const selected=new Set(),options=[
       ['Origem','Manuais',x=>x.manual],['Venda','Mistos',x=>x.mixed],
       ['NSU','Com NSU',x=>x.values[7]],['NSU','Sem NSU disponível',x=>!x.values[7]],
-      ['Vínculo','Cartões sem vínculo em cupons mistos',x=>x.uncovered]
+      ['Vínculo','Cartões sem vínculo em cupons mistos',x=>x.uncovered],
+      ['Vínculo','Adiantamentos conferidos',x=>x.advance]
     ];
     for(const [key,group] of [['cat','Modalidade'],['brand','Bandeira']]){
       const label=v=>key==='cat'?names[v]:v;
@@ -1611,7 +1618,11 @@ function start(pane,s,injector,dayRows=[]){
           '<div class="row"><div class="bar">'+btn('pay-tab','Pagamentos ('+pays.length+')','active')+btn('item-tab','Itens ('+items.length+')')+'</div><small role="status"></small></div><div class="pay-view"></div><div class="item-view" hidden></div>';
         const [close,payTab,itemTab]=d.querySelectorAll('button');
         const targets=[d.querySelector('.pay-view'),d.querySelector('.item-view')],message=d.querySelector('[role=status]');
-        close.onclick=clearDetails;
+        let advanceChanged=false;
+        close.onclick=()=>{
+          if(!advanceChanged)return clearDetails();
+          audit(target,[...selected].map(i=>options[i].slice(0,2))).catch(report);
+        };
         payTab.onclick=itemTab.onclick=e=>{
           const products=e.currentTarget===itemTab;
           payTab.classList.toggle('active',!products);itemTab.classList.toggle('active',products);
@@ -1637,6 +1648,7 @@ function start(pane,s,injector,dayRows=[]){
             const field=label.querySelector('input');
             field.checked=advances.has(key);
             field.onchange=()=>{
+              advanceChanged=true;
               if(field.checked)advances.set(key,{move:shifts.matches.get(c)[0],number:c.CC072_NR_CUPOM,form:p.CC074_VC_FPAGAME,brand:p.CC074_VC_PRDCAR,value:cents(p.CC074_VL_PAGAME)});
               else advances.delete(key);
             };
