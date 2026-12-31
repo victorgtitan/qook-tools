@@ -162,12 +162,20 @@ const coupon=(n,t)=>({...c,CC072_NR_CUPOM:n,CC072_IT_HRFECHM:t,CC072_IT_SITUAC:9
 const early=coupon(1,'015458'),late=coupon(5,'015458');
 const morningMove={...morning,CC077_NR_MOVTO:1},nightMove={...night,CC077_NR_MOVTO:2};
 const nativeLate={...late,CC072_NR_MOVTO:2};
-const uncertain=[late,coupon(2,'123505'),early,coupon(3,'234931'),coupon(4,'010000')];
-const mapped=indexShifts([morningMove,nightMove],[...uncertain,nativeLate]);
-for(const row of uncertain)assert.equal(mapped.matches.get(row).length,0);
+const morningOnly=coupon(2,'123505'),nightOnly=coupon(3,'234931'),gap=coupon(4,'190530');
+const missingNative={...morningOnly,CC072_NR_MOVTO:99};
+const mapped=indexShifts([morningMove,nightMove],[early,late,morningOnly,nightOnly,gap,nativeLate,missingNative]);
+for(const row of [early,late,gap,missingNative])assert.equal(mapped.matches.get(row).length,0);
+assert.equal(mapped.excluded.get(early),'Horário em mais de um movimento');
+assert.equal(mapped.excluded.get(gap),'Horário fora dos movimentos consultados');
+assert.equal(mapped.matches.get(morningOnly)[0],morningMove);
+assert.equal(mapped.matches.get(nightOnly)[0],nightMove);
+assert(mapped.byTime.has(morningOnly));
 assert.equal(mapped.matches.get(nativeLate)[0],nightMove);
+assert(!mapped.byTime.has(nativeLate));
 assert.equal(indexShifts([nightMove,{...nightMove}],[nativeLate]).matches.get(nativeLate).length,2);
-console.log('Cupons sem movimento nativo ficam fora da soma, inclusive na virada do dia');
+assert.equal(indexShifts([morningMove,{...nightMove,CC077_DT_FECHAM:null}],[morningOnly]).matches.get(morningOnly).length,0);
+console.log('Vínculo por janela única, sobreposição, lacuna e precedência do nativo OK');
 
 {
   const day='20261219',filial='1';
@@ -182,11 +190,45 @@ console.log('Cupons sem movimento nativo ficam fora da soma, inclusive na virada
     cfg:defaults,view:'audit',get:async()=>rows,params:c=>({cupom:c.CC072_NR_CUPOM})
   });
   const result=await execute(()=>true,()=>{});
-  assert.deepEqual(Array.from(result.payments,x=>[x.c.CC072_NR_CUPOM,x.net]),[[10,7500]]);
-  assert.equal(result.exclusions.length,2);
-  assert(result.exclusions.every(text=>text.includes('sem identificador nativo')));
+  assert.deepEqual(Array.from(result.payments,x=>[x.c.CC072_NR_CUPOM,x.net]),[[10,7500],[11,7500]]);
+  assert.match(result.payments[1].values[2],/1 · Horário/);
+  assert.equal(result.exclusions.size,1);
+  assert.match(result.exclusions.get('Horário fora dos movimentos consultados')[0],/Cupom 12/);
+
 }
 
+
+{
+  const day='20261231',filial='1';
+  const moves=[
+    [1,'PDV 01','09:21','16:01',120,'092809'],
+    [2,'PDV 02','14:59','15:54',120,'151000'],
+    [3,'PDV DELIVERY','09:25','15:15',28,'151026']
+  ];
+  const windows=moves.map(([box,name,start,end])=>({
+    CC077_NR_FILIAL:filial,CC077_DT_MOVTO:day,CC077_NR_CAIXA:box,CC077_NR_MOVTO:1,
+    CC003_VC_CAIXA:name,CC077_DT_ABERT:start,CC077_DT_FECHAM:'31/12 '+end
+  }));
+  const rows=moves.flatMap(([box,name,,,count,time],i)=>Array.from({length:count},(_,n)=>({
+    ...coupon(i*1000+n,time),CC072_DT_MOVTO:day,CC072_NR_CAIXA:box,
+    CC003_VC_CAIXA:name,CC074_VC_FPAGAME:'PIX',CC072_VL_TOTAL:'10.00'
+  })));
+  const total={moves:windows,cards:[],forms:[]};
+  const collect=source.slice(source.indexOf('  async function collectAudit('),source.indexOf('  async function audit('));
+  const execute=vm.runInNewContext(source.split('Qook.screen(')[0]+collect+';collectAudit',{
+    syncQookTheme(){},total,b:total,dayRows:windows,day,filial,branch:{BranchNumber:filial},
+    cfg:defaults,view:'audit',get:async()=>rows,params:c=>({cupom:c.CC072_NR_CUPOM})
+  });
+  const result=await execute(()=>true,()=>{});
+  assert.equal(result.payments.length,268);
+  assert.equal(result.payments.reduce((n,x)=>n+x.net,0),268000);
+  assert.equal(result.exclusions.size,0);
+  const overnight={...windows[0],CC077_DT_ABERT:'19:45',CC077_DT_FECHAM:'01/01/2027 02:18'};
+  const afterMidnight={...rows[0],CC072_IT_HRFECHM:'013001'};
+  assert.equal(indexShifts([overnight],[afterMidnight]).matches.get(afterMidnight)[0],overnight);
+  assert.equal(couponDay(overnight,afterMidnight),'20270101');
+}
+console.log('Boulevard simulado: 268 cupons de três PDVs consultáveis sem ID nativo');
 
 {
   const a={...morning,CC003_VC_CAIXA:'A',CC077_NR_MOVTO:1};
