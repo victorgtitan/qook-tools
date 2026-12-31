@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Financeiro [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.4.14
+// @version      1.4.15
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -2228,17 +2228,26 @@ const style=String.raw`
 .uk-modal-dialog[data-qfc-wide]:has(.qfc .audit-panel){
   width:max(var(--qfc-width),min(91vw,1820px))!important
 }
-.qfc:has(.audit-panel){padding:6px}
-.qfc .audit-panel{margin-top:7px;padding:0 10px 6px}
-.qfc .audit-panel>h3:first-child{margin:0 -10px 4px;padding:7px 12px;font-size:15px;min-height:20px}
-.qfc .audit-panel #qstatus{padding:2px 0;line-height:18px}
+.qfc:has(.audit-panel){padding:8px}
+.qfc .audit-panel{margin-top:8px;padding:0 16px 12px;min-width:0}
+.qfc .audit-panel>h3:first-child{margin:0 -16px;padding:14px 16px;font-size:19px;line-height:1.25;border-bottom:1px solid var(--line)}
+.qfc .audit-panel #qstatus{padding:9px 0 0;line-height:1.55}
+.qfc .audit-panel #qstatus:empty{display:none}
+.qfc .audit-panel #qstatus details{padding:4px 0}
+.qfc .audit-panel #qstatus summary,.qfc .audit-panel .qintro summary{cursor:pointer}
 .qfc .audit-panel .excluded-list{max-height:210px;overflow:auto;padding:4px 10px}
-.qfc .audit-panel .qintro{margin:2px 0;font-size:13px}
+.qfc .audit-panel .qintro{margin:8px 0;font-size:13px}
 .qfc .audit-panel .qintro:empty{display:none}
-.qfc .audit-panel #qtable>.row{padding:6px 0;gap:16px}
-.qfc .audit-panel #qsum{gap:0}
-.qfc .audit-panel #qsum>span{border-left:1px solid var(--line);padding-inline:12px}
-.qfc .audit-panel #qsum strong{font-size:15px;font-variant-numeric:tabular-nums}
+.qfc .audit-panel #qtable>.row{display:grid;grid-template-columns:minmax(0,1fr);padding:12px 0;gap:12px}
+.qfc .audit-panel #qsum{grid-row:1;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.qfc .audit-panel #qsum>span{min-width:0;border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+.qfc .audit-panel #qsum>span:nth-child(3){background:rgba(38,114,168,.07);border-color:rgba(38,114,168,.23)}
+.qfc .audit-panel #qsum strong{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qfc .audit-panel #qtable>.row .qfilters{width:min(100%,520px);min-width:0}
+.qfc .audit-panel #qresults{border-top:1px solid var(--line)}
+@media(max-width:760px){
+  .qfc .audit-panel #qsum{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .qfc .qfc-native .md-card{margin:0!important;box-shadow:none!important}
 .qfc .qfc-native .md-card-content{padding:5px 4px!important}
 .qfc .qfc-native .comToolBar{margin-block:0!important;padding-block:2px!important;min-height:40px}
@@ -3117,7 +3126,7 @@ function start(pane,s,injector,dayRows=[]){
         const manual=manualName(f)||pixAcquirer(brand)||matches(f,cfg.manual)||cfg.cheque&&/CHEQUE/.test(f)||matches(brand,cfg.pix);
         const uncovered=mixed&&!manual&&!missingNSU&&transactions.length>0&&!link&&!groupNSUs.length&&['debit','credit','voucher'].includes(cat);
         payments.push({c,p,link,brand,cat,f,mixed,manual,conflict,uncovered,ambiguous,net:p.net,closingDay:couponDay(shift[0],c),
-          values:[clock(c.CC072_IT_HRFECHM),c.CC003_VC_CAIXA,(conflict?'Revisar · ':'')+shift[0].CC077_NR_MOVTO+(shifts.byTime.has(c)?' · Horário':''),c.CC072_NR_CUPOM,c.AD010_VC_USR,p.form,brand,link?.CC074_VC_NSU||'',couponTotal/100,p.paid==null?'':p.paid/100,p.back==null?'':p.back/100,p.net/100,c.AD020_VC_PESSOA,c.CC072_NR_MESA||c.CC072_NR_COMANDA,c.CC072_NR_PEDID,date(couponDay(shift[0],c)||day),groupNSUs.length?'Vínculo em conjunto: '+groupNSUs.join(', '):uncovered?(ambiguous?'Mais de uma transação compatível':'Sem correspondência TEF'):'']});
+          values:[clock(c.CC072_IT_HRFECHM),c.CC003_VC_CAIXA,(conflict?'Revisar · ':'')+shift[0].CC077_NR_MOVTO+(shifts.byTime.has(c)?' · Horário':''),c.CC072_NR_CUPOM,c.AD010_VC_USR,p.form,brand,link?.CC074_VC_NSU||'',couponTotal/100,p.paid==null?'':p.paid/100,p.back==null?'':p.back/100,p.net/100,c.AD020_VC_PESSOA,c.CC072_NR_MESA||c.CC072_NR_COMANDA,c.CC072_NR_PEDID,date(couponDay(shift[0],c)||day),groupNSUs.length?'Vínculo em conjunto: '+groupNSUs.join(', '):uncovered?(ambiguous?'Mais de uma transação compatível':'Sem vínculo no relatório'):'']});
       }
     }
     if(!current())return;
@@ -3159,19 +3168,18 @@ function start(pane,s,injector,dayRows=[]){
       values[16]='Adiantamento conferido';
       return {...x,values,uncovered:false,advance:true};
     });
-    const unmatchedCards=new Set(list.filter(x=>x.uncovered).map(x=>x.c.CC072_NR_CUPOM));
     const coverage=checkCards&&b.cards.length&&!missingNSU&&!incomplete&&evidence.size?'Cruzamento por composição · '+evidence.size+' cupom(ns) com combinação compatível no lote. ':'';
     const byTime=new Set(list.filter(x=>shifts.byTime.has(x.c)).map(x=>x.c)).size;
     const excludedCount=sum([...exclusions.values()],rows=>rows.length);
     const headers=['Hora','Caixa','Mov.','Cupom','Operador','Forma','Bandeira','NSU','Venda','Recebido','Troco','Pagamento','Cliente','Mesa','Pedido','Data','Vínculo TEF'];
     const alert=chosen&&sum(list,r=>r.net)!==sum(b.cards.filter(a=>sameBrand(a.src,chosen.src)&&saleDate(a.src)===saleDate(chosen.src)&&a.group===g&&a.manual===chosen.manual),a=>a.base);
-    $('#qstatus').innerHTML=(missingNSU?'NSU indisponível. ':'')+coverage+(incomplete?'Cruzamento por movimento incompleto. ':'')+(byTime?byTime+' cupom(ns) vinculados por caixa, data e horário.':'')+
+    const diagnostics=(missingNSU?'NSU indisponível. ':'')+coverage+(incomplete?'Cruzamento por movimento incompleto. ':'')+(byTime?byTime+' cupom(ns) vinculados por caixa, data e horário.':'')+
       (conflicts.length?'<details open><summary class="signal system">Conflitos no caixa · '+conflicts.length+' · Vínculo nativo mantido para revisão</summary>'+conflicts.map(t=>'<div>'+esc(t)+'</div>').join('')+'</details>':'')+(alert?' A soma difere da bandeira. Confira a cobertura da consulta.':'')+
-      (unmatchedCards.size?'<details><summary class="warn">Cupons mistos com cartão sem correspondência · '+unmatchedCards.size+'</summary>Confira o vínculo no Conciliador de Cartões. Cupons '+esc([...unmatchedCards].join(', '))+'.</details>':'')+
       (excludedCount?'<details><summary class="warn">'+excludedCount+' registro(s) fora da soma da auditoria</summary><div class="excluded-list">'+
         [...exclusions].map(([reason,rows])=>'<details><summary>'+esc(reason)+' · '+rows.length+'</summary>'+rows.map(t=>'<div>'+esc(t)+'</div>').join('')+'</details>').join('')+
         '</div></details>':'');
-    if(alert)$('#qstatus').className='warn';
+    $('#qstatus').innerHTML=diagnostics?'<details><summary>Detalhes do cruzamento</summary>'+diagnostics+'</details>':'';
+    if(alert||missingNSU||incomplete||conflicts.length)$('#qstatus').firstElementChild.open=true;
     const table=$('#qtable');
     const advanceSummary=()=>{
       const selected=[...advances.values()].filter(x=>b.moves.includes(x.move));
@@ -3187,7 +3195,7 @@ function start(pane,s,injector,dayRows=[]){
     const selected=new Set(),options=[
       ['Origem','Manuais',x=>x.manual],['Venda','Mistos',x=>x.mixed],
       ['NSU','Com NSU',x=>x.values[7]],['NSU','Sem NSU disponível',x=>!x.values[7]],
-      ['Vínculo','Cartões sem vínculo em cupons mistos',x=>x.uncovered],
+      ['Vínculo','Sem vínculo no relatório',x=>x.uncovered],
       ['Vínculo','Adiantamentos conferidos',x=>x.advance]
     ];
     for(const [key,group] of [['cat','Modalidade'],['brand','Bandeira']]){
