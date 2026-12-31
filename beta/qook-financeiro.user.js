@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Qook Financeiro [Beta]
 // @namespace    qook.cloudfy.beta
-// @version      1.4.12
+// @version      1.4.13
 // @match        https://app.cloudfy.net.br/site/*
 // @grant        none
 // @noframes
@@ -1735,17 +1735,20 @@ function query(service,Query,Parameters){
 }
 const paymentLabel=v=>norm(v).replace(/[^A-Z0-9]+/g,' ').trim();
 const paymentType=v=>paymentLabel(v).match(/\b(CREDITO|DEBITO|VOUCHER|PIX|ONLINE)\b/)?.[1]||'';
-const cardBrand=v=>paymentLabel(v).replace(/^(VC|VISA) ELECTRON$/,'VISA ELECTRON');
+function cardBrand(value,type){
+  const label=paymentLabel(value).replace(/^(VC|VISA) ELECTRON$/,'VISA ELECTRON');
+  return type==='DEBITO'&&/^(MASTER CARD|MASTERCARD|MAESTRO)$/.test(label)?'MAESTRO':label;
+}
 function matchCardParts(parts,transactions,couponTotal,mixed){
   const candidates=parts.map(p=>{
-    const type=paymentType(p.form),brand=cardBrand(p.brand),network=paymentLabel(p.network);
+    const type=paymentType(p.form),brand=cardBrand(p.brand,type),network=paymentLabel(p.network);
     if(!type||mixed&&!brand||manualName(p.form))return [];
     const hits=transactions.filter(t=>{
       const nsu=String(t.CC074_VC_NSU??'').trim();
       const typeTEF=paymentType(t.CC074_VC_FPAGAME);
       const paid=cents(t.CC074_VL_PAGAME);
       return nsu&&p.net===paid&&(!typeTEF||typeTEF===type)&&
-        (!brand||brand===cardBrand(t.CC074_VC_PRDCARI))&&
+        (!brand||brand===cardBrand(t.CC074_VC_PRDCARI,type))&&
         (!p.nsu||String(p.nsu).trim()===nsu)&&
         (mixed||cents(t.CC074_VL_TOTAL)===couponTotal);
     });
@@ -1758,15 +1761,24 @@ function matchCardParts(parts,transactions,couponTotal,mixed){
     // The same acquirer can have different labels in the payment and card reports.
     return hits.filter(t=>cents(t.CC074_VL_TOTAL)===couponTotal);
   });
+  const nsu=t=>String(t.CC074_VC_NSU).trim();
   const uses=new Map();
   for(const hits of candidates)for(const t of hits){
-    const nsu=String(t.CC074_VC_NSU).trim();
-    uses.set(nsu,(uses.get(nsu)||0)+1);
+    const id=nsu(t);
+    uses.set(id,(uses.get(id)||0)+1);
   }
-  return candidates.map(hits=>({
-    link:hits.length===1&&uses.get(String(hits[0].CC074_VC_NSU).trim())===1?hits[0]:null,
-    ambiguous:hits.length>1||hits.length===1&&uses.get(String(hits[0].CC074_VC_NSU).trim())>1
-  }));
+  const signatures=candidates.map(hits=>JSON.stringify(hits.map(nsu).sort()));
+  const groupSizes=new Map();
+  for(const signature of signatures)groupSizes.set(signature,(groupSizes.get(signature)||0)+1);
+  return candidates.map((hits,i)=>{
+    const grouped=hits.length>1&&new Set(hits.map(nsu)).size===hits.length&&
+      groupSizes.get(signatures[i])===hits.length&&hits.every(t=>uses.get(nsu(t))===hits.length);
+    return {
+      link:hits.length===1&&uses.get(nsu(hits[0]))===1?hits[0]:null,
+      groupNSUs:grouped?hits.map(nsu).sort():[],
+      ambiguous:!grouped&&(hits.length>1||hits.length===1&&uses.get(nsu(hits[0]))>1)
+    };
+  });
 }
 function receiptNSU(c,p,pays,transactions){
   if(!c.CC003_VC_CAIXA||c.CC072_NR_CUPOM==null||!c.CC072_DT_MOVTO)return '';
@@ -3005,11 +3017,15 @@ function start(pane,s,injector,dayRows=[]){
   }
   async function cardData(current){
     const base={ENT_NR_FILIAL:filial,ENT_DT_INI:+day,ENT_DT_FIM:+day,ENT_IT_TPDATA:'1',ENT_IT_CONC:'9',ENT_IT_TPCONS:'1'};
-    const data=await get('H02SF0111A/PCC0111001_EXEC',base),result=[];
+    const data=await get('H02SF0111A/PCC0111001_EXEC',base),result=[],queried=new Set();
     for(const a of data){
       if(!current())return [];
       if(+a.IT_TPREG!==1||String(a.CC078_DT_MOVTO)!==day||String(a.CC078_NR_FILIAL)!==filial)continue;
-      const list=await get('H02SF0111A/PCC0111003_EXEC',{...base,ENT_DT_MOVTO:day,ENT_DT_VENC:a.CC078_DT_VENC,ENT_NR_ADQUI:a.CC078_NR_ADQUI,ENT_NR_PRDCAR:a.CC078_NR_PRDCAR,ENT_IT_TPPRD:a.CC078_IT_TPPRD,ENT_NR_CAIXA:null,ENT_NR_MOVTO:null,ENT_NR_OPABER:null});
+      const params={...base,ENT_DT_MOVTO:day,ENT_DT_VENC:a.CC078_DT_VENC,ENT_NR_ADQUI:a.CC078_NR_ADQUI,ENT_NR_PRDCAR:a.CC078_NR_PRDCAR,ENT_IT_TPPRD:a.CC078_IT_TPPRD,ENT_NR_CAIXA:null,ENT_NR_MOVTO:null,ENT_NR_OPABER:null};
+      const key=JSON.stringify(Object.values(params).map(value=>value==null?null:String(value)));
+      if(queried.has(key))continue;
+      queried.add(key);
+      const list=await get('H02SF0111A/PCC0111003_EXEC',params);
       result.push(...list);
     }
     return result;
@@ -3094,13 +3110,13 @@ function start(pane,s,injector,dayRows=[]){
       if(!current())return;
       const linksByPart=matchCardParts(parts,links,couponTotal,mixed);
       for(const [i,p] of parts.entries()){
-        const {link,ambiguous}=linksByPart[i];
+        const {link,ambiguous,groupNSUs}=linksByPart[i];
         const f=norm(p.form),brand=p.brand||link?.CC074_VC_PRDCARI||'';
         const cat=f==='DINHEIRO'?'cash':/PRAZO/.test(f)?'term':/PIX/.test(f)||cfg.cheque&&/CHEQUE/.test(f)||pixAcquirer(brand)||matches(brand,cfg.pix)?'pix':/ONLINE/.test(f)||matches(brand,cfg.online)?'online':/VOUCHER/.test(f)?'voucher':/DEBITO/.test(f)?'debit':/CREDITO/.test(f)?'credit':'other';
         const manual=manualName(f)||pixAcquirer(brand)||matches(f,cfg.manual)||cfg.cheque&&/CHEQUE/.test(f)||matches(brand,cfg.pix);
-        const uncovered=mixed&&!manual&&!missingNSU&&transactions.length>0&&!link&&['debit','credit','voucher'].includes(cat);
+        const uncovered=mixed&&!manual&&!missingNSU&&transactions.length>0&&!link&&!groupNSUs.length&&['debit','credit','voucher'].includes(cat);
         payments.push({c,p,link,brand,cat,f,mixed,manual,conflict,uncovered,ambiguous,net:p.net,closingDay:couponDay(shift[0],c),
-          values:[clock(c.CC072_IT_HRFECHM),c.CC003_VC_CAIXA,(conflict?'Revisar · ':'')+shift[0].CC077_NR_MOVTO+(shifts.byTime.has(c)?' · Horário':''),c.CC072_NR_CUPOM,c.AD010_VC_USR,p.form,brand,link?.CC074_VC_NSU||'',couponTotal/100,p.paid==null?'':p.paid/100,p.back==null?'':p.back/100,p.net/100,c.AD020_VC_PESSOA,c.CC072_NR_MESA||c.CC072_NR_COMANDA,c.CC072_NR_PEDID,date(couponDay(shift[0],c)||day),uncovered?(ambiguous?'Mais de uma transação compatível':'Sem correspondência TEF'):'']});
+          values:[clock(c.CC072_IT_HRFECHM),c.CC003_VC_CAIXA,(conflict?'Revisar · ':'')+shift[0].CC077_NR_MOVTO+(shifts.byTime.has(c)?' · Horário':''),c.CC072_NR_CUPOM,c.AD010_VC_USR,p.form,brand,link?.CC074_VC_NSU||'',couponTotal/100,p.paid==null?'':p.paid/100,p.back==null?'':p.back/100,p.net/100,c.AD020_VC_PESSOA,c.CC072_NR_MESA||c.CC072_NR_COMANDA,c.CC072_NR_PEDID,date(couponDay(shift[0],c)||day),groupNSUs.length?'Vínculo em conjunto: '+groupNSUs.join(', '):uncovered?(ambiguous?'Mais de uma transação compatível':'Sem correspondência TEF'):'']});
       }
     }
     if(!current())return;

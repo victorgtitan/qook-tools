@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts,paymentDifferences,differenceDestinations}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts,paymentDifferences,differenceDestinations})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,matchCardParts,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts,paymentDifferences,differenceDestinations}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,matchCardParts,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts,paymentDifferences,differenceDestinations})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -99,6 +99,15 @@ assert.equal(receiptNSU(cup,pay,[pay],[{...txn,CC074_VC_CAIXA:'CX 2'}]),'');
   assert.equal(receiptNSU(mixed,smartDebit,[smartDebit,payments[1]],[nativeDebit,credit]),'0012');
   assert.equal(receiptNSU(mixed,smartDebit,[smartDebit,payments[1]],[{...nativeDebit,CC074_VL_TOTAL:50},credit]),'');
   assert.equal(receiptNSU(mixed,smartDebit,[smartDebit,payments[1]],[nativeDebit,{...nativeDebit,CC074_VC_NSU:'0099'}]),'');
+  const maestro={...nativeDebit,CC074_VC_PRDCARI:'MAESTRO'};
+  const mastercard={...smartDebit,CC074_VC_PRDCAR:'MASTERCARD'};
+  assert.equal(receiptNSU(mixed,mastercard,[mastercard,payments[1]],[maestro,credit]),'0012');
+  const secondMaestro={...maestro,CC074_VC_NSU:'0088'};
+  const equalDebits=[{form:'DEBITO - SMARTPOS',brand:'MAESTRO',net:5000},{form:'DEBITO - SMARTPOS',brand:'MAESTRO',net:5000}];
+  const group=matchCardParts(equalDebits,[maestro,secondMaestro],12474,true);
+  assert.equal(JSON.stringify(group.map(x=>x.groupNSUs)),'[["0012","0088"],["0012","0088"]]');
+  assert.ok(group.every(x=>!x.link&&!x.ambiguous));
+  assert.ok(matchCardParts(equalDebits,[maestro,maestro],12474,true).every(x=>x.ambiguous&&!x.groupNSUs.length));
   assert.equal(receiptNSU(mixed,payments[0],payments,[debit,credit,otherSale]),'0012');
   assert.equal(receiptNSU(mixed,payments[1],payments,[debit,credit,otherSale]),'0034');
   assert.equal(receiptNSU(mixed,payments[0],payments,[credit,otherSale]),'');
