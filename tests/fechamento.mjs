@@ -84,6 +84,26 @@ assert.equal(receiptNSU(cup,pay,[pay],[txn]),'0012');
 assert.equal(receiptNSU(cup,pay,[pay,pay],[txn]),'');
 assert.equal(receiptNSU(cup,pay,[pay],[txn,txn]),'');
 assert.equal(receiptNSU(cup,pay,[pay],[{...txn,CC074_VC_CAIXA:'CX 2'}]),'');
+
+{
+  const mixed={...cup,CC072_NR_CUPOM:103175,CC072_VL_TOTAL:124.74};
+  const payments=[
+    {...pay,CC074_VC_FPAGAME:'DEBITO - SMARTPOS',CC074_VC_PRDCAR:'VISA_ELECTRON',CC074_VL_PAGAME:50},
+    {...pay,CC074_VC_FPAGAME:'CREDITO - SMARTPOS',CC074_VC_PRDCAR:'VISA',CC074_VL_PAGAME:74.74}
+  ];
+  const debit={...txn,CC074_NR_CUPOM:103175,CC074_VC_FPAGAME:'DEBITO',CC074_VC_PRDCARI:'Visa Electron',CC074_VL_PAGAME:50,CC074_VL_TOTAL:50};
+  const credit={...debit,CC074_VC_FPAGAME:'CREDITO',CC074_VC_PRDCARI:'Visa',CC074_VL_PAGAME:74.74,CC074_VL_TOTAL:74.74,CC074_VC_NSU:'0034'};
+  const otherSale={...debit,CC074_NR_CUPOM:103176,CC074_VC_NSU:'0056'};
+  assert.equal(receiptNSU(mixed,payments[0],payments,[debit,credit,otherSale]),'0012');
+  assert.equal(receiptNSU(mixed,payments[1],payments,[debit,credit,otherSale]),'0034');
+  assert.equal(receiptNSU(mixed,payments[0],payments,[credit,otherSale]),'');
+  assert.equal(receiptNSU(mixed,payments[0],payments,[{...debit,CC074_VC_CAIXA:'CX 2'},credit]),'');
+  assert.equal(receiptNSU(mixed,payments[0],payments,[{...debit,CC074_DT_MOVTO:'20261220'},credit]),'');
+  assert.equal(receiptNSU(mixed,payments[0],payments,[debit,{...debit,CC074_VC_NSU:'0078'},credit]),'');
+  assert.equal(receiptNSU(mixed,payments[0],[...payments,{...payments[0]}],[debit,credit]),'');
+  assert.equal(receiptNSU(mixed,payments[0],payments,[debit,{...credit,CC074_VC_NSU:'0012'}]),'');
+}
+
 console.log('Sinais da composição e vínculo único do NSU OK');
 const sample=()=>build({RS_FECHAMENTO:{},RS_FORMASPAGTO:forms,RS_PAGAMENTOS:[{...card,CC078_VL_VNDPOS:50}]},defaults);
 const consolidated=sample(),first=sample(),second=sample();
