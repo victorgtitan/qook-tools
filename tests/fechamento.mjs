@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('modules/financeiro/fechamento.js','utf8');
-const {build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts}=vm.runInNewContext(source.split('Qook.screen(')[0]+
-  '\n({build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts})',{syncQookTheme(){},Blob,TextEncoder});
+const {build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts,paymentDifferences,differenceDestinations}=vm.runInNewContext(source.split('Qook.screen(')[0]+
+  '\n({build,defaults,category,cents,transfer,inShift,decompose,signedInput,receiptNSU,mergeMovement,needsCheck,brandRows,quantity,couponDay,countForm,shiftWarnings,cardEvidence,diagnoses,movementDifference,liveTotal,advanceKey,indexShifts,paymentDifferences,differenceDestinations})',{syncQookTheme(){},Blob,TextEncoder});
 assert.equal(cents('1.234,56'),123456);
 assert.throws(()=>cents('7,234'));
 const m={CC077_NR_CAIXA:1,CC077_DT_MOVTO:'20261219',CC077_DT_ABERT:'19:23',CC077_DT_FECHAM:'20/12 00:28'};
@@ -111,6 +111,29 @@ consolidated.cards.push({...consolidated.cards[0]});
 assert.throws(()=>mergeMovement(consolidated,first));
 assert.equal(consolidated.find(10).value,9950);
 console.log('Pendências, alternância, reversão e vínculo ambíguo OK');
+{
+  const pdv=sample(),delivery=sample(),batch=sample();
+  pdv.find(10).value+=209;
+  batch.find(10).value+=209;
+  const routes=rows=>Array.from(rows,({index,group,value})=>[index,group,value]);
+  assert.deepEqual(routes(differenceDestinations(batch,[pdv,delivery])),[[0,'cash',209]]);
+  delivery.cards[0].value-=500;
+  batch.cards[0].value-=500;
+  assert.deepEqual(routes(differenceDestinations(batch,[pdv,delivery])),[[0,'cash',209],[1,'credit',-500]]);
+  batch.cards[0].value+=100;
+  assert.deepEqual(routes(differenceDestinations(batch,[pdv,delivery])),[[0,'cash',209],[1,'credit',-500],[-1,'credit',100]]);
+  assert.deepEqual(routes(differenceDestinations(batch,[pdv,null])),[[0,'cash',209]]);
+  assert.equal(movementDifference(batch),-191);
+  const split=sample();
+  split.cards[0].base=15000;
+  split.cards[0].value=14900;
+  split.cards.push({...split.cards[0],group:'online',base:4500,value:4500});
+  assert.equal(paymentDifferences(split).get('credit'),-100);
+  assert.equal(paymentDifferences(split).get('system'),-500);
+  assert.equal(movementDifference(split),-600);
+}
+console.log('Diferenças por PDV, forma e lote sem atribuição indevida');
+
 const amex=(origin,n,day='20261219',manual=false,network=8)=>({
   id:21,base:100,group:'credit',manual,src:{CC078_NR_ADQUI:network,CC078_NR_PRDCAR:26,
     CC078_DT_VENC:day,CC078_IT_FPAGAME:origin,CC078_IT_QTPAGAME:n}
@@ -137,25 +160,43 @@ const morning={...m,CC077_DT_ABERT:'01:43',CC077_DT_FECHAM:'19/12 19:00'};
 const night={...m,CC077_DT_ABERT:'19:12',CC077_DT_FECHAM:'20/12 02:18'};
 const coupon=(n,t)=>({...c,CC072_NR_CUPOM:n,CC072_IT_HRFECHM:t,CC072_IT_SITUAC:9});
 const early=coupon(1,'015458'),late=coupon(5,'015458');
-const series=[late,coupon(2,'123505'),coupon(4,'51'),early,coupon(3,'234931')];
-const mapped=indexShifts([morning,night],series);
-assert.equal(mapped.matches.get(early)[0],morning);
-assert.equal(mapped.matches.get(late)[0],night);
-assert.equal(mapped.resolved.size,2);
-assert.equal(indexShifts([morning,night],[late]).matches.get(late).length,2);
-assert.equal(indexShifts([morning,night],[...series,coupon(6,'001501')]).resolved.size,0);
-assert.equal(indexShifts([morning,night],[...series,{...late}]).resolved.size,0);
-assert.equal(indexShifts([morning,night,{...night}],series).matches.get(late).length,3);
-console.log('Madrugadas sobrepostas, ordem, duplicidade e ambiguidade OK');
+const morningMove={...morning,CC077_NR_MOVTO:1},nightMove={...night,CC077_NR_MOVTO:2};
+const nativeLate={...late,CC072_NR_MOVTO:2};
+const uncertain=[late,coupon(2,'123505'),early,coupon(3,'234931'),coupon(4,'010000')];
+const mapped=indexShifts([morningMove,nightMove],[...uncertain,nativeLate]);
+for(const row of uncertain)assert.equal(mapped.matches.get(row).length,0);
+assert.equal(mapped.matches.get(nativeLate)[0],nightMove);
+assert.equal(indexShifts([nightMove,{...nightMove}],[nativeLate]).matches.get(nativeLate).length,2);
+console.log('Cupons sem movimento nativo ficam fora da soma, inclusive na virada do dia');
+
+{
+  const day='20261219',filial='1';
+  const first={...morningMove,CC077_NR_FILIAL:filial},second={...nightMove,CC077_NR_FILIAL:filial};
+  const make=(number,move,time)=>({...coupon(number,time),CC072_NR_MOVTO:move,CC074_VC_FPAGAME:'PIX'});
+  const rows=[make(10,1,'100000'),make(11,undefined,'110000'),make(12,undefined,'190500'),make(13,2,'200000')];
+  const total={moves:[first,second],cards:[],forms:[]};
+  const b={...total,moves:[first]};
+  const collect=source.slice(source.indexOf('  async function collectAudit('),source.indexOf('  async function audit('));
+  const execute=vm.runInNewContext(source.split('Qook.screen(')[0]+collect+';collectAudit',{
+    syncQookTheme(){}, total,b,dayRows:[first,second],day,filial,branch:{BranchNumber:filial},
+    cfg:defaults,view:'audit',get:async()=>rows,params:c=>({cupom:c.CC072_NR_CUPOM})
+  });
+  const result=await execute(()=>true,()=>{});
+  assert.deepEqual(Array.from(result.payments,x=>[x.c.CC072_NR_CUPOM,x.net]),[[10,7500]]);
+  assert.equal(result.exclusions.length,2);
+  assert(result.exclusions.every(text=>text.includes('sem identificador nativo')));
+}
+
 
 {
   const a={...morning,CC003_VC_CAIXA:'A',CC077_NR_MOVTO:1};
   const b={...night,CC003_VC_CAIXA:'A',CC077_NR_MOVTO:2};
-  const cs=['113100','191500','200000'].map((t,i)=>({...coupon(i+1,t),CC003_VC_CAIXA:'A'}));
+  const cs=['113100','191500','200000'].map((t,i)=>({...coupon(i+1,t),CC003_VC_CAIXA:'A',CC072_NR_MOVTO:i?2:1}));
   const index=indexShifts([a,b],cs);
-  assert.match(shiftWarnings(a,cs,index,defaults)[0],/9h48/);
-  assert.equal(shiftWarnings(a,cs,index,{from:'08:00',to:'18:00',duration:8,idle:''}).length,3);
-  assert.equal(shiftWarnings(b,cs,index,{from:'08:00',to:'03:00',duration:9,idle:120}).length,0);
+  const delivery={...a,CC077_DT_ABERT:'09:25',CC077_DT_FECHAM:'19/12 15:15'};
+  assert.equal(shiftWarnings(delivery,{...defaults,idle:120}).length,0);
+  assert.equal(shiftWarnings(a,{from:'08:00',to:'18:00',duration:8}).length,3);
+  assert.equal(shiftWarnings(b,{from:'08:00',to:'03:00',duration:9}).length,0);
   const links=cs.map(c=>({CC074_NR_CUPOM:c.CC072_NR_CUPOM,CC074_DT_MOVTO:c.CC072_DT_MOVTO,
     CC074_VC_CAIXA:'A',CC074_NR_ADQUI:8,CC074_NR_PRDCAR:26,CC074_VL_PAGAME:75,CC074_VL_TOTAL:75,CC074_VC_NSU:'n'+c.CC072_NR_CUPOM}));
   const models=[a,b].map((m,i)=>({moves:[m],cards:[{...amex(1,2-i),base:7500*(2-i)}]}));
@@ -249,16 +290,14 @@ console.log('Calendário, filial ativa, lote, seleção individual e limite da j
 console.log('PIX por data, inclusão de bandeira e reversão OK');
 {
   const gap=coupon(2173,'180330');
-  const prior={...morning,CC077_DT_FECHAM:'19/12 18:00'};
-  const next={...night,CC077_DT_ABERT:'18:20'};
+  const prior={...morning,CC077_NR_MOVTO:1,CC077_DT_FECHAM:'19/12 18:00'};
+  const next={...night,CC077_NR_MOVTO:2,CC077_DT_ABERT:'18:20'};
   const other={...next,CC077_DT_ABERT:'18:04',CC077_NR_CAIXA:2};
-  const index=indexShifts([night,other,next,prior],[gap]);
-  assert.equal(index.matches.get(gap)[0],next);
-  assert(index.forwarded.has(gap));
-  assert.equal(couponDay(next,gap),'20261219');
-  assert.equal(indexShifts([prior,other],[gap]).matches.get(gap).length,0);
-  const cancelled={...gap,CC072_IT_SITUAC:1};
-  assert.equal(indexShifts([next],[cancelled]).matches.get(cancelled).length,0);
+  assert.equal(indexShifts([other,next,prior],[gap]).matches.get(gap).length,0);
+  const linked={...gap,CC072_NR_MOVTO:2};
+  const native=indexShifts([other,next,prior],[linked]);
+  assert.equal(native.matches.get(linked)[0],next);
+  assert(native.conflicts.has(linked));
   const choose=vm.runInNewContext(source.split('Qook.screen(')[0]+'\nbrandChoices',{syncQookTheme(){}});
   const options=[[1,2,'Visa'],[1,2,'Elo'],[1,4,'Mastercard'],[2,2,'Maestro']].map(([form,network,brand])=>({CC004_IT_FPAGAME:form,CC066_NR_ADQUI:network,CC066_IT_SEQ:1,CC063_VC_PRDCAR:brand}));
   assert.equal(choose(options).forms.size,2);
@@ -267,7 +306,7 @@ console.log('PIX por data, inclusão de bandeira e reversão OK');
   assert.deepEqual([...choose(options,'2','2/1').products.values()],['Maestro']);
   assert.equal(choose(options,'2','4/1').products.size,0);
 }
-console.log('Próxima abertura e filtros encadeados de bandeira OK');
+console.log('Vínculo nativo fora do horário e filtros encadeados de bandeira OK');
 {
   const {inputCents,indexTransactions,calendarStats}=vm.runInNewContext(source.split('Qook.screen(')[0]+'\n({inputCents,indexTransactions,calendarStats})',{syncQookTheme(){}});
   for(const [text,expected] of [['1.000',100000],['1.230',123000],['1000',100000],['1.000,00',100000],['R$ 1.234.567,89',123456789],['10.50',1050],['0,03',3]])assert.equal(inputCents(text),expected);
@@ -345,7 +384,7 @@ console.log('Auditoria 1200 px, paginação nativa por grade e descarte OK');
   assert(!batchAllowed([first,second],false));
   assert(!batchAllowed([first,{...second,CC077_IT_SITUAC:3}],true));
   const day=dayMovesForAudit([second],[first,{...second}]);
-  const sale={...c,CC072_IT_HRFECHM:'100000',CC072_IT_SITUAC:9};
+  const sale={...c,CC072_IT_HRFECHM:'100000',CC072_IT_SITUAC:9,CC072_NR_MOVTO:1};
   assert.equal(day.length,2);
   assert.equal(indexShifts(day,[sale]).matches.get(sale)[0],first);
 }
